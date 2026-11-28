@@ -50,6 +50,11 @@ jobs:
       short_retention_days: ${{ steps.config.outputs.short_retention_days }}
       retention_days: ${{ steps.config.outputs.retention_days }}
     steps:
+      - name: Checkout main to read the explicit source-run trigger
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/checkout@v4
+        with:
+          ref: main
       - id: source
         name: Resolve and validate the exact successful staged-pipeline run
         env:
