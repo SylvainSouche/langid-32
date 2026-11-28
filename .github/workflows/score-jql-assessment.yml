@@ -60,7 +60,10 @@ jobs:
           workflow_name="$(printf '%s' "$response" | jq -r '.name')"
           status="$(printf '%s' "$response" | jq -r '.status')"
           conclusion="$(printf '%s' "$response" | jq -r '.conclusion')"
-          case "$workflow_name" in\n            "langid-32 staged corpus pipeline"|"langid-32 candidate-to-JQL continuation") ;;\n            *) echo "Unexpected source workflow: $workflow_name" >&2; exit 1 ;;\n          esac
+          case "$workflow_name" in
+            "langid-32 staged corpus pipeline"|"langid-32 candidate-to-JQL continuation") ;;
+            *) echo "Unexpected source workflow: $workflow_name" >&2; exit 1 ;;
+          esac
           test "$head_branch" = "main"
           test "$status" = "completed"
           test "$conclusion" = "success"
