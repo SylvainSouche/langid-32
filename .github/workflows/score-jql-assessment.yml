@@ -1,6 +1,9 @@
 name: Parallel JQL full-pool scoring and global pruning
 
 on:
+  push:
+    branches: [main]
+    paths: ["jql-scoring.trigger"]
   workflow_run:
     workflows: ["langid-32 staged corpus pipeline", "langid-32 candidate-to-JQL continuation"]
     types: [completed]
@@ -51,9 +54,12 @@ jobs:
         name: Resolve and validate the exact successful staged-pipeline run
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '' }}
         run: |
           set -euo pipefail
+          if [[ -z "$SOURCE_RUN_ID" ]]; then
+            SOURCE_RUN_ID="$(cat jql-scoring.trigger)"
+          fi
           response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
           head_sha="$(printf '%s' "$response" | jq -r '.head_sha')"
           head_branch="$(printf '%s' "$response" | jq -r '.head_branch')"
