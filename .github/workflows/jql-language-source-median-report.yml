@@ -47,7 +47,7 @@ jobs:
           gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name langid-32-jql-pruned-pool-encrypted --dir encrypted 2>&1
           echo "Downloaded files:"
           find encrypted -maxdepth 3 -type f -printf '%p %s bytes\\n'
-          archive="$(find encrypted -type f -name final.bin -print -quit)"
+          archive="$(find encrypted -type f -name jql-pruned-pool.bin -print -quit)"
           [[ -n "$archive" ]]
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
       - name: Decrypt completed normalized and pruned outputs
