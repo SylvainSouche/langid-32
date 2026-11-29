@@ -38,6 +38,7 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.head_sha }}
       source_run_id: ${{ steps.source.outputs.run_id }}
+      resume_run_id: ${{ steps.source.outputs.resume_run_id }}
       config_path: ${{ steps.profile.outputs.config_path }}
       config_sha256: ${{ steps.profile.outputs.config_sha256 }}
       matrix: ${{ steps.config.outputs.matrix }}
@@ -60,11 +61,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '' }}
+          RESUME_RUN_ID_INPUT: ${{ inputs.resume_ratings_run_id || '' }}
         run: |
           set -euo pipefail
+          RESUME_RUN_ID="$RESUME_RUN_ID_INPUT"
           if [[ -z "$SOURCE_RUN_ID" ]]; then
-            SOURCE_RUN_ID="$(cat jql-scoring.trigger)"
+            mapfile -t trigger_values < jql-scoring.trigger
+            SOURCE_RUN_ID="${trigger_values[0]:-}"
+            RESUME_RUN_ID="${trigger_values[1]:-$RESUME_RUN_ID}"
           fi
+          test -n "$SOURCE_RUN_ID"
           response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
           head_sha="$(printf '%s' "$response" | jq -r '.head_sha')"
           head_branch="$(printf '%s' "$response" | jq -r '.head_branch')"
@@ -81,6 +87,23 @@ jobs:
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
           echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
           echo "run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
+          if [[ -n "$RESUME_RUN_ID" ]]; then
+            resume_response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID")"
+            resume_name="$(printf '%s' "$resume_response" | jq -r '.name')"
+            resume_branch="$(printf '%s' "$resume_response" | jq -r '.head_branch')"
+            resume_status="$(printf '%s' "$resume_response" | jq -r '.status')"
+            case "$resume_name" in
+              "Parallel JQL full-pool scoring and global pruning") ;;
+              *) echo "Unexpected ratings resume workflow: $resume_name" >&2; exit 1 ;;
+            esac
+            test "$resume_branch" = "main"
+            test "$resume_status" = "completed"
+            artifact_names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID/artifacts?per_page=100" | jq -r '.artifacts[].name')"
+            for shard in {0..7}; do grep -Fxq "jql-ratings-$shard" <<< "$artifact_names"; done
+            echo "resume_run_id=$RESUME_RUN_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "resume_run_id=" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.source.outputs.head_sha }}
@@ -211,10 +234,10 @@ jobs:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: python scripts/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
       - name: Restore partial ratings from a previous scoring run when requested
-        if: ${{ inputs.resume_ratings_run_id != '' }}
+        if: ${{ needs.prepare.outputs.resume_run_id != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RESUME_RUN_ID: ${{ inputs.resume_ratings_run_id }}
+          RESUME_RUN_ID: ${{ needs.prepare.outputs.resume_run_id }}
           SHARD_INDEX: ${{ matrix.index }}
         run: |
           mkdir -p previous ratings
