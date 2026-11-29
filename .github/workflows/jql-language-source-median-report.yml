@@ -58,8 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/report_jql_medians.py \
-            --full stage/out/results/jql-consensus-full.csv \
-            --retained stage/out/results/jql-consensus-pruned.csv \
+            --full stage/out/jql-consensus-full.csv \
+            --retained stage/out/jql-consensus-pruned.csv \
             --output-csv report/jql-language-source-medians.csv \
             --output-json report/jql-language-source-medians.json \
             --output-md report/jql-language-source-medians.md
