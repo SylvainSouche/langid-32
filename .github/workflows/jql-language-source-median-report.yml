@@ -1,6 +1,9 @@
 name: JQL language-source median report
 
 on:
+  push:
+    branches: [main]
+    paths: ["jql-median-report.trigger"]
   workflow_dispatch:
     inputs:
       scoring_run_id:
@@ -29,9 +32,11 @@ jobs:
       - name: Download the completed encrypted JQL result
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ inputs.scoring_run_id }}
+          SOURCE_RUN_ID: ${{ inputs.scoring_run_id || '' }}
         run: |
           set -euo pipefail
+          if [[ -z "$SOURCE_RUN_ID" ]]; then SOURCE_RUN_ID="$(cat jql-median-report.trigger)"; fi
+          test -n "$SOURCE_RUN_ID"
           response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
           test "$(jq -r '.status' <<< "$response")" = completed
           test "$(jq -r '.conclusion' <<< "$response")" = success
