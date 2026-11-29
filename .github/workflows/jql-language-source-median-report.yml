@@ -35,7 +35,7 @@ jobs:
           SOURCE_RUN_ID: ${{ inputs.scoring_run_id || '' }}
         run: |
           set -euo pipefail
-          if [[ -z "$SOURCE_RUN_ID" ]]; then SOURCE_RUN_ID="$(cat jql-median-report.trigger)"; fi
+          if [[ -z "$SOURCE_RUN_ID" ]]; then SOURCE_RUN_ID="$(tr -cd '0-9' < jql-median-report.trigger)"; fi
           test -n "$SOURCE_RUN_ID"
           response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
           echo "Source run: $(jq -r '.name' <<< "$response") / $(jq -r '.status' <<< "$response") / $(jq -r '.conclusion' <<< "$response")"
