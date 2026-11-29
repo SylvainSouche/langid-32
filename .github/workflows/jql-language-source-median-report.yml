@@ -38,13 +38,17 @@ jobs:
           if [[ -z "$SOURCE_RUN_ID" ]]; then SOURCE_RUN_ID="$(cat jql-median-report.trigger)"; fi
           test -n "$SOURCE_RUN_ID"
           response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
-          test "$(jq -r '.status' <<< "$response")" = completed
-          test "$(jq -r '.conclusion' <<< "$response")" = success
-          test "$(jq -r '.name' <<< "$response")" = "Parallel JQL full-pool scoring and global pruning"
+          echo "Source run: $(jq -r '.name' <<< "$response") / $(jq -r '.status' <<< "$response") / $(jq -r '.conclusion' <<< "$response")"
+          [[ "$(jq -r '.status' <<< "$response")" == completed ]]
+          [[ "$(jq -r '.conclusion' <<< "$response")" == success ]]
+          [[ "$(jq -r '.name' <<< "$response")" == "Parallel JQL full-pool scoring and global pruning" ]]
           mkdir -p encrypted stage
-          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name langid-32-jql-pruned-pool-encrypted --dir encrypted
+          echo "Downloading encrypted artifact from run $SOURCE_RUN_ID"
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name langid-32-jql-pruned-pool-encrypted --dir encrypted 2>&1
+          echo "Downloaded files:"
+          find encrypted -maxdepth 3 -type f -printf '%p %s bytes\\n'
           archive="$(find encrypted -type f -name final.bin -print -quit)"
-          test -n "$archive"
+          [[ -n "$archive" ]]
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
       - name: Decrypt completed normalized and pruned outputs
         env:
