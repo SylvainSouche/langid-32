@@ -1,0 +1,70 @@
+name: JQL language-source median report
+
+on:
+  workflow_dispatch:
+    inputs:
+      scoring_run_id:
+        description: "Successful JQL scoring run containing langid-32-jql-pruned-pool-encrypted"
+        required: true
+        type: string
+        default: "46288192876"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install report and checkpoint dependencies
+        run: python -m pip install --upgrade pip -e . pandas pyarrow cryptography
+      - name: Download the completed encrypted JQL result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.scoring_run_id }}
+        run: |
+          set -euo pipefail
+          response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          test "$(jq -r '.status' <<< "$response")" = completed
+          test "$(jq -r '.conclusion' <<< "$response")" = success
+          test "$(jq -r '.name' <<< "$response")" = "Parallel JQL full-pool scoring and global pruning"
+          mkdir -p encrypted stage
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name langid-32-jql-pruned-pool-encrypted --dir encrypted
+          archive="$(find encrypted -type f -name final.bin -print -quit)"
+          test -n "$archive"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Decrypt completed normalized and pruned outputs
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python scripts/checkpoint.py unpack --root stage --archive "$ARCHIVE"
+      - name: Calculate language-by-source medians
+        run: |
+          set -euo pipefail
+          python scripts/report_jql_medians.py \
+            --full stage/out/results/jql-consensus-full.csv \
+            --retained stage/out/results/jql-consensus-pruned.csv \
+            --output-csv report/jql-language-source-medians.csv \
+            --output-json report/jql-language-source-medians.json \
+            --output-md report/jql-language-source-medians.md
+          test -s report/jql-language-source-medians.csv
+          test -s report/jql-language-source-medians.json
+          test -s report/jql-language-source-medians.md
+          cat report/jql-language-source-medians.md
+      - name: Upload aggregate report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jql-language-source-median-report
+          path: report/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove plaintext workspace
+        if: always()
+        run: rm -rf encrypted stage report
