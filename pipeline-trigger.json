@@ -1,10 +1,11 @@
 {
   "run_mode": "clean_full_pipeline",
-  "nonce": "clean-full-20261130-1159-source-dependency-fix",
-  "config_sha256": "d749dfb68c97b396d257e8504a3121819200f20a8b5870c9d9f21fc96166d68c",
+  "nonce": "debug-full-20261130-1228-leipzig-fix",
+  "config_sha256": "c4b7108fe82c4e1339798316186896445aedeb1c78efc54408634d6e10bb3967",
   "source_register_sha256": "6d4b9f76132c3eb050ccc899309845833da6fac7a73698fee9c6f9658d2d3175",
-  "pipeline_contract_sha256": "37b6fcb8c5e5c8e2c076c91e5dd408a26c663c30ea5d8a8030b265c7d3fe91bb",
+  "pipeline_contract_sha256": "460ff9b181b61542a7ecccd9976f06cee6542f3c923df3643956d6516841ad0c",
   "artifact_reuse": false,
   "final_selection": "deferred",
-  "privacy_review_required": true
+  "privacy_review_required": true,
+  "config_path": "config/langid32-debug.toml"
 }
