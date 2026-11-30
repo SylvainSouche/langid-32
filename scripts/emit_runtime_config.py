@@ -37,10 +37,6 @@ def main() -> None:
         "pipeline_contract_sha256": hashlib.sha256((ROOT / "docs/pipeline-contract.md").read_bytes()).hexdigest(),
         "pipeline_trigger_sha256": hashlib.sha256((ROOT / "pipeline-trigger.json").read_bytes()).hexdigest(),
     }
-    for name, snapshot in config["historical_snapshots"].items():
-        values[f"historical_{name}_run_id"] = snapshot["run_id"]
-        values[f"historical_{name}_artifact_name"] = snapshot["artifact_name"]
-
     manifest = {
         "schema_version": 1,
         "repository": os.environ.get("GITHUB_REPOSITORY", "local"),
@@ -62,12 +58,10 @@ def main() -> None:
             "source_language_overrides": config["acquisition"].get("source_language_overrides", {}),
             "code_commit_sha_pins_adapter_constants": True,
         },
-        "historical_snapshots": config["historical_snapshots"],
         "candidate_policy": config["candidate"],
         "jql_policy": config["jql"],
         "execution_policy": config["execution"],
         "expected_inputs": [
-            "input/v5/records.jsonl",
             "input/leipzig/leipzig-candidates.jsonl",
             "input/tatoeba/tatoeba-cc0-staged.jsonl",
             "input/dgt/dgt-tm-2021-staged.jsonl",
@@ -84,12 +78,12 @@ def main() -> None:
         ],
         "stages": [
             "preflight",
-            "fresh acquisition plus pinned historical snapshots",
+            "fresh upstream acquisition for every active source",
             "privacy/quality filtering and per-original-source quotas",
             "cross-source and cross-language candidate construction",
             "full-pool JQL assessment",
             "three-judge scoring, global normalization and bottom-25% pruning",
-            "manual privacy/source-rights review hand-off; final 35k selection deferred",
+            "manual privacy/source-rights review hand-off; final selection deferred",
         ],
     }
     manifest_path = ROOT / "out" / "preflight-manifest.json"
