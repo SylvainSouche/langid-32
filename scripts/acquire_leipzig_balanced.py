@@ -7,6 +7,7 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / 'src'))
 from langid32.settings import load_config, acquisition_target
+from langid32.privacy import screen_text
 from urllib.parse import quote
 import requests
 import pyarrow.parquet as pq
@@ -34,7 +35,7 @@ def tsv(tf,m):
   for raw in f:
    line=raw.decode("utf-8","replace").rstrip("\r\n")
    if line:yield line.split("\t")
-def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digits,chunk_bytes):
+def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digits,chunk_bytes,text_policy):
  with tarfile.open(archive,"r:gz") as tf:
   ms=[m for m in tf.getmembers() if m.isfile()]
   sent=next((m for m in ms if m.name.endswith("-sentences.txt")),None)
@@ -43,12 +44,17 @@ def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digit
   if not sent:raise RuntimeError("missing sentences member")
   invmap={p[0]:p[1] for p in tsv(tf,inv) if len(p)>1} if inv else {}
   sources={p[0]:{"url":p[1],"timestamp":p[2] if len(p)>2 else ""} for p in tsv(tf,src) if len(p)>1} if src else {}
-  archive_sha=sha(archive,chunk_bytes);heap=[];eligible=digits=0
+  archive_sha=sha(archive,chunk_bytes);heap=[];eligible=digits=privacy_rejected=quality_rejected=0
   for p in tsv(tf,sent):
    if len(p)<2:continue
    sid=p[0];text="\t".join(p[1:]).strip()
    if not text:continue
    if exclude_unicode_decimal_digits and any(c.isdecimal() for c in text):digits+=1;continue
+   if len(text) < text_policy["min_characters"] or len(text) > text_policy["max_characters"] or len(text.encode("utf-8")) > text_policy["max_utf8_bytes"]:
+    quality_rejected+=1;continue
+   privacy=screen_text(text)
+   if not privacy.accepted:
+    privacy_rejected+=1;continue
    eligible+=1;rank=int(hashlib.sha256((seed+"\0"+label+"\0"+family+"\0"+sid+"\0"+text).encode()).hexdigest(),16)
    item=(-rank,sid,text)
    if len(heap)<quota:heapq.heappush(heap,item)
@@ -64,7 +70,7 @@ def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digit
      "archive_sha256":archive_sha,"archive_url":BASE+quote(data_id,safe="._-")+".tar.gz",
      "index_url":INDEX_URL,"selection_seed":seed,
      "digit_filter":"Unicode decimal digits excluded" if family=="news" else "not applied"}})
- return rows,{"eligible_sentences":eligible,"rejected_digit_sentences":digits,"selected":len(rows),
+ return rows,{"eligible_sentences":eligible,"rejected_digit_sentences":digits,"privacy_rejected_sentences":privacy_rejected,"quality_rejected_sentences":quality_rejected,"selected":len(rows),
   "source_mapping_rows":len(invmap),"source_metadata_rows":len(sources),"has_inverse_source_member":bool(inv),"has_sources_member":bool(src)}
 def main():
  ap=argparse.ArgumentParser();ap.add_argument("--out",required=True);ap.add_argument("--config",type=Path,default=ROOT/"config/langid32.toml");ap.add_argument("--quota",type=int,default=None,help="Explicit emergency override; normally use the central config");
@@ -103,7 +109,7 @@ def main():
    source_rule=cfg["acquisition"]["source_rules"]["leipzig_"+fam]
    quota=a.quota if a.quota is not None else acquisition_target(cfg,"leipzig_"+fam,label)
    rec["configured_target"]=quota
-   rows,stats=sample(arc,did,label,fam,quota,a.seed,source_rule["exclude_unicode_decimal_digits"],chunk_bytes);rec["selection"]=stats
+   rows,stats=sample(arc,did,label,fam,quota,a.seed,source_rule["exclude_unicode_decimal_digits"],chunk_bytes,cfg["acquisition"]["text"]);rec["selection"]=stats
    rec["status"]="sampled" if len(rows)==quota else "short_sample"
    p=sm/(label+"-"+fam+".jsonl")
    with p.open("w",encoding="utf-8") as f:
