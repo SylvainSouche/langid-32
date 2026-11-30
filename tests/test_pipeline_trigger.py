@@ -18,6 +18,7 @@ def _write_sources(root):
     (root / "docs").mkdir()
     (root / "out").mkdir()
     (root / "config/langid32.toml").write_text("[project]\nname='test'\n")
+    (root / "config/langid32-debug.toml").write_text("[project]\nname='debug-test'\n")
     (root / "docs/source-register.md").write_text("# source register\n")
     (root / "docs/pipeline-contract.md").write_text("# contract\n")
     hashes = {
@@ -28,6 +29,7 @@ def _write_sources(root):
     trigger = {
         "run_mode": "clean_full_pipeline",
         "nonce": "20261126-clean-run-01",
+        "config_path": "config/langid32.toml",
         **hashes,
         "artifact_reuse": False,
         "final_selection": "deferred",
@@ -235,3 +237,35 @@ def test_staged_pipeline_job_dependencies_resolve_and_gate_candidate():
         "config", "common-voice", "waiting-source", "leipzig", "tatoeba", "dgt"
     }
     assert "needs: [config, historical]" not in workflow
+
+
+def test_debug_profile_is_selected_and_its_hash_is_validated(tmp_path, monkeypatch):
+    trigger = _write_sources(tmp_path)
+    trigger["config_path"] = "config/langid32-debug.toml"
+    trigger["config_sha256"] = hashlib.sha256(
+        (tmp_path / trigger["config_path"]).read_bytes()
+    ).hexdigest()
+    (tmp_path / "pipeline-trigger.json").write_text(json.dumps(trigger))
+    _set_push_event(monkeypatch, tmp_path)
+    MODULE.main()
+    result = json.loads((tmp_path / "out/pipeline-trigger-validation.json").read_text())
+    assert result["config_path"] == "config/langid32-debug.toml"
+    assert result["config_sha256"] == trigger["config_sha256"]
+
+
+def test_unapproved_pipeline_config_path_fails_closed(tmp_path, monkeypatch):
+    trigger = _write_sources(tmp_path)
+    trigger["config_path"] = "../../tmp/other.toml"
+    (tmp_path / "pipeline-trigger.json").write_text(json.dumps(trigger))
+    _set_push_event(monkeypatch, tmp_path)
+    with pytest.raises(SystemExit, match="config_path must select"):
+        MODULE.main()
+
+
+def test_pipeline_config_resolver_is_wired_to_all_pipeline_jobs():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/langid32-pipeline.yml").read_text(encoding="utf-8")
+    assert "python3 scripts/resolve_pipeline_config.py" in workflow
+    assert "config_path: ${{ steps.config-path.outputs.config_path }}" in workflow
+    assert workflow.count("LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}") == 7
+    assert "LANGID32_CONFIG: ${{ steps.config-path.outputs.config_path }}" in workflow
