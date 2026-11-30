@@ -32,14 +32,6 @@ jobs:
       pipeline_contract_sha256: "${{ steps.runtime.outputs.pipeline_contract_sha256 }}"
       preflight_manifest_sha256: "${{ steps.runtime.outputs.preflight_manifest_sha256 }}"
       artifact_retention_days: "${{ steps.runtime.outputs.artifact_retention_days }}"
-      historical_v5_run_id: "${{ steps.runtime.outputs.historical_v5_run_id }}"
-      historical_v5_artifact_name: "${{ steps.runtime.outputs.historical_v5_artifact_name }}"
-      historical_leipzig_run_id: "${{ steps.runtime.outputs.historical_leipzig_run_id }}"
-      historical_leipzig_artifact_name: "${{ steps.runtime.outputs.historical_leipzig_artifact_name }}"
-      historical_tatoeba_run_id: "${{ steps.runtime.outputs.historical_tatoeba_run_id }}"
-      historical_tatoeba_artifact_name: "${{ steps.runtime.outputs.historical_tatoeba_artifact_name }}"
-      historical_dgt_run_id: "${{ steps.runtime.outputs.historical_dgt_run_id }}"
-      historical_dgt_artifact_name: "${{ steps.runtime.outputs.historical_dgt_artifact_name }}"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,7 +45,6 @@ jobs:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: |
           python3 -c 'import os,sys; k=os.environ.get("LANGID32_CHECKPOINT_KEY",""); sys.exit(0 if len(k)>=32 else "LANGID32_CHECKPOINT_KEY is missing or shorter than 32 characters")'
-          python3 scripts/validate_historical_artifacts.py
           python3 scripts/validate_pipeline_trigger.py
       - name: Preserve preflight manifest and historical artifact validation
         uses: actions/upload-artifact@v4
@@ -61,82 +52,12 @@ jobs:
           name: langid-32-pipeline-preflight
           path: |
             out/preflight-manifest.json
-            out/historical-artifact-preflight.json
             out/pipeline-trigger-validation.json
           if-no-files-found: error
           retention-days: ${{ steps.runtime.outputs.artifact_retention_days }}
-  historical:
-    if: github.ref == 'refs/heads/main'
-    needs: [config]
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: runtime
-        run: python3 scripts/emit_runtime_config.py
-      - name: Enforce shared six-hour workflow budget
-        run: >-
-          python3 scripts/check_runtime_budget.py
-          --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
-          --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
-          --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
-      - name: Validate checkpoint key before acquisition
-        env:
-          LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python -c 'import os,sys; k=os.environ.get("LANGID32_CHECKPOINT_KEY",""); sys.exit(0 if len(k)>=32 else "LANGID32_CHECKPOINT_KEY is missing or shorter than 32 characters")'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "${{ steps.runtime.outputs.python_version }}"
-      - run: python -m pip install -e . -r requirements-corpus.txt cryptography
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-          repository: "${{ github.repository }}"
-          run-id: "${{ needs.config.outputs.historical_v5_run_id }}"
-          name: "${{ needs.config.outputs.historical_v5_artifact_name }}"
-          path: input/v5
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-          repository: "${{ github.repository }}"
-          run-id: "${{ needs.config.outputs.historical_leipzig_run_id }}"
-          name: "${{ needs.config.outputs.historical_leipzig_artifact_name }}"
-          path: input/leipzig
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-          repository: "${{ github.repository }}"
-          run-id: "${{ needs.config.outputs.historical_tatoeba_run_id }}"
-          name: "${{ needs.config.outputs.historical_tatoeba_artifact_name }}"
-          path: input/tatoeba
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-          repository: "${{ github.repository }}"
-          run-id: "${{ needs.config.outputs.historical_dgt_run_id }}"
-          name: "${{ needs.config.outputs.historical_dgt_artifact_name }}"
-          path: input/dgt
-      - name: Validate historical target
-        id: acquire
-        run: python stages/01-acquisition/run.py --target historical
-      - name: Encrypt historical checkpoint, including partial progress on failure
-        id: checkpoint
-        if: always() && steps.acquire.outcome != 'skipped'
-        env:
-          LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --archive checkpoint.bin
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.checkpoint.outcome == 'success'
-        with:
-          name: acquisition-historical
-          path: checkpoint.bin
-          retention-days: "${{ steps.runtime.outputs.checkpoint_retention_days }}"
-      - name: Remove plaintext working files
-        if: always()
-        run: rm -rf input out checkpoint.bin
   common-voice:
     if: github.ref == 'refs/heads/main'
-    needs: [config, historical]
+    needs: [config]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
     steps:
@@ -160,14 +81,14 @@ jobs:
       - name: Acquire Common Voice HF text
         id: acquire
         run: python stages/01-acquisition/run.py --target common-voice
-      - name: Encrypt Common Voice checkpoint, including partial progress on failure
+      - name: Encrypt successful Common Voice checkpoint
         id: checkpoint
-        if: always() && steps.acquire.outcome != 'skipped'
+        if: steps.acquire.outcome == 'success'
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
         run: python scripts/checkpoint.py pack --archive checkpoint.bin
       - uses: actions/upload-artifact@v4
-        if: always() && steps.checkpoint.outcome == 'success'
+        if: steps.acquire.outcome == 'success' && steps.checkpoint.outcome == 'success'
         with:
           name: acquisition-common-voice
           path: checkpoint.bin
@@ -287,7 +208,7 @@ jobs:
         env:
           LANGID32_ACQUISITION_STARTED_EPOCH: "${{ needs.config.outputs.acquisition_started_epoch }}"
         run: python stages/01-acquisition/run.py --target "${{ matrix.target }}" ${{ matrix.config && format('--config {0}', matrix.config) || '' }}
-      - name: Encrypt acquisition checkpoint, including partial progress on failure
+      - name: Encrypt successful acquisition checkpoint
         id: checkpoint
         if: always() && steps.acquire.outcome != 'skipped'
         env:
@@ -304,7 +225,7 @@ jobs:
         run: rm -rf input out .cache checkpoint.bin
   candidate:
     if: github.ref == 'refs/heads/main'
-    needs: [config, historical, common-voice, waiting-source]
+    needs: [config, common-voice, waiting-source, leipzig, tatoeba, dgt]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
     steps:
