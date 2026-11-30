@@ -200,10 +200,7 @@ Required preflight/integration assertions include: every job uses the same commi
 
 ## 7. How to invoke the workflow without asking the user to click Run
 
-The staged workflow `.github/workflows/langid32-pipeline.yml` has two triggers:
-
-- `workflow_dispatch` for an explicit manual run.
-- A guarded `push` trigger on `main`, restricted to changes to **`pipeline-trigger.json` only**. Ordinary code, documentation and config commits do not launch acquisition.
+The staged workflow `.github/workflows/langid32-pipeline.yml` currently has **one trigger only**: a guarded `push` on `main`, restricted to changes to **`pipeline-trigger.json` only**. It has no `workflow_dispatch` trigger. Ordinary code, documentation and config commits do not launch acquisition.
 
 **Assistant-controlled push route (preferred once every gate passes):**
 
@@ -220,7 +217,7 @@ The staged workflow `.github/workflows/langid32-pipeline.yml` has two triggers:
 5. The first config job runs `scripts/validate_pipeline_trigger.py`; it verifies the branch is `main`, the complete push-event commit list contains exactly one changed path (`pipeline-trigger.json`) and is not truncated, all hashes match the current sources of truth, no prior failed/partial acquisition artifact reuse is requested, and final selection remains deferred. It writes a validation record and uploads it with the preflight manifest.
 6. Retrieve the new run ID and inspect every job, step, log and artifact. A successful push or trigger is not a successful pipeline.
 
-The checked-in `pipeline-trigger.json` is currently **disabled**. Do not arm it until all pre-launch gates in §5 pass. The first-full-run data gate and run-acceptance checks in §5 are verified by the triggered run itself; they are not pre-launch blockers. The trigger file is a command, not a no-op edit; never change it merely to test whether GitHub Actions starts.
+The checked-in `pipeline-trigger.json` contains an old clean-run command whose source hashes are stale; it is **not a valid launch command** and must not be treated as armed. Do not replace it with a fresh command until all pre-launch gates in §5 pass. The first-full-run data gate and run-acceptance checks in §5 are verified by the triggered run itself; they are not pre-launch blockers. The trigger file is a command, not a no-op edit; never change it merely to test whether GitHub Actions starts.
 
 **Downstream JQL scoring and resume:**
 
