@@ -73,12 +73,15 @@ def test_jql_scoring_invocation_cannot_overrun_job_upload_budget():
 
 
 
-def test_downstream_jql_jobs_checkout_the_exact_source_pipeline_commit():
+def test_jql_jobs_use_current_scoring_code_but_exact_source_run_config():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/score-jql-assessment.yml").read_text(encoding="utf-8")
-    assert "ref: ${{ steps.source.outputs.head_sha }}" in workflow
-    assert workflow.count("ref: ${{ needs.prepare.outputs.source_sha }}") == 2
+    assert "code_sha: ${{ github.sha }}" in workflow
+    assert workflow.count("ref: ${{ needs.prepare.outputs.code_sha }}") == 2
     assert "source_sha: ${{ steps.source.outputs.head_sha }}" in workflow
+    assert workflow.count('git show "$SOURCE_SHA:$CONFIG_PATH" > "$CONFIG_PATH"') == 2
+    assert 'git show "$SOURCE_SHA:$config_path" > "$config_path"' in workflow
+    assert "ref: ${{ steps.source.outputs.head_sha }}" not in workflow
 
 
 
@@ -91,3 +94,18 @@ def test_downstream_jql_jobs_delete_decrypted_text_after_upload():
     assert "rm -rf jql-work encrypted previous ratings" in workflow
     assert "Remove plaintext scoring and merge workspaces" in workflow
     assert "rm -rf jql-work encrypted ratings quality results result-work jql-pruned-pool.bin" in workflow
+
+
+
+def test_slow_shard_watchdog_is_enabled_at_two_rows_per_second_in_both_profiles():
+    root = Path(__file__).resolve().parents[1]
+    for name in ("langid32-debug.toml", "langid32.toml"):
+        config = (root / "config" / name).read_text(encoding="utf-8")
+        assert "slow_shard_reference_rows_per_second = 20.0" in config
+        assert "slow_shard_min_fraction = 0.10" in config
+        assert "slow_shard_window_seconds = 60" in config
+        assert "slow_shard_consecutive_windows = 2" in config
+    scorer = (root / "scripts/score_jql_parquet.py").read_text(encoding="utf-8")
+    assert "SLOW_SHARD_WATCHDOG" in scorer
+    assert "SLOW_SHARD_ABORT" in scorer
+    assert "os.fsync(stream.fileno())" in scorer
