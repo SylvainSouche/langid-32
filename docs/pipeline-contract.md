@@ -205,16 +205,17 @@ The staged workflow `.github/workflows/langid32-pipeline.yml` currently has **on
 **Assistant-controlled push route (preferred once every gate passes):**
 
 1. Re-fetch and verify the current contract, config, source register, all affected code and the latest passing CI checks.
-2. Calculate the exact SHA-256 values of `config/langid32.toml`, `docs/source-register.md` and `docs/pipeline-contract.md`.
+2. Select `config_path` as either `config/langid32.toml` (release) or `config/langid32-debug.toml` (200-record debug profile). Calculate `config_sha256` over that selected file, plus the exact SHA-256 values of `docs/source-register.md` and `docs/pipeline-contract.md`.
 3. Update `pipeline-trigger.json` on `main` with:
    - `run_mode: "clean_full_pipeline"`
+   - `config_path` set to one of the two allowlisted config files
    - a fresh 12–80 character nonce
    - those three exact hashes
    - `artifact_reuse: false`
    - `final_selection: "deferred"`
    - `privacy_review_required: true`
 4. Commit that meaningful operational command to `main`. The resulting push to the single configured path triggers the staged workflow automatically.
-5. The first config job runs `scripts/validate_pipeline_trigger.py`; it verifies the branch is `main`, the complete push-event commit list contains exactly one changed path (`pipeline-trigger.json`) and is not truncated, all hashes match the current sources of truth, no prior failed/partial acquisition artifact reuse is requested, and final selection remains deferred. It writes a validation record and uploads it with the preflight manifest.
+5. The first config job resolves the allowlisted profile through `scripts/resolve_pipeline_config.py`, then runs `scripts/validate_pipeline_trigger.py`; it verifies the branch is `main`, the complete push-event commit list contains exactly one changed path (`pipeline-trigger.json`) and is not truncated, the selected config and other hashes match the current sources of truth, no prior failed/partial acquisition artifact reuse is requested, and final selection remains deferred. Every downstream job receives that same selected config path. It writes a validation record and uploads it with the preflight manifest.
 6. Retrieve the new run ID and inspect every job, step, log and artifact. A successful push or trigger is not a successful pipeline.
 
 The checked-in `pipeline-trigger.json` contains an old clean-run command whose source hashes are stale; it is **not a valid launch command** and must not be treated as armed. Do not replace it with a fresh command until all pre-launch gates in §5 pass. The first-full-run data gate and run-acceptance checks in §5 are verified by the triggered run itself; they are not pre-launch blockers. The trigger file is a command, not a no-op edit; never change it merely to test whether GitHub Actions starts.
