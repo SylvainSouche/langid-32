@@ -10,7 +10,7 @@ import os
 import sqlite3
 import tempfile
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +61,7 @@ def stage(args):
     args.max_bytes = args.max_bytes if args.max_bytes is not None else text_rules["max_utf8_bytes"]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     counts = Counter()
+    seen_text_by_language = defaultdict(set)
     with tempfile.TemporaryDirectory(prefix="langid32-tatoeba-") as temp:
         db = sqlite3.connect(Path(temp) / "tatoeba.sqlite")
         db.execute("""
@@ -97,6 +98,11 @@ def stage(args):
                 if not privacy.accepted:
                     counts[f"privacy_rejected:{language}"] += 1
                     continue
+                text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                if text_hash in seen_text_by_language[language]:
+                    counts[f"duplicate_text:{language}"] += 1
+                    continue
+                seen_text_by_language[language].add(text_hash)
                 if len(text) < args.min_chars or len(text) > args.max_chars:
                     counts["outside_character_limits"] += 1
                     continue
