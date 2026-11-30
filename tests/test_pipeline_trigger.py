@@ -220,7 +220,7 @@ def test_staged_pipeline_job_dependencies_resolve_and_gate_candidate():
         for dependency in (item.strip() for item in group.split(",")):
             assert dependency in jobs, f"undefined workflow job dependency: {dependency}"
     candidate_needs = re.search(
-        r"(?ms)^  candidate:\\n(?:(?!^  [a-z][a-z0-9-]*:\s*$).)*?^    needs:\s*\\[([^]]+)\\]",
+        r"(?ms)^  candidate:\n(?:(?!^  [a-z][a-z0-9-]*:\s*$).)*?^    needs:\s*\\[([^]]+)\\]",
         workflow,
     )
     assert candidate_needs
