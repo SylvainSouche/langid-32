@@ -16,6 +16,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target
+from langid32.privacy import screen_text
 
 from langid32.merge import (EMAIL_RE, HTTP_FRAGMENT_RE, IPV4_RE, LONG_NUMBER_RE,
                             URL_RE, WEB_FRAGMENT_RE, has_phone_like)
@@ -91,6 +92,10 @@ def stage(args):
                 text = normalize(raw_text)
                 if not text:
                     counts["empty_text"] += 1
+                    continue
+                privacy = screen_text(text)
+                if not privacy.accepted:
+                    counts[f"privacy_rejected:{language}"] += 1
                     continue
                 if len(text) < args.min_chars or len(text) > args.max_chars:
                     counts["outside_character_limits"] += 1
