@@ -32,14 +32,13 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
         raise ValueError("Acquisition must apply quality and privacy filters before quota accounting")
     profile = config.get("profile", {})
     profile_name = profile.get("name", "release")
-    approved_profiles = {"debug": (200, 350), "release": (20000, 35000)}
+    approved_profiles = {"debug": 200, "release": 20000}
     if profile_name not in approved_profiles:
         raise ValueError(f"Unknown acquisition profile: {profile_name!r}")
-    expected_target, expected_final = approved_profiles[profile_name]
+    expected_target = approved_profiles[profile_name]
     if (int(profile.get("first_pass_target_per_source_language", -1)) != expected_target
-            or int(profile.get("final_sentences_per_language", -1)) != expected_final
             or int(acquisition["first_pass_target_per_source_language"]) != expected_target):
-        raise ValueError(f"{profile_name} profile must use {expected_target} per source and {expected_final} per language")
+        raise ValueError(f"{profile_name} profile must use {expected_target} eligible records per original source/language")
     for source, rule in acquisition.get("source_rules", {}).items():
         if "languages" in rule:
             raise ValueError(f"Source-language allowlists are forbidden: {source}.languages")
@@ -124,9 +123,6 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
 
     candidate = config["candidate"]
     balance = candidate["source_balance"]
-    expected_final = int(config["profile"]["final_sentences_per_language"])
-    if int(candidate["final_sentences_per_language"]) != expected_final:
-        raise ValueError(f"Final per-language target must match profile value {expected_final}")
     if candidate.get("final_selection_status") != "deferred_pending_user_review":
         raise ValueError("Final per-language selection must remain deferred pending user review")
     if jql.get("final_selection_requires_user_approval") is not True or balance.get("enabled") is not False:
@@ -140,8 +136,11 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
 
 
 def language_target(config: dict[str, Any], language: str) -> int:
-    overrides = config.get("candidate", {}).get("language_target_overrides", {})
-    return int(overrides.get(language, config["candidate"]["final_sentences_per_language"]))
+    candidate = config.get("candidate", {})
+    if candidate.get("final_selection_status") == "deferred_pending_user_review":
+        raise RuntimeError("Final per-language selection is deferred pending explicit user approval")
+    overrides = candidate.get("language_target_overrides", {})
+    return int(overrides.get(language, candidate["final_sentences_per_language"]))
 
 
 def acquisition_target(config: dict[str, Any], source: str, language: str) -> int:
