@@ -76,6 +76,10 @@ def main():
     ap.add_argument("--torch-threads", type=int, default=None, help="CPU intra-op threads")
     ap.add_argument("--max-seconds", type=int, default=None, help="Maximum inference time for this resumable batch")
     ap.add_argument("--max-runtime-seconds", type=int, default=None, help="Hard cap for the complete process invocation, including model loading")
+    ap.add_argument("--slow-shard-reference-rows-per-second", type=float, default=None)
+    ap.add_argument("--slow-shard-min-fraction", type=float, default=None)
+    ap.add_argument("--slow-shard-window-seconds", type=int, default=None)
+    ap.add_argument("--slow-shard-consecutive-windows", type=int, default=None)
     ap.add_argument("--resume", action="store_true", help="Append to an existing ratings CSV and skip completed IDs")
     ap.add_argument("--config", type=Path, default=Path(os.environ.get("LANGID32_CONFIG", ROOT / "config/langid32.toml")))
     ap.add_argument("--head-repo", default=None)
@@ -100,6 +104,10 @@ def main():
     args.torch_threads = args.torch_threads if args.torch_threads is not None else jql_cfg["cpu_torch_threads"]
     args.max_rows = args.max_rows if args.max_rows is not None else jql_cfg["max_rows"]
     args.max_seconds = args.max_seconds if args.max_seconds is not None else int(jql_cfg["max_seconds"])
+    args.slow_shard_reference_rows_per_second = (args.slow_shard_reference_rows_per_second if args.slow_shard_reference_rows_per_second is not None else float(jql_cfg["slow_shard_reference_rows_per_second"]))
+    args.slow_shard_min_fraction = args.slow_shard_min_fraction if args.slow_shard_min_fraction is not None else float(jql_cfg["slow_shard_min_fraction"])
+    args.slow_shard_window_seconds = args.slow_shard_window_seconds if args.slow_shard_window_seconds is not None else int(jql_cfg["slow_shard_window_seconds"])
+    args.slow_shard_consecutive_windows = args.slow_shard_consecutive_windows if args.slow_shard_consecutive_windows is not None else int(jql_cfg["slow_shard_consecutive_windows"])
     args.head_repo = args.head_repo or jql_cfg["head_repository"]
     embedder_id = jql_cfg["embedder_model"]
     head_checkpoints = jql_cfg["head_checkpoints"]
@@ -112,6 +120,10 @@ def main():
         raise SystemExit("--torch-threads must be positive")
     if args.max_seconds < 1:
         raise SystemExit("--max-seconds must be positive")
+    if args.slow_shard_reference_rows_per_second <= 0 or not 0 < args.slow_shard_min_fraction <= 1:
+        raise SystemExit("Invalid slow-shard throughput baseline or fraction")
+    if args.slow_shard_window_seconds < 1 or args.slow_shard_consecutive_windows < 1:
+        raise SystemExit("Slow-shard watchdog window and consecutive-window count must be positive")
     if args.max_runtime_seconds is not None and args.max_runtime_seconds < 1:
         raise SystemExit("--max-runtime-seconds must be positive")
     torch.set_num_threads(args.torch_threads)
@@ -250,6 +262,20 @@ def main():
         ids = frame["id"].astype(str).tolist()
         languages = frame["lang"].astype(str).tolist()
         batch_started = time.monotonic()
+        watchdog_window_started = batch_started
+        watchdog_window_rows = 0
+        slow_watchdog_windows = 0
+        slow_shard_threshold = (
+            args.slow_shard_reference_rows_per_second * args.slow_shard_min_fraction
+        )
+        print(
+            "Slow-shard watchdog: "
+            f"reference={args.slow_shard_reference_rows_per_second:.2f} rows/s, "
+            f"abort_below={slow_shard_threshold:.2f} rows/s for "
+            f"{args.slow_shard_consecutive_windows} consecutive "
+            f"{args.slow_shard_window_seconds}s windows",
+            flush=True,
+        )
 
         for start in range(0, len(texts), args.batch_size):
             batch_limit_reached = time.monotonic() - batch_started >= args.max_seconds
@@ -310,6 +336,33 @@ def main():
             write_manifest(manifest_path, manifest)
             print(f"Scored {min(start + len(batch_texts), len(texts))}/{len(texts)} remaining rows",
                   flush=True)
+            watchdog_window_rows += len(batch_texts)
+            watchdog_now = time.monotonic()
+            watchdog_elapsed = watchdog_now - watchdog_window_started
+            if watchdog_elapsed >= args.slow_shard_window_seconds:
+                window_rate = watchdog_window_rows / watchdog_elapsed
+                if window_rate < slow_shard_threshold:
+                    slow_watchdog_windows += 1
+                else:
+                    slow_watchdog_windows = 0
+                print(
+                    "SLOW_SHARD_WATCHDOG "
+                    f"window_rate={window_rate:.3f} rows/s "
+                    f"threshold={slow_shard_threshold:.3f} rows/s "
+                    f"consecutive_slow_windows={slow_watchdog_windows}/"
+                    f"{args.slow_shard_consecutive_windows}",
+                    flush=True,
+                )
+                watchdog_window_started = watchdog_now
+                watchdog_window_rows = 0
+                if slow_watchdog_windows >= args.slow_shard_consecutive_windows:
+                    print(
+                        "SLOW_SHARD_ABORT: sustained throughput is at least "
+                        "10x below the calibrated healthy-shard reference; "
+                        "ratings checkpoint is durable and this runner should be replaced.",
+                        flush=True,
+                    )
+                    raise SystemExit(77)
 
     print(f"Wrote {len(completed_ids)} ratings to {args.output}")
     return 0
