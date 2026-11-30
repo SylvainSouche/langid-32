@@ -1,9 +1,9 @@
 {
   "run_mode": "clean_full_pipeline",
-  "nonce": "release-run-20261127-1600-dependency-audit",
-  "config_sha256": "105a836494bfb76c29da2f42b56f5d993a930b7753b925603f543e5a9a8728e1",
-  "source_register_sha256": "0facb5065d1ae187f4a9eb1692903a69a0bfbc4e4f533f9aa669fee93a77e419",
-  "pipeline_contract_sha256": "3945534fcc358455c69d6aa38bd7c5b3d8587977b707b8f2ab1766933df236e9",
+  "nonce": "clean-full-20261130-1159-source-dependency-fix",
+  "config_sha256": "d749dfb68c97b396d257e8504a3121819200f20a8b5870c9d9f21fc96166d68c",
+  "source_register_sha256": "6d4b9f76132c3eb050ccc899309845833da6fac7a73698fee9c6f9658d2d3175",
+  "pipeline_contract_sha256": "37b6fcb8c5e5c8e2c076c91e5dd408a26c663c30ea5d8a8030b265c7d3fe91bb",
   "artifact_reuse": false,
   "final_selection": "deferred",
   "privacy_review_required": true
