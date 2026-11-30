@@ -43,6 +43,10 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.head_sha }}
       code_sha: ${{ github.sha }}
+      watchdog_reference: ${{ steps.watchdog.outputs.reference }}
+      watchdog_fraction: ${{ steps.watchdog.outputs.fraction }}
+      watchdog_window_seconds: ${{ steps.watchdog.outputs.window_seconds }}
+      watchdog_consecutive_windows: ${{ steps.watchdog.outputs.consecutive_windows }}
       source_run_id: ${{ steps.source.outputs.run_id }}
       resume_run_id: ${{ steps.source.outputs.resume_run_id }}
       config_path: ${{ steps.profile.outputs.config_path }}
@@ -147,6 +151,34 @@ jobs:
           echo "config_path=$config_path" >> "$GITHUB_OUTPUT"
           echo "config_sha256=$config_sha256" >> "$GITHUB_OUTPUT"
           echo "LANGID32_CONFIG=$config_path" >> "$GITHUB_ENV"
+      - id: watchdog
+        name: Bind watchdog safety limits to the current scoring-code revision
+        env:
+          CODE_SHA: ${{ github.sha }}
+          CONFIG_PATH: ${{ steps.profile.outputs.config_path }}
+        run: |
+          set -euo pipefail
+          git show "$CODE_SHA:$CONFIG_PATH" > watchdog-config.toml
+          python - <<'PY'
+          import os, tomllib
+          from pathlib import Path
+          config = tomllib.loads(Path("watchdog-config.toml").read_text())
+          jql = config["jql"]
+          values = {
+              "reference": float(jql["slow_shard_reference_rows_per_second"]),
+              "fraction": float(jql["slow_shard_min_fraction"]),
+              "window_seconds": int(jql["slow_shard_window_seconds"]),
+              "consecutive_windows": int(jql["slow_shard_consecutive_windows"]),
+          }
+          if values["reference"] <= 0 or not 0 < values["fraction"] <= 1:
+              raise SystemExit("Invalid watchdog throughput policy")
+          if values["window_seconds"] < 1 or values["consecutive_windows"] < 1:
+              raise SystemExit("Invalid watchdog window policy")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              for key, value in values.items():
+                  output.write(f"{key}={value}\n")
+          print(f"Watchdog threshold: {values['reference'] * values['fraction']:.3f} rows/s")
+          PY
       - id: config
         name: Read authoritative JQL shard configuration
         run: python scripts/emit_jql_matrix.py
@@ -208,6 +240,10 @@ jobs:
       HF_HUB_DISABLE_TELEMETRY: "1"
       JQL_MAX_SECONDS: ${{ needs.prepare.outputs.max_seconds }}
       JQL_WORK_BUDGET_MINUTES: ${{ needs.prepare.outputs.work_budget_minutes }}
+      JQL_SLOW_SHARD_REFERENCE: ${{ needs.prepare.outputs.watchdog_reference }}
+      JQL_SLOW_SHARD_FRACTION: ${{ needs.prepare.outputs.watchdog_fraction }}
+      JQL_SLOW_SHARD_WINDOW_SECONDS: ${{ needs.prepare.outputs.watchdog_window_seconds }}
+      JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS: ${{ needs.prepare.outputs.watchdog_consecutive_windows }}
       LANGID32_SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
       LANGID32_SOURCE_RUN_ID: ${{ needs.prepare.outputs.source_run_id }}
     steps:
@@ -360,6 +396,10 @@ jobs:
               --config "$LANGID32_CONFIG" \
               --max-seconds "$JQL_MAX_SECONDS" \
               --max-runtime-seconds "$invocation_budget" \
+              --slow-shard-reference-rows-per-second "$JQL_SLOW_SHARD_REFERENCE" \
+              --slow-shard-min-fraction "$JQL_SLOW_SHARD_FRACTION" \
+              --slow-shard-window-seconds "$JQL_SLOW_SHARD_WINDOW_SECONDS" \
+              --slow-shard-consecutive-windows "$JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS" \
               --resume
             status=$?
             if [ "$status" -eq 0 ]; then
