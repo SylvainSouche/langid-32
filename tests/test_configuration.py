@@ -30,16 +30,14 @@ def test_source_and_language_overrides_are_explicit_and_inherit_defaults():
         acquisition_target(config, "unregistered_source", "hr")
     config["acquisition"]["source_language_overrides"]["leipzig_news.hr"] = 12345
     assert acquisition_target(config, "leipzig_news", "hr") == 12345
-    assert language_target(config, "is") == 35000
-    config["candidate"]["language_target_overrides"]["is"] = 24000
-    assert language_target(config, "is") == 24000
+    with pytest.raises(RuntimeError, match="deferred"):
+        language_target(config, "is")
 
 
 def test_approved_source_scopes_and_deferred_final_selection_policy():
     config = load_config()
     assert all("languages" not in rule for rule in config["acquisition"]["source_rules"].values())
     assert config["acquisition"]["first_pass_target_per_source_language"] == 20000
-    assert config["candidate"]["final_sentences_per_language"] == 35000
     assert config["candidate"]["final_selection_status"] == "deferred_pending_user_review"
     assert config["candidate"]["source_balance"]["enabled"] is False
     assert config["jql"]["consensus_disagreement_penalty"] == 0.5
@@ -118,9 +116,9 @@ def test_debug_profile_uses_small_source_and_language_targets():
     debug = load_config(debug_path)
     assert debug["profile"]["name"] == "debug"
     assert debug["acquisition"]["first_pass_target_per_source_language"] == 200
-    assert debug["candidate"]["final_sentences_per_language"] == 350
     for source, rule in debug["acquisition"]["source_rules"].items():
         if not rule.get("exclude", False):
             assert rule.get("target", 200) == 200, source
     assert acquisition_target(debug, "gaois_irish_legislation", "ga") == 200
-    assert language_target(debug, "is") == 350
+    with pytest.raises(RuntimeError, match="deferred"):
+        language_target(debug, "is")
