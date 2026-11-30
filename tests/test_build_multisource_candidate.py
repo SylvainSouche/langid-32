@@ -86,6 +86,5 @@ def test_exact_source_identity_is_not_shared_across_source_components(tmp_path):
 
 def test_input_manifest_documents_encrypted_text_retention():
     source = SCRIPT.read_text(encoding="utf-8")
-    assert "raw TSV and candidate text are retained only inside the encrypted checkpoint" in source
-    assert "candidate text is retained only inside the encrypted checkpoint" in source
+    assert '"acquisition_mode": "fresh upstream acquisition in this workflow run; successful source checkpoints are AES-256-GCM encrypted"' in source
     assert "candidate text removed before artifact upload" not in source
