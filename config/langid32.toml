@@ -67,7 +67,6 @@ exclude_unicode_decimal_digits = false
 
 [acquisition.source_rules.dgt_tm_2021]
 target = 20000
-max_segments_per_tmx_document_language = 20
 clear_body_every_translation_units = 1000
 
 [acquisition.source_rules.common_voice_v22]
