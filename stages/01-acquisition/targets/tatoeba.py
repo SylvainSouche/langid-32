@@ -38,6 +38,9 @@ def main():
         "--output", str(out / "tatoeba-cc0-staged.jsonl"),
         "--config", str(ROOT / "config/langid32.toml"),
     ], cwd=ROOT, check=True)
+    # The source hashes and row provenance are in the manifest; do not checkpoint raw exports.
+    for path in (cc0, base, out / "sentences_CC0.tar.bz2", out / "sentences_base.tar.bz2"):
+        path.unlink(missing_ok=True)
 
 if __name__ == "__main__":
     main()
