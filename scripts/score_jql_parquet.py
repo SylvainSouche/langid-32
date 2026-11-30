@@ -415,7 +415,7 @@ def main():
                             "sentence": sentence,
                             "batch_rows_per_second": round(batch_rows_per_second, 3),
                             "token_length": int(token_lengths[offset]),
-                        }, ensure_ascii=False, sort_keys=True) + "\\n")
+                        }, ensure_ascii=False, sort_keys=True) + "\n")
                         logged_sentence_hashes.add(sentence_hash)
                     sentence_log.flush()
                     os.fsync(sentence_log.fileno())
