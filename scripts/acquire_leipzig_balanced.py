@@ -13,7 +13,7 @@ import requests
 import pyarrow.parquet as pq
 
 INDEX_REPO="imvladikon/leipzig_corpora_collection"
-INDEX_PATH="links/train/0000.parquet"
+INDEX_PATH="data/links.parquet"
 INDEX_API_URL="https://huggingface.co/api/datasets/"+INDEX_REPO
 BASE="https://downloads.wortschatz-leipzig.de/corpora/"
 LANGS={"ar":["ara"],"bg":["bul"],"ca":["cat"],"hr":["hrv"],"cs":["ces","cze"],"da":["dan"],"nl":["nld","dut"],"en":["eng"],"et":["est"],"fi":["fin"],"fr":["fra","fre"],"de":["deu","ger"],"el":["ell","gre"],"hu":["hun"],"is":["isl"],"ga":["gle"],"it":["ita"],"ja":["jpn"],"ko":["kor"],"lv":["lav"],"lt":["lit"],"mt":["mlt"],"nb":["nob"],"nn":["nno"],"pl":["pol"],"pt":["por"],"ro":["ron","rum"],"ru":["rus"],"sk":["slk","slo"],"sl":["slv"],"es":["spa"],"sv":["swe"],"tr":["tur"],"zh":["zho","chi"]}
