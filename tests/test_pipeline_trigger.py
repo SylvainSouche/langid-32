@@ -266,6 +266,6 @@ def test_pipeline_config_resolver_is_wired_to_all_pipeline_jobs():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/langid32-pipeline.yml").read_text(encoding="utf-8")
     assert "python3 scripts/resolve_pipeline_config.py" in workflow
-    assert "config_path: ${{ steps.config-path.outputs.config_path }}" in workflow
+    assert 'config_path: "${{ steps.config-path.outputs.config_path }}"' in workflow
     assert workflow.count("LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}") == 7
     assert "LANGID32_CONFIG: ${{ steps.config-path.outputs.config_path }}" in workflow
