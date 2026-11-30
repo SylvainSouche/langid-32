@@ -205,7 +205,6 @@ def normalize_file(source_path: Path, destination: Path, *, config=None, source_
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--v5-dir", type=Path, required=True)
     parser.add_argument("--common-voice-dir", type=Path, required=True)
     parser.add_argument("--leipzig-dir", type=Path, required=True)
     parser.add_argument("--tatoeba-dir", type=Path, required=True)
@@ -227,7 +226,6 @@ def main():
     # source balancing are intentionally deferred until after global JQL pruning.
     args.seed = args.seed or cfg["candidate"]["splits"]["seed"]
 
-    v5_records = find_one(args.v5_dir, "records.jsonl")
     cv_records = find_one(args.common_voice_dir, "common_voice_candidates.jsonl")
     leipzig_records = find_one(args.leipzig_dir, "leipzig-candidates.jsonl")
     tatoeba_records = find_one(args.tatoeba_dir, "tatoeba-cc0-staged.jsonl")
@@ -240,7 +238,6 @@ def main():
     normalized_dir = args.output / "normalized-inputs"
     normalized_dir.mkdir(parents=True, exist_ok=True)
     sources = [
-        ("v5-current-families", v5_records, True),
         ("common-voice-current", cv_records, False),
         ("leipzig-balanced-2026-11-18", leipzig_records, False),
         ("tatoeba-cc0-current", tatoeba_records, False),
@@ -321,15 +318,12 @@ def main():
     input_manifest = {
         "status": "prepared_for_global_candidate_merge",
         "source_artifacts": {
-            "historical_v5_run": 43950037392,
-            "common_voice_run": None,
-            "leipzig_balanced_run": 44361364340,
+            "acquisition_mode": "fresh upstream acquisition in this workflow run; successful source checkpoints are AES-256-GCM encrypted",
             "common_voice_dataset": "fsicoli/common_voice_22_0",
-            "common_voice_acquisition": "same-run ephemeral HF-hosted CC0 acquisition; raw TSV and candidate text are retained only inside the encrypted checkpoint; no plaintext text-bearing artifact is uploaded",
-            "tatoeba_run": 44121162591,
-            "dgt_tm_2021_run": 44291075180,
-            "waiting_sources_run": None,
-            "waiting_sources_acquisition": "same-run ephemeral acquisition; candidate text is retained only inside the encrypted checkpoint; raw source archives/caches are ephemeral and not uploaded",
+            "waiting_sources_acquisition": "same-run fresh upstream acquisition; raw source archives/caches are ephemeral",
+            "leipzig_acquisition": "fresh Leipzig catalogue and archive download",
+            "tatoeba_acquisition": "fresh Tatoeba CC0 and translation-base exports",
+            "dgt_tm_2021_acquisition": "fresh official DGT-TM 2021 volume downloads",
         },
         "inputs": reports,
         "normalized_input_count": len(merge_inputs),
@@ -339,7 +333,7 @@ def main():
         "preselection": {"status": "disabled"},
         "combined_rows": combined_rows,
         "source_family_policy": "source families are used only for normalized display/grouping; acquisition quotas, candidate caps, source-balance constraints and all source-level reports use provenance.source_original_name",
-        "v5_replacements": sorted(SUPERSEDED_V5_SOURCES),
+        "historical_candidate_inputs": "none",
     }
     (args.output / "input-manifest.json").write_text(
         json.dumps(input_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
