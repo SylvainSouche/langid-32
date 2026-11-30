@@ -22,6 +22,11 @@ on:
         description: "Optional previous JQL scoring workflow run whose partial shard ratings should be resumed"
         required: false
         type: string
+      recovery_attempt:
+        description: "Automatic replacement attempt number; recovery is intentionally limited to one replacement"
+        required: false
+        type: string
+        default: "0"
 
 permissions:
   actions: read
@@ -242,6 +247,7 @@ jobs:
           usage = shutil.disk_usage(os.environ.get("GITHUB_WORKSPACE", "."))
           result = {
               "shard": os.environ.get("SHARD_INDEX"),
+              "source_run_id": os.environ.get("LANGID32_SOURCE_RUN_ID"),
               "runner": {"os": os.environ.get("RUNNER_OS"),
                          "arch": os.environ.get("RUNNER_ARCH"),
                          "name": os.environ.get("RUNNER_NAME"),
@@ -267,6 +273,7 @@ jobs:
           PY
         env:
           SHARD_INDEX: ${{ matrix.index }}
+          LANGID32_SOURCE_RUN_ID: ${{ needs.prepare.outputs.source_run_id }}
       - name: Upload scoring runner fingerprint
         if: always() && hashFiles('runner-fingerprint/scoring-runner.json') != ''
         uses: actions/upload-artifact@v4
@@ -344,6 +351,11 @@ jobs:
               exit 0
             elif [ "$status" -eq 75 ]; then
               continue
+            elif [ "$status" -eq 77 ]; then
+              cat > slow-shard-signal.json <<EOF
+          {"shard": ${{ matrix.index }}, "reason": "throughput_below_10_percent_of_reference_for_two_windows"}
+          EOF
+              exit 77
             else
               exit "$status"
             fi
@@ -357,6 +369,14 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ needs.prepare.outputs.short_retention_days }}
           overwrite: true
+      - name: Upload slow-shard replacement signal
+        if: always() && hashFiles('slow-shard-signal.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: jql-slow-shard-signal-${{ matrix.index }}
+          path: slow-shard-signal.json
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.short_retention_days }}
       - name: Remove plaintext shard workspace
         if: always()
         run: rm -rf jql-work encrypted previous ratings
