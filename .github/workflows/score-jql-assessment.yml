@@ -368,7 +368,7 @@ jobs:
               continue
             elif [ "$status" -eq 77 ]; then
               cat > slow-shard-signal.json <<EOF
-          {"shard": ${{ matrix.index }}, "reason": "throughput_below_10_percent_of_reference_for_two_windows"}
+          {"shard": ${{ matrix.index }}, "reason": "throughput_below_2_rows_per_second_for_two_windows"}
           EOF
               exit 77
             else
