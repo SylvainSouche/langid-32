@@ -423,7 +423,7 @@ def main():
                         }
                         line = json.dumps(record, ensure_ascii=False, sort_keys=True)
                         print(line, flush=True)
-                        slow_stream.write(line + "\\n")
+                        slow_stream.write(line + "\n")
                         logged_slow_sentence_ids.add(row_id)
                     slow_stream.flush()
                     os.fsync(slow_stream.fileno())
