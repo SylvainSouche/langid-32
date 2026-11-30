@@ -1,0 +1,59 @@
+name: Replace pathological JQL scoring shards
+
+on:
+  workflow_run:
+    workflows: ["Parallel JQL full-pool scoring and global pruning"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  replace-slow-shards:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event != 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check whether failure was caused by the slow-shard watchdog
+        id: signal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" | jq -r '.artifacts[].name')"
+          signals="$(grep -E '^jql-slow-shard-signal-[0-7]$' <<< "$names" || true)"
+          if [[ -z "$signals" ]]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No slow-shard signal; not launching a replacement run."
+            exit 0
+          fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "Detected pathological shard(s):"
+          printf '%s\n' "$signals"
+      - name: Resolve original successful pipeline run
+        if: steps.signal.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p context
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name jql-runner-fingerprint-0 --dir context
+          source_run_id="$(jq -r '.source_run_id' context/scoring-runner.json)"
+          [[ "$source_run_id" =~ ^[0-9]+$ ]]
+          echo "SOURCE_RUN_ID=$source_run_id" >> "$GITHUB_ENV"
+      - name: Dispatch one replacement scoring run on fresh runners
+        if: steps.signal.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED_SCORING_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          gh workflow run score-jql-assessment.yml \
+            --repo "$GITHUB_REPOSITORY" --ref main \
+            -f source_run_id="$SOURCE_RUN_ID" \
+            -f resume_ratings_run_id="$FAILED_SCORING_RUN_ID" \
+            -f recovery_attempt=1
+          echo "Dispatched one replacement scoring run; all shards resume from durable ratings."
