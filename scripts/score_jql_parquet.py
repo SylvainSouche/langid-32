@@ -357,9 +357,10 @@ def main():
                 watchdog_window_rows = 0
                 if slow_watchdog_windows >= args.slow_shard_consecutive_windows:
                     print(
-                        "SLOW_SHARD_ABORT: sustained throughput is at least "
-                        "10x below the calibrated healthy-shard reference; "
-                        "ratings checkpoint is durable and this runner should be replaced.",
+                        "SLOW_SHARD_ABORT: throughput remained below "
+                        f"{slow_shard_threshold:.3f} rows/s for "
+                        f"{args.slow_shard_consecutive_windows} consecutive windows; "
+                        "ratings CSV and manifest are durable; replace this runner.",
                         flush=True,
                     )
                     raise SystemExit(77)
