@@ -14,9 +14,13 @@ import os
 import sys
 import time
 import platform
-import resource
 import shutil
 import threading
+
+try:
+    import psutil
+except ImportError:  # Optional: /proc remains available on Linux.
+    psutil = None
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -286,26 +290,36 @@ def main():
         def sample_resources():
             while True:
                 time.sleep(60)
-                status = Path("/proc/self/status")
                 rss_kib = None
-                if status.is_file():
-                    for line in status.read_text().splitlines():
-                        if line.startswith("VmRSS:"):
-                            rss_kib = int(line.split()[1])
-                            break
                 mem_available = None
-                meminfo = Path("/proc/meminfo")
-                if meminfo.is_file():
-                    for line in meminfo.read_text().splitlines():
-                        if line.startswith("MemAvailable:"):
-                            mem_available = int(line.split()[1]) * 1024
-                            break
+                process_cpu_seconds = round(time.process_time(), 1)
+                if psutil is not None:
+                    try:
+                        process = psutil.Process()
+                        rss_kib = round(process.memory_info().rss / 1024)
+                        mem_available = psutil.virtual_memory().available
+                        process_cpu_seconds = round(process.cpu_times().user + process.cpu_times().system, 1)
+                    except (psutil.Error, OSError):
+                        pass
+                else:
+                    # Linux fallback when psutil is not installed.
+                    status = Path("/proc/self/status")
+                    if status.is_file():
+                        for line in status.read_text().splitlines():
+                            if line.startswith("VmRSS:"):
+                                rss_kib = int(line.split()[1])
+                                break
+                    meminfo = Path("/proc/meminfo")
+                    if meminfo.is_file():
+                        for line in meminfo.read_text().splitlines():
+                            if line.startswith("MemAvailable:"):
+                                mem_available = int(line.split()[1]) * 1024
+                                break
                 disk_free = shutil.disk_usage(args.output.parent).free
-                usage = resource.getrusage(resource.RUSAGE_SELF)
                 sample = {
                     "event": "JQL_RESOURCE_SAMPLE",
                     "elapsed_seconds": round(time.monotonic() - process_started, 1),
-                    "process_cpu_seconds": round(usage.ru_utime + usage.ru_stime, 1),
+                    "process_cpu_seconds": process_cpu_seconds,
                     "process_rss_kib": rss_kib,
                     "system_mem_available_bytes": mem_available,
                     "output_volume_free_bytes": disk_free,
