@@ -94,7 +94,7 @@ Operational values currently recorded in `config/langid32.toml`:
 |---|---:|
 | Configured language labels | 34 |
 | First-pass target (release) | 20,000 per original source × language |
-| Debug profile | 200 per original source × language; 350 per language; same 34 labels, source adapters, filters, deduplication, privacy, JQL and pruning stages |
+| Debug profile | 200 per original source × language; final per-language selection deferred; same 34 labels, source adapters, filters, deduplication, privacy, JQL and pruning stages |
 | Release profile | 20,000 per original source × language (Gaois retains its separately approved 50,000 Irish-side exception); final per-language selection deferred |
 | Acquisition concurrent source tasks | 4 maximum |
 | Acquisition job timeout | 300 minutes |
