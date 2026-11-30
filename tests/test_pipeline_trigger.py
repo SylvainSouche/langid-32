@@ -209,22 +209,29 @@ def test_legacy_waiting_source_and_greynir_audits_remain_metadata_only_and_clean
 
 
 
+
 def test_staged_pipeline_job_dependencies_resolve_and_gate_candidate():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/langid32-pipeline.yml").read_text(encoding="utf-8")
     jobs = set(re.findall(r"^  ([a-z][a-z0-9-]*):\s*$", workflow, flags=re.M))
     assert jobs
-    dependencies = re.findall(r"^    needs:\s*\\[([^]]*)\\]\s*$", workflow, flags=re.M)
-    assert dependencies
-    for group in dependencies:
-        for dependency in (item.strip() for item in group.split(",")):
+    dependency_lines = [
+        line.strip().split(":", 1)[1].strip()
+        for line in workflow.splitlines()
+        if line.startswith("    needs:")
+    ]
+    assert dependency_lines
+    for value in dependency_lines:
+        assert value.startswith("[") and value.endswith("]")
+        for dependency in (item.strip() for item in value[1:-1].split(",")):
             assert dependency in jobs, f"undefined workflow job dependency: {dependency}"
-    candidate_needs = re.search(
-        r"(?ms)^  candidate:\n(?:(?!^  [a-z][a-z0-9-]*:\s*$).)*?^    needs:\s*\\[([^]]+)\\]",
-        workflow,
+    candidate_block = workflow.split("\n  candidate:\n", 1)[1].split("\n  jql:\n", 1)[0]
+    candidate_needs = next(
+        line.strip().split(":", 1)[1].strip()
+        for line in candidate_block.splitlines()
+        if line.startswith("    needs:")
     )
-    assert candidate_needs
-    assert set(item.strip() for item in candidate_needs.group(1).split(",")) == {
+    assert set(item.strip() for item in candidate_needs[1:-1].split(",")) == {
         "config", "common-voice", "waiting-source", "leipzig", "tatoeba", "dgt"
     }
     assert "needs: [config, historical]" not in workflow
