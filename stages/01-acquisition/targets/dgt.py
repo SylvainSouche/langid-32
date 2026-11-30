@@ -29,6 +29,9 @@ def main():
         "--config", str(ROOT / "config/langid32.toml"),
     ])
     subprocess.run(command, cwd=ROOT, check=True)
+    # The staging manifest records the hashes of all five downloaded volumes.
+    import shutil
+    shutil.rmtree(archives, ignore_errors=True)
 
 if __name__ == "__main__":
     main()
