@@ -208,6 +208,73 @@ jobs:
       - id: job_clock
         name: Start the shard work-budget clock before setup
         run: echo "started_epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Record scoring runner CPU and hardware fingerprint
+        run: |
+          set -euo pipefail
+          mkdir -p runner-fingerprint
+          python - <<'PY'
+          import json, os, platform, shutil, socket, subprocess
+          from pathlib import Path
+
+          def read(path):
+              try:
+                  return Path(path).read_text().strip()
+              except OSError:
+                  return None
+
+          def command(*args):
+              try:
+                  p = subprocess.run(args, capture_output=True, text=True, check=False)
+                  return p.stdout.strip() if p.returncode == 0 else None
+              except OSError:
+                  return None
+
+          cpuinfo = read("/proc/cpuinfo") or ""
+          model = next((line.split(":", 1)[1].strip() for line in cpuinfo.splitlines()
+                        if line.lower().startswith("model name")), None)
+          flags = next((line.split(":", 1)[1].strip().split() for line in cpuinfo.splitlines()
+                        if line.lower().startswith("flags")), [])
+          mem = {}
+          for line in (read("/proc/meminfo") or "").splitlines():
+              parts = line.split()
+              if len(parts) >= 2 and parts[1].isdigit():
+                  mem[parts[0].rstrip(":")] = int(parts[1]) * 1024
+          usage = shutil.disk_usage(os.environ.get("GITHUB_WORKSPACE", "."))
+          result = {
+              "shard": os.environ.get("SHARD_INDEX"),
+              "runner": {"os": os.environ.get("RUNNER_OS"),
+                         "arch": os.environ.get("RUNNER_ARCH"),
+                         "name": os.environ.get("RUNNER_NAME"),
+                         "environment": os.environ.get("RUNNER_ENVIRONMENT"),
+                         "hostname": socket.gethostname()},
+              "platform": {"system": platform.system(), "release": platform.release(),
+                           "version": platform.version(), "machine": platform.machine()},
+              "cpu": {"model": model, "logical_cpus": os.cpu_count(),
+                      "physical_cores": command("bash", "-lc",
+                          "lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l"),
+                      "flags": flags, "lscpu": command("lscpu")},
+              "memory": {"total_bytes": mem.get("MemTotal"),
+                         "available_bytes": mem.get("MemAvailable"),
+                         "swap_total_bytes": mem.get("SwapTotal"),
+                         "swap_free_bytes": mem.get("SwapFree")},
+              "disk": {"total_bytes": usage.total, "used_bytes": usage.used,
+                       "free_bytes": usage.free},
+              "load_average": os.getloadavg() if hasattr(os, "getloadavg") else None,
+          }
+          Path("runner-fingerprint/scoring-runner.json").write_text(
+              json.dumps(result, indent=2, sort_keys=True) + "\\n")
+          print(json.dumps(result, indent=2, sort_keys=True))
+          PY
+        env:
+          SHARD_INDEX: ${{ matrix.index }}
+      - name: Upload scoring runner fingerprint
+        if: always() && hashFiles('runner-fingerprint/scoring-runner.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: jql-runner-fingerprint-${{ matrix.index }}
+          path: runner-fingerprint/scoring-runner.json
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.short_retention_days }}
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
