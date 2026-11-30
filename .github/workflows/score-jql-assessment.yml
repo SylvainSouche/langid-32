@@ -262,7 +262,7 @@ jobs:
               "load_average": os.getloadavg() if hasattr(os, "getloadavg") else None,
           }
           Path("runner-fingerprint/scoring-runner.json").write_text(
-              json.dumps(result, indent=2, sort_keys=True) + "\\n")
+              json.dumps(result, indent=2, sort_keys=True) + "\n")
           print(json.dumps(result, indent=2, sort_keys=True))
           PY
         env:
