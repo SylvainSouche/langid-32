@@ -246,6 +246,12 @@ max_token_length = 8192
 cpu_torch_threads = 2
 shard_count = 8
 max_parallel_shards = 4
+# Healthy shard baseline from the measured 8-way JQL run (~25 rows/s).
+# Abort after two consecutive 60-second windows below 10% of this baseline.
+slow_shard_reference_rows_per_second = 25.0
+slow_shard_min_fraction = 0.10
+slow_shard_window_seconds = 60
+slow_shard_consecutive_windows = 2
 python_version = "3.11"
 torch_version = "2.6.0"
 transformers_version = "4.44.2"
