@@ -42,6 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       source_sha: ${{ steps.source.outputs.head_sha }}
+      code_sha: ${{ github.sha }}
       source_run_id: ${{ steps.source.outputs.run_id }}
       resume_run_id: ${{ steps.source.outputs.resume_run_id }}
       config_path: ${{ steps.profile.outputs.config_path }}
@@ -56,11 +57,10 @@ jobs:
       short_retention_days: ${{ steps.config.outputs.short_retention_days }}
       retention_days: ${{ steps.config.outputs.retention_days }}
     steps:
-      - name: Checkout main to read the explicit source-run trigger
-        if: ${{ github.event_name == 'push' }}
+      - name: Checkout the scoring workflow revision
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
       - id: source
         name: Resolve and validate the exact successful staged-pipeline run
         env:
@@ -109,9 +109,6 @@ jobs:
           else
             echo "resume_run_id=" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.source.outputs.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -122,8 +119,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+          SOURCE_SHA: ${{ steps.source.outputs.head_sha }}
         run: |
           set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
           mkdir -p source-preflight
           gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name langid-32-pipeline-preflight --dir source-preflight
           manifest="$(find source-preflight -name preflight-manifest.json -print -quit)"
@@ -140,7 +139,9 @@ jobs:
             exit 1
           fi
           test -n "$config_path"
-          test -f "$config_path"
+          mkdir -p "$(dirname "$config_path")"
+          git show "$SOURCE_SHA:$config_path" > "$config_path"
+          test -s "$config_path"
           actual_sha256="$(sha256sum "$config_path" | cut -d ' ' -f 1)"
           test "$actual_sha256" = "$config_sha256"
           echo "config_path=$config_path" >> "$GITHUB_OUTPUT"
@@ -284,7 +285,21 @@ jobs:
           retention-days: ${{ needs.prepare.outputs.short_retention_days }}
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.source_sha }}
+          ref: ${{ needs.prepare.outputs.code_sha }}
+      - name: Restore and verify exact source-run configuration
+        env:
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          CONFIG_PATH: ${{ needs.prepare.outputs.config_path }}
+          CONFIG_SHA256: ${{ needs.prepare.outputs.config_sha256 }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git show "$SOURCE_SHA:$CONFIG_PATH" > "$CONFIG_PATH"
+          actual="$(sha256sum "$CONFIG_PATH" | cut -d ' ' -f 1)"
+          test "$actual" = "$CONFIG_SHA256"
+          echo "Scorer code revision: ${{ needs.prepare.outputs.code_sha }}"
+          echo "Source policy revision: $SOURCE_SHA"
+          echo "Source config SHA256 verified: $actual"
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ needs.prepare.outputs.python_version }}
@@ -390,7 +405,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.source_sha }}
+          ref: ${{ needs.prepare.outputs.code_sha }}
+      - name: Restore and verify exact source-run configuration
+        env:
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          CONFIG_PATH: ${{ needs.prepare.outputs.config_path }}
+          CONFIG_SHA256: ${{ needs.prepare.outputs.config_sha256 }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git show "$SOURCE_SHA:$CONFIG_PATH" > "$CONFIG_PATH"
+          actual="$(sha256sum "$CONFIG_PATH" | cut -d ' ' -f 1)"
+          test "$actual" = "$CONFIG_SHA256"
+          echo "Merge code revision: ${{ needs.prepare.outputs.code_sha }}"
+          echo "Source policy revision: $SOURCE_SHA"
+          echo "Source config SHA256 verified: $actual"
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ needs.prepare.outputs.python_version }}
