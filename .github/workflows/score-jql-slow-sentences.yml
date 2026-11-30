@@ -15,7 +15,10 @@ concurrency:
 
 jobs:
   rate-logged-sentences:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 360
     env:
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
@@ -97,6 +100,11 @@ jobs:
               raise SystemExit("No slow sentences were found in the four expected shard artifacts")
           frame = pd.DataFrame(records.values(), columns=["id", "lang", "sentence"])
           frame.to_parquet("diagnostic-input/slow-sentences.parquet", index=False)
+          frame.to_csv("diagnostic-input/slow-sentences.csv", index=False, encoding="utf-8-sig")
+          Path("diagnostic-input/slow-sentences.txt").write_text(
+              "".join(f"[{row.lang}] {row.sentence}\\n" for row in frame.itertuples()),
+              encoding="utf-8",
+          )
           Path("diagnostic-input/provenance.jsonl").write_text(
               "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in provenance),
               encoding="utf-8",
@@ -115,9 +123,20 @@ jobs:
       - name: Record diagnostic runner fingerprint
         run: |
           mkdir -p diagnostic-output
-          lscpu > diagnostic-output/lscpu.txt
-          free -h > diagnostic-output/memory.txt
-          df -h "$GITHUB_WORKSPACE" > diagnostic-output/disk.txt
+          python - <<'PY'
+          import json, os, platform, shutil
+          from pathlib import Path
+          import psutil
+          data = {
+              "platform": platform.platform(),
+              "processor": platform.processor(),
+              "logical_cpus": psutil.cpu_count(logical=True),
+              "physical_cpus": psutil.cpu_count(logical=False),
+              "memory": psutil.virtual_memory()._asdict(),
+              "disk": shutil.disk_usage(os.environ["GITHUB_WORKSPACE"])._asdict(),
+          }
+          Path("diagnostic-output/runner.json").write_text(json.dumps(data, indent=2) + "\\n")
+          PY
       - name: Rate every unique logged sentence with the unchanged JQL model
         run: |
           python scripts/score_jql_parquet.py             --input diagnostic-input/slow-sentences.parquet             --output diagnostic-output/slow-sentence-ratings.csv             --device cpu             --config "$LANGID32_CONFIG"             --max-seconds 3600             --max-runtime-seconds 18000             --slow-shard-reference-rows-per-second 0.001             --slow-shard-min-fraction 1.0             --slow-shard-window-seconds 60             --slow-shard-consecutive-windows 2
