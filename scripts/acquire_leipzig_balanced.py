@@ -12,9 +12,17 @@ from urllib.parse import quote
 import requests
 import pyarrow.parquet as pq
 
-INDEX_URL="https://huggingface.co/datasets/imvladikon/leipzig_corpora_collection/resolve/refs%2Fconvert%2Fparquet/links/train/0000.parquet"
+INDEX_REPO="imvladikon/leipzig_corpora_collection"
+INDEX_PATH="links/train/0000.parquet"
+INDEX_API_URL="https://huggingface.co/api/datasets/"+INDEX_REPO
 BASE="https://downloads.wortschatz-leipzig.de/corpora/"
 LANGS={"ar":["ara"],"bg":["bul"],"ca":["cat"],"hr":["hrv"],"cs":["ces","cze"],"da":["dan"],"nl":["nld","dut"],"en":["eng"],"et":["est"],"fi":["fin"],"fr":["fra","fre"],"de":["deu","ger"],"el":["ell","gre"],"hu":["hun"],"is":["isl"],"ga":["gle"],"it":["ita"],"ja":["jpn"],"ko":["kor"],"lv":["lav"],"lt":["lit"],"mt":["mlt"],"nb":["nob"],"nn":["nno"],"pl":["pol"],"pt":["por"],"ro":["ron","rum"],"ru":["rus"],"sk":["slk","slo"],"sl":["slv"],"es":["spa"],"sv":["swe"],"tr":["tur"],"zh":["zho","chi"]}
+def resolve_index_revision(session):
+ r=session.get(INDEX_API_URL,timeout=(30,60),headers={"User-Agent":"langid-32 corpus acquisition/1.0"})
+ r.raise_for_status()
+ revision=str(r.json().get("sha",""))
+ if not re.fullmatch(r"[0-9a-f]{40}",revision):raise RuntimeError("Could not resolve immutable Leipzig catalogue revision")
+ return revision
 def sha(p,chunk_bytes):
  h=hashlib.sha256()
  with p.open("rb") as f:
@@ -72,7 +80,7 @@ def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digit
     "provenance":{"collection":"Leipzig Corpora Collection","data_id":data_id,"sentence_id":sid,
      "source_id":so,"source_url":meta.get("url"),"source_timestamp":meta.get("timestamp"),
      "archive_sha256":archive_sha,"archive_url":BASE+quote(data_id,safe="._-")+".tar.gz",
-     "index_url":INDEX_URL,"selection_seed":seed,
+     "index_url":index_url,"index_revision":index_revision,"selection_seed":seed,
      "digit_filter":"Unicode decimal digits excluded" if family=="news" else "not applied"}})
  return rows,{"eligible_sentences":eligible,"rejected_digit_sentences":digits,"privacy_rejected_sentences":privacy_rejected,"quality_rejected_sentences":quality_rejected,"duplicate_sentences":duplicates,"selected":len(rows),
   "source_mapping_rows":len(invmap),"source_metadata_rows":len(sources),"has_inverse_source_member":bool(inv),"has_sources_member":bool(src)}
@@ -82,7 +90,7 @@ def main():
  a=ap.parse_args();cfg=load_config(a.config);a.seed=a.seed or cfg["acquisition"]["seed"];a.pause=a.pause if a.pause is not None else cfg["execution"]["leipzig_pause_seconds"];out=Path(a.out)
  execution=cfg["execution"];chunk_bytes=execution["download_chunk_bytes"];connect_timeout=execution["http_connect_timeout_seconds"];read_timeout=execution["http_read_timeout_seconds"]
  ar=out/"archives";sm=out/"samples";ar.mkdir(parents=True,exist_ok=True);sm.mkdir(parents=True,exist_ok=True)
- s=requests.Session();idx=out/"links.parquet";fetch(s,INDEX_URL,idx,connect_timeout,read_timeout,chunk_bytes);idxsha=sha(idx,chunk_bytes);cat=pq.read_table(idx).to_pylist()
+ s=requests.Session();index_revision=resolve_index_revision(s);index_url=f"https://huggingface.co/datasets/{INDEX_REPO}/resolve/{index_revision}/{INDEX_PATH}";idx=out/"links.parquet";fetch(s,index_url,idx,connect_timeout,read_timeout,chunk_bytes);idxsha=sha(idx,chunk_bytes);cat=pq.read_table(idx).to_pylist()
  selected_labels={x.strip() for x in a.labels.split(",") if x.strip()}
  if not selected_labels:
   approved=set()
@@ -92,7 +100,7 @@ def main():
  unknown=selected_labels-set(LANGS)
  if unknown:raise SystemExit("Unknown labels: "+", ".join(sorted(unknown)))
  manifest={"collection":"Leipzig Corpora Collection","licence":"CC BY 4.0","licence_url":"https://wortschatz.uni-leipzig.de/en/usage",
-  "index_url":INDEX_URL,"index_sha256":idxsha,"index_rows":len(cat),"configuration":str(a.config),"archives":[]}
+  "index_url":index_url,"index_repository":INDEX_REPO,"index_revision":index_revision,"index_sha256":idxsha,"index_rows":len(cat),"configuration":str(a.config),"archives":[]}
  todo=[]
  for label,codes in LANGS.items():
   if selected_labels and label not in selected_labels:continue
