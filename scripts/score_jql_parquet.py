@@ -268,6 +268,9 @@ def main():
         watchdog_window_started = batch_started
         watchdog_window_rows = 0
         slow_watchdog_windows = 0
+        slow_sentence_path = args.output.with_suffix(".slow-sentences.jsonl")
+        logged_slow_sentence_ids = set()
+        slow_sentence_log_threshold = 10.0
         slow_shard_threshold = (
             args.slow_shard_reference_rows_per_second * args.slow_shard_min_fraction
         )
@@ -396,6 +399,34 @@ def main():
                 "batch_cpu_seconds": round(batch_cpu_seconds, 3),
                 "rows_per_second": round(len(batch_texts) / batch_elapsed, 3),
             }, sort_keys=True), flush=True)
+
+            batch_rows_per_second = len(batch_texts) / batch_elapsed
+            if batch_rows_per_second < slow_sentence_log_threshold:
+                # Preserve exact input text for every slow row. The row ID makes
+                # each record unique and lets a later replay map scores back.
+                with slow_sentence_path.open("a", encoding="utf-8") as slow_stream:
+                    for row_id, lang, sentence in zip(
+                        ids[start:start + len(batch_texts)],
+                        languages[start:start + len(batch_texts)],
+                        batch_texts,
+                    ):
+                        if row_id in logged_slow_sentence_ids:
+                            continue
+                        record = {
+                            "event": "JQL_SLOW_SENTENCE",
+                            "row_id": row_id,
+                            "language": lang,
+                            "sentence_sha256": hashlib.sha256(sentence.encode("utf-8")).hexdigest(),
+                            "batch_offset": start,
+                            "batch_rows_per_second": round(batch_rows_per_second, 3),
+                            "sentence": sentence,
+                        }
+                        line = json.dumps(record, ensure_ascii=False, sort_keys=True)
+                        print(line, flush=True)
+                        slow_stream.write(line + "\\n")
+                        logged_slow_sentence_ids.add(row_id)
+                    slow_stream.flush()
+                    os.fsync(slow_stream.fileno())
             watchdog_window_rows += len(batch_texts)
             watchdog_now = time.monotonic()
             watchdog_elapsed = watchdog_now - watchdog_window_started
