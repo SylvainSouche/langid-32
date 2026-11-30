@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 
 from langid32.settings import load_config, acquisition_target
+from langid32.privacy import screen_text
 
 from langid32.merge import (
     EMAIL_RE, HTTP_FRAGMENT_RE, IPV4_RE,
@@ -163,6 +164,10 @@ def stage(args):
                                         continue
                                     if IPV4_RE.search(text):
                                         counts[f"ipv4_excluded::{language}"] += 1
+                                        continue
+                                    privacy = screen_text(text)
+                                    if not privacy.accepted:
+                                        counts[f"privacy_rejected::{language}"] += 1
                                         continue
                                     text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
                                     cursor = db.execute(
