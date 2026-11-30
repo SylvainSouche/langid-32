@@ -106,7 +106,6 @@ def stage(args):
     target_languages = tuple(getattr(args, "languages", None) or sorted(DGT_EU_LANGUAGES))
     target_by_language = {lang: (args.target_per_language or acquisition_target(cfg, "dgt_tm_2021", lang)) for lang in target_languages}
     EU_LANGUAGES = set(target_languages)
-    args.max_per_document_language = args.max_per_document_language or dgt_rule["max_segments_per_tmx_document_language"]
     args.min_chars = args.min_chars or cfg["acquisition"]["text"]["min_characters"]
     args.max_chars = args.max_chars or cfg["acquisition"]["text"]["max_characters"]
     args.max_bytes = args.max_bytes or cfg["acquisition"]["text"]["max_utf8_bytes"]
@@ -143,7 +142,6 @@ def stage(args):
                     counts["tmx_files_processed"] += 1
                     group_id = f"dgt-tm-2021:{archive_path.name}:{PurePosixPath(member).stem}"
                     group_split = split_for(group_id, SEED, cfg["candidate"]["splits"]["validation_fraction"], cfg["candidate"]["splits"]["test_fraction"])
-                    per_document = defaultdict(list)
                     try:
                         with archive.open(member) as stream:
                             for tu in iter_translation_units(stream, dgt_rule["clear_body_every_translation_units"]):
@@ -196,19 +194,13 @@ def stage(args):
                                             "privacy_flags": flags,
                                         },
                                     }
-                                    heap_add(per_document[language],
-                                             args.max_per_document_language,
+                                    heap_add(samples[(language, group_split)],
+                                             sample_caps[language][group_split],
                                              priority, text_hash, record)
                     except (ET.ParseError, UnicodeError, OSError, zipfile.BadZipFile):
                         counts["malformed_tmx_files"] += 1
                         continue
 
-                    for language, heap in per_document.items():
-                        counts[f"document_groups::{language}"] += 1
-                        for neg_priority, text_hash, record in heap:
-                            heap_add(samples[(language, group_split)],
-                                     sample_caps[language][group_split],
-                                     -neg_priority, text_hash, record)
             db.commit()
         db.close()
 
@@ -248,10 +240,9 @@ def stage(args):
             "seed": SEED,
             "target_per_language_by_language": target_by_language,
             "selected_counts_by_language_split": selected_counts,
-            "max_segments_per_tmx_document_language": args.max_per_document_language,
             "grouping": "all language segments from the same TMX file share a group_id",
             "split": "same deterministic group hash used by the global merge",
-            "sampling": "deterministic hash-priority within each document, then within each language/split",
+            "sampling": "deterministic hash-priority across all eligible unique segments within each language/split; no per-document cap",
             "min_chars": args.min_chars,
             "max_chars": args.max_chars,
             "max_bytes": args.max_bytes,
@@ -280,14 +271,12 @@ def main():
     parser.add_argument("--source-release", default="DGT-TM-release-2021")
     parser.add_argument("--config", type=Path, default=None)
     parser.add_argument("--target-per-language", type=int, default=None)
-    parser.add_argument("--max-per-document-language", type=int, default=None)
     parser.add_argument("--min-chars", type=int, default=None)
     parser.add_argument("--max-chars", type=int, default=None)
     parser.add_argument("--max-bytes", type=int, default=None)
     args = parser.parse_args()
-    if ((args.target_per_language is not None and args.target_per_language < 1)
-            or (args.max_per_document_language is not None and args.max_per_document_language < 1)):
-        parser.error("target and per-document cap must be positive")
+    if args.target_per_language is not None and args.target_per_language < 1:
+        parser.error("target must be positive")
     if ((args.min_chars is not None and args.min_chars < 1)
             or (args.max_chars is not None and args.min_chars is not None and args.max_chars < args.min_chars)
             or (args.max_bytes is not None and args.max_bytes < 1)):
