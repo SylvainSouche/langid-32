@@ -24,6 +24,11 @@ def main():
     failures = [item for item in manifest.get("archives", []) if item.get("status") == "error"]
     if failures:
         raise SystemExit(f"Leipzig acquisition incomplete: {len(failures)} archive downloads/parses failed")
+    # Keep only the selected source rows and metadata/hash manifest in the encrypted checkpoint.
+    import shutil
+    shutil.rmtree(out / "archives", ignore_errors=True)
+    shutil.rmtree(out / "samples", ignore_errors=True)
+    (out / "links.parquet").unlink(missing_ok=True)
     output = out / "leipzig-candidates.jsonl"
     if not output.is_file() or output.stat().st_size == 0:
         raise SystemExit("Leipzig acquisition produced no candidate records")
