@@ -109,3 +109,15 @@ def test_slow_shard_watchdog_is_enabled_at_two_rows_per_second_in_both_profiles(
     assert "SLOW_SHARD_WATCHDOG" in scorer
     assert "SLOW_SHARD_ABORT" in scorer
     assert "os.fsync(stream.fileno())" in scorer
+
+
+
+def test_watchdog_limits_come_from_scoring_revision_and_are_passed_explicitly():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/score-jql-assessment.yml").read_text(encoding="utf-8")
+    assert 'git show "$CODE_SHA:$CONFIG_PATH" > watchdog-config.toml' in workflow
+    assert 'watchdog_reference: ${{ steps.watchdog.outputs.reference }}' in workflow
+    assert '--slow-shard-reference-rows-per-second "$JQL_SLOW_SHARD_REFERENCE"' in workflow
+    assert '--slow-shard-min-fraction "$JQL_SLOW_SHARD_FRACTION"' in workflow
+    assert '--slow-shard-window-seconds "$JQL_SLOW_SHARD_WINDOW_SECONDS"' in workflow
+    assert '--slow-shard-consecutive-windows "$JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS"' in workflow
