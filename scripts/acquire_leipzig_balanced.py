@@ -43,7 +43,7 @@ def tsv(tf,m):
   for raw in f:
    line=raw.decode("utf-8","replace").rstrip("\r\n")
    if line:yield line.split("\t")
-def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digits,chunk_bytes,text_policy):
+def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digits,chunk_bytes,text_policy,index_url,index_revision):
  with tarfile.open(archive,"r:gz") as tf:
   ms=[m for m in tf.getmembers() if m.isfile()]
   sent=next((m for m in ms if m.name.endswith("-sentences.txt")),None)
@@ -121,7 +121,7 @@ def main():
    source_rule=cfg["acquisition"]["source_rules"]["leipzig_"+fam]
    quota=a.quota if a.quota is not None else acquisition_target(cfg,"leipzig_"+fam,label)
    rec["configured_target"]=quota
-   rows,stats=sample(arc,did,label,fam,quota,a.seed,source_rule["exclude_unicode_decimal_digits"],chunk_bytes,cfg["acquisition"]["text"]);rec["selection"]=stats
+   rows,stats=sample(arc,did,label,fam,quota,a.seed,source_rule["exclude_unicode_decimal_digits"],chunk_bytes,cfg["acquisition"]["text"],index_url,index_revision);rec["selection"]=stats
    rec["status"]="sampled" if len(rows)==quota else "short_sample"
    p=sm/(label+"-"+fam+".jsonl")
    with p.open("w",encoding="utf-8") as f:
