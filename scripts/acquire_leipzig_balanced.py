@@ -44,7 +44,7 @@ def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digit
   if not sent:raise RuntimeError("missing sentences member")
   invmap={p[0]:p[1] for p in tsv(tf,inv) if len(p)>1} if inv else {}
   sources={p[0]:{"url":p[1],"timestamp":p[2] if len(p)>2 else ""} for p in tsv(tf,src) if len(p)>1} if src else {}
-  archive_sha=sha(archive,chunk_bytes);heap=[];eligible=digits=privacy_rejected=quality_rejected=0
+  archive_sha=sha(archive,chunk_bytes);heap=[];seen_hashes=set();eligible=digits=privacy_rejected=quality_rejected=duplicates=0
   for p in tsv(tf,sent):
    if len(p)<2:continue
    sid=p[0];text="\t".join(p[1:]).strip()
@@ -55,6 +55,10 @@ def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digit
    privacy=screen_text(text)
    if not privacy.accepted:
     privacy_rejected+=1;continue
+   text_hash=hashlib.sha256(text.encode("utf-8")).hexdigest()
+   if text_hash in seen_hashes:
+    duplicates+=1;continue
+   seen_hashes.add(text_hash)
    eligible+=1;rank=int(hashlib.sha256((seed+"\0"+label+"\0"+family+"\0"+sid+"\0"+text).encode()).hexdigest(),16)
    item=(-rank,sid,text)
    if len(heap)<quota:heapq.heappush(heap,item)
@@ -70,7 +74,7 @@ def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digit
      "archive_sha256":archive_sha,"archive_url":BASE+quote(data_id,safe="._-")+".tar.gz",
      "index_url":INDEX_URL,"selection_seed":seed,
      "digit_filter":"Unicode decimal digits excluded" if family=="news" else "not applied"}})
- return rows,{"eligible_sentences":eligible,"rejected_digit_sentences":digits,"privacy_rejected_sentences":privacy_rejected,"quality_rejected_sentences":quality_rejected,"selected":len(rows),
+ return rows,{"eligible_sentences":eligible,"rejected_digit_sentences":digits,"privacy_rejected_sentences":privacy_rejected,"quality_rejected_sentences":quality_rejected,"duplicate_sentences":duplicates,"selected":len(rows),
   "source_mapping_rows":len(invmap),"source_metadata_rows":len(sources),"has_inverse_source_member":bool(inv),"has_sources_member":bool(src)}
 def main():
  ap=argparse.ArgumentParser();ap.add_argument("--out",required=True);ap.add_argument("--config",type=Path,default=ROOT/"config/langid32.toml");ap.add_argument("--quota",type=int,default=None,help="Explicit emergency override; normally use the central config");
