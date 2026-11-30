@@ -21,6 +21,7 @@ jobs:
   config:
     runs-on: ubuntu-latest
     outputs:
+      config_path: "${{ steps.config-path.outputs.config_path }}"
       acquisition_max_parallel_source_tasks: "${{ steps.runtime.outputs.acquisition_max_parallel_source_tasks }}"
       acquisition_job_timeout_minutes: "${{ steps.runtime.outputs.acquisition_job_timeout_minutes }}"
       acquisition_global_budget_minutes: "${{ steps.runtime.outputs.acquisition_global_budget_minutes }}"
@@ -34,15 +35,20 @@ jobs:
       artifact_retention_days: "${{ steps.runtime.outputs.artifact_retention_days }}"
     steps:
       - uses: actions/checkout@v4
+      - id: config-path
+        run: python3 scripts/resolve_pipeline_config.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - id: runtime
+        env:
+          LANGID32_CONFIG: ${{ steps.config-path.outputs.config_path }}
         run: python3 scripts/emit_runtime_config.py
       - name: Fail-closed preflight before any acquisition
         env:
           GH_TOKEN: ${{ github.token }}
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+          LANGID32_CONFIG: ${{ steps.config-path.outputs.config_path }}
         run: |
           python3 -c 'import os,sys; k=os.environ.get("LANGID32_CHECKPOINT_KEY",""); sys.exit(0 if len(k)>=32 else "LANGID32_CHECKPOINT_KEY is missing or shorter than 32 characters")'
           python3 scripts/validate_pipeline_trigger.py
@@ -60,6 +66,8 @@ jobs:
     needs: [config]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
+    env:
+      LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}
     steps:
       - uses: actions/checkout@v4
       - id: runtime
@@ -102,6 +110,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
     env:
+      LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
       HF_DATASETS_CACHE: ${{ github.workspace }}/.cache/huggingface/datasets
       HF_HUB_CACHE: ${{ github.workspace }}/.cache/huggingface/hub
