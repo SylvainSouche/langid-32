@@ -138,3 +138,12 @@ def test_jql_scorer_emits_privacy_safe_batch_and_minute_resource_telemetry():
     assert '"process_rss_kib"' in scorer
     assert '"system_mem_available_bytes"' in scorer
     assert '"output_volume_free_bytes"' in scorer
+
+
+def test_slow_jql_batches_log_unique_full_sentences_for_rerun():
+    root = Path(__file__).resolve().parents[1]
+    scorer = (root / "scripts/score_jql_parquet.py").read_text(encoding="utf-8")
+    assert "batch_rows_per_second < 10.0" in scorer
+    assert "slow-sentences.jsonl" in scorer
+    assert '"sentence": sentence' in scorer
+    assert "logged_sentence_hashes" in scorer

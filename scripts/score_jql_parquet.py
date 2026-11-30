@@ -315,6 +315,19 @@ def main():
 
         threading.Thread(target=sample_resources, name="jql-resource-monitor", daemon=True).start()
 
+        slow_sentence_log = args.output.parent / "slow-sentences.jsonl"
+        logged_sentence_hashes = set()
+        if slow_sentence_log.is_file():
+            with slow_sentence_log.open(encoding="utf-8") as existing_log:
+                for line in existing_log:
+                    try:
+                        logged = json.loads(line)
+                        logged_sentence_hashes.add(
+                            hashlib.sha256(logged["sentence"].encode("utf-8")).hexdigest()
+                        )
+                    except (json.JSONDecodeError, KeyError, TypeError):
+                        raise SystemExit("Existing slow-sentence log is malformed")
+
         for start in range(0, len(texts), args.batch_size):
             batch_limit_reached = time.monotonic() - batch_started >= args.max_seconds
             runtime_limit_reached = (
@@ -383,6 +396,35 @@ def main():
                   flush=True)
             batch_elapsed = time.monotonic() - batch_wall_started
             batch_cpu_seconds = time.process_time() - batch_cpu_started
+            batch_rows_per_second = len(batch_texts) / batch_elapsed
+            # Preserve exact sentence text for targeted re-inference whenever a
+            # batch falls below 10 sentences/s. Deduplicate by sentence content
+            # across batches and resumable invocations for this shard.
+            if batch_rows_per_second < 10.0:
+                with slow_sentence_log.open("a", encoding="utf-8") as sentence_log:
+                    for offset, (row_id, lang, sentence) in enumerate(zip(
+                        ids[start:start + len(batch_texts)],
+                        languages[start:start + len(batch_texts)],
+                        batch_texts,
+                    )):
+                        sentence_hash = hashlib.sha256(sentence.encode("utf-8")).hexdigest()
+                        if sentence_hash in logged_sentence_hashes:
+                            continue
+                        sentence_log.write(json.dumps({
+                            "id": row_id,
+                            "language": lang,
+                            "sentence": sentence,
+                            "batch_rows_per_second": round(batch_rows_per_second, 3),
+                            "token_length": int(token_lengths[offset]),
+                        }, ensure_ascii=False, sort_keys=True) + "\n")
+                        logged_sentence_hashes.add(sentence_hash)
+                    sentence_log.flush()
+                    os.fsync(sentence_log.fileno())
+                print(
+                    f"SLOW_SENTENCE_LOG: batch_rate={batch_rows_per_second:.3f} "
+                    f"sentences/s; unique full sentences saved to {slow_sentence_log}",
+                    flush=True,
+                )
             print(json.dumps({
                 "event": "JQL_BATCH_METRICS",
                 "batch_offset": start,
@@ -394,7 +436,7 @@ def main():
                 "inference_seconds": round(inference_seconds, 3),
                 "batch_wall_seconds": round(batch_elapsed, 3),
                 "batch_cpu_seconds": round(batch_cpu_seconds, 3),
-                "rows_per_second": round(len(batch_texts) / batch_elapsed, 3),
+                "rows_per_second": round(batch_rows_per_second, 3),
             }, sort_keys=True), flush=True)
             watchdog_window_rows += len(batch_texts)
             watchdog_now = time.monotonic()
