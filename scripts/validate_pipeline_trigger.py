@@ -72,8 +72,16 @@ def main() -> None:
         nonce = str(trigger.get("nonce", ""))
         if not re.fullmatch(r"[A-Za-z0-9._-]{12,80}", nonce):
             raise SystemExit("Pipeline trigger nonce is missing or malformed")
+        config_path = trigger.get("config_path")
+        if config_path not in {"config/langid32.toml", "config/langid32-debug.toml"}:
+            raise SystemExit(
+                "Pipeline trigger config_path must select config/langid32.toml "
+                "or config/langid32-debug.toml"
+            )
+        if not (ROOT / config_path).is_file():
+            raise SystemExit(f"Selected pipeline config does not exist: {config_path}")
         hashes = {
-            "config_sha256": sha256(ROOT / os.environ.get("LANGID32_CONFIG", "config/langid32.toml")),
+            "config_sha256": sha256(ROOT / config_path),
             "source_register_sha256": sha256(ROOT / "docs/source-register.md"),
             "pipeline_contract_sha256": sha256(ROOT / "docs/pipeline-contract.md"),
         }
@@ -90,6 +98,7 @@ def main() -> None:
             "event": event_name,
             "status": "passed",
             "nonce": nonce,
+            "config_path": config_path,
             "trigger_commit_sha": os.environ.get("GITHUB_SHA"),
             **hashes,
             "artifact_reuse": False,
