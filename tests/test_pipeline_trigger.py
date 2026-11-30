@@ -206,3 +206,25 @@ def test_legacy_waiting_source_and_greynir_audits_remain_metadata_only_and_clean
     greynir = (root / ".github/workflows/audit-greynir-corpus.yml").read_text(encoding="utf-8")
     assert "path: greynir-corpus/reports/greynir-corpus-audit.json" in greynir
     assert "rm -rf greynir-corpus" in greynir
+
+
+
+def test_staged_pipeline_job_dependencies_resolve_and_gate_candidate():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/langid32-pipeline.yml").read_text(encoding="utf-8")
+    jobs = set(re.findall(r"^  ([a-z][a-z0-9-]*):\\s*$", workflow, flags=re.M))
+    assert jobs
+    dependencies = re.findall(r"^    needs:\\s*\\[([^]]*)\\]\\s*$", workflow, flags=re.M)
+    assert dependencies
+    for group in dependencies:
+        for dependency in (item.strip() for item in group.split(",")):
+            assert dependency in jobs, f"undefined workflow job dependency: {dependency}"
+    candidate_needs = re.search(
+        r"(?ms)^  candidate:\\n(?:(?!^  [a-z][a-z0-9-]*:\\s*$).)*?^    needs:\\s*\\[([^]]+)\\]",
+        workflow,
+    )
+    assert candidate_needs
+    assert set(item.strip() for item in candidate_needs.group(1).split(",")) == {
+        "config", "common-voice", "waiting-source", "leipzig", "tatoeba", "dgt"
+    }
+    assert "needs: [config, historical]" not in workflow
