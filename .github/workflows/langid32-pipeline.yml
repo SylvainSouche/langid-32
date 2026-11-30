@@ -237,6 +237,8 @@ jobs:
     needs: [config]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
+    env:
+      LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}
     steps:
       - uses: actions/checkout@v4
       - id: runtime
@@ -278,6 +280,8 @@ jobs:
     needs: [config]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
+    env:
+      LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}
     steps:
       - uses: actions/checkout@v4
       - id: runtime
@@ -319,6 +323,8 @@ jobs:
     needs: [config]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
+    env:
+      LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}
     steps:
       - uses: actions/checkout@v4
       - id: runtime
@@ -360,6 +366,8 @@ jobs:
     needs: [config, common-voice, waiting-source, leipzig, tatoeba, dgt]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
+    env:
+      LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}
     steps:
       - uses: actions/checkout@v4
       - id: runtime
@@ -418,6 +426,8 @@ jobs:
     needs: [config, candidate]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.config.outputs.acquisition_job_timeout_minutes) }}
+    env:
+      LANGID32_CONFIG: ${{ needs.config.outputs.config_path }}
     steps:
       - uses: actions/checkout@v4
       - id: runtime
