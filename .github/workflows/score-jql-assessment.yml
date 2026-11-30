@@ -176,7 +176,7 @@ jobs:
               raise SystemExit("Invalid watchdog window policy")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               for key, value in values.items():
-                  output.write(f"{key}={value}\\n")
+                  output.write(f"{key}={value}\n")
           print(f"Watchdog threshold: {values['reference'] * values['fraction']:.3f} rows/s")
           PY
       - id: config
