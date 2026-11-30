@@ -315,6 +315,19 @@ def main():
 
         threading.Thread(target=sample_resources, name="jql-resource-monitor", daemon=True).start()
 
+        slow_sentence_log = args.output.parent / "slow-sentences.jsonl"
+        logged_sentence_hashes = set()
+        if slow_sentence_log.is_file():
+            with slow_sentence_log.open(encoding="utf-8") as existing_log:
+                for line in existing_log:
+                    try:
+                        logged = json.loads(line)
+                        logged_sentence_hashes.add(
+                            hashlib.sha256(logged["sentence"].encode("utf-8")).hexdigest()
+                        )
+                    except (json.JSONDecodeError, KeyError, TypeError):
+                        raise SystemExit("Existing slow-sentence log is malformed")
+
         for start in range(0, len(texts), args.batch_size):
             batch_limit_reached = time.monotonic() - batch_started >= args.max_seconds
             runtime_limit_reached = (
@@ -388,18 +401,6 @@ def main():
             # batch falls below 10 sentences/s. Deduplicate by sentence content
             # across batches and resumable invocations for this shard.
             if batch_rows_per_second < 10.0:
-                slow_sentence_log = args.output.parent / "slow-sentences.jsonl"
-                logged_sentence_hashes = set()
-                if slow_sentence_log.is_file():
-                    with slow_sentence_log.open(encoding="utf-8") as existing_log:
-                        for line in existing_log:
-                            try:
-                                logged = json.loads(line)
-                                logged_sentence_hashes.add(
-                                    hashlib.sha256(logged["sentence"].encode("utf-8")).hexdigest()
-                                )
-                            except (json.JSONDecodeError, KeyError, TypeError):
-                                raise SystemExit("Existing slow-sentence log is malformed")
                 with slow_sentence_log.open("a", encoding="utf-8") as sentence_log:
                     for offset, (row_id, lang, sentence) in enumerate(zip(
                         ids[start:start + len(batch_texts)],
