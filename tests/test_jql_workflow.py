@@ -121,3 +121,20 @@ def test_watchdog_limits_come_from_scoring_revision_and_are_passed_explicitly():
     assert '--slow-shard-min-fraction "$JQL_SLOW_SHARD_FRACTION"' in workflow
     assert '--slow-shard-window-seconds "$JQL_SLOW_SHARD_WINDOW_SECONDS"' in workflow
     assert '--slow-shard-consecutive-windows "$JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS"' in workflow
+
+
+def test_jql_scorer_emits_privacy_safe_batch_and_minute_resource_telemetry():
+    root = Path(__file__).resolve().parents[1]
+    scorer = (root / "scripts/score_jql_parquet.py").read_text(encoding="utf-8")
+    assert '"event": "JQL_BATCH_METRICS"' in scorer
+    assert '"token_length_min"' in scorer
+    assert '"token_length_median"' in scorer
+    assert '"token_length_max"' in scorer
+    assert '"tokenization_seconds"' in scorer
+    assert '"inference_seconds"' in scorer
+    assert '"event": "JQL_RESOURCE_SAMPLE"' in scorer
+    assert "time.sleep(60)" in scorer
+    assert '"process_cpu_seconds"' in scorer
+    assert '"process_rss_kib"' in scorer
+    assert '"system_mem_available_bytes"' in scorer
+    assert '"output_volume_free_bytes"' in scorer
