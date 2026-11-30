@@ -14,6 +14,9 @@ import os
 import sys
 import time
 import platform
+import resource
+import shutil
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -277,6 +280,41 @@ def main():
             flush=True,
         )
 
+        # Low-overhead, one-minute host/process telemetry. No sentence text or IDs
+        # are logged; this is intended to distinguish CPU starvation, memory
+        # pressure, and storage pressure on pathological runners.
+        def sample_resources():
+            while True:
+                time.sleep(60)
+                status = Path("/proc/self/status")
+                rss_kib = None
+                if status.is_file():
+                    for line in status.read_text().splitlines():
+                        if line.startswith("VmRSS:"):
+                            rss_kib = int(line.split()[1])
+                            break
+                mem_available = None
+                meminfo = Path("/proc/meminfo")
+                if meminfo.is_file():
+                    for line in meminfo.read_text().splitlines():
+                        if line.startswith("MemAvailable:"):
+                            mem_available = int(line.split()[1]) * 1024
+                            break
+                disk_free = shutil.disk_usage(args.output.parent).free
+                usage = resource.getrusage(resource.RUSAGE_SELF)
+                sample = {
+                    "event": "JQL_RESOURCE_SAMPLE",
+                    "elapsed_seconds": round(time.monotonic() - process_started, 1),
+                    "process_cpu_seconds": round(usage.ru_utime + usage.ru_stime, 1),
+                    "process_rss_kib": rss_kib,
+                    "system_mem_available_bytes": mem_available,
+                    "output_volume_free_bytes": disk_free,
+                    "load_average": os.getloadavg() if hasattr(os, "getloadavg") else None,
+                }
+                print(json.dumps(sample, sort_keys=True), flush=True)
+
+        threading.Thread(target=sample_resources, name="jql-resource-monitor", daemon=True).start()
+
         for start in range(0, len(texts), args.batch_size):
             batch_limit_reached = time.monotonic() - batch_started >= args.max_seconds
             runtime_limit_reached = (
@@ -298,6 +336,9 @@ def main():
                 )
                 raise SystemExit(75)
             batch_texts = texts[start:start + args.batch_size]
+            batch_wall_started = time.monotonic()
+            batch_cpu_started = time.process_time()
+            tokenization_started = time.monotonic()
             tokens = tokenizer(
                 batch_texts,
                 max_length=args.max_length,
@@ -305,6 +346,9 @@ def main():
                 truncation=True,
                 return_tensors="pt",
             ).to(device)
+            tokenization_seconds = time.monotonic() - tokenization_started
+            token_lengths = tokens["attention_mask"].sum(dim=1).detach().cpu().tolist()
+            inference_started = time.monotonic()
             with torch.inference_mode():
                 output = embedder(**tokens)
                 embeddings = torch.nn.functional.normalize(
@@ -314,6 +358,7 @@ def main():
                     name: head(embeddings).squeeze(1).detach().cpu().tolist()
                     for name, head in heads.items()
                 }
+            inference_seconds = time.monotonic() - inference_started
 
             for offset, (row_id, lang) in enumerate(zip(
                 ids[start:start + len(batch_texts)],
@@ -336,6 +381,21 @@ def main():
             write_manifest(manifest_path, manifest)
             print(f"Scored {min(start + len(batch_texts), len(texts))}/{len(texts)} remaining rows",
                   flush=True)
+            batch_elapsed = time.monotonic() - batch_wall_started
+            batch_cpu_seconds = time.process_time() - batch_cpu_started
+            print(json.dumps({
+                "event": "JQL_BATCH_METRICS",
+                "batch_offset": start,
+                "batch_rows": len(batch_texts),
+                "token_length_min": min(token_lengths),
+                "token_length_median": sorted(token_lengths)[len(token_lengths) // 2],
+                "token_length_max": max(token_lengths),
+                "tokenization_seconds": round(tokenization_seconds, 3),
+                "inference_seconds": round(inference_seconds, 3),
+                "batch_wall_seconds": round(batch_elapsed, 3),
+                "batch_cpu_seconds": round(batch_cpu_seconds, 3),
+                "rows_per_second": round(len(batch_texts) / batch_elapsed, 3),
+            }, sort_keys=True), flush=True)
             watchdog_window_rows += len(batch_texts)
             watchdog_now = time.monotonic()
             watchdog_elapsed = watchdog_now - watchdog_window_started
