@@ -62,15 +62,6 @@ def claim(repo,branch,token,run,owner):
         expiries=[float(v.get("expires_at",now+10)) for k,v in claims.items() if k not in done and k not in failed]
         return False,("wait",min(expiries,default=now+10),None)
     return mutate(repo,branch,token,run,fn)
-def persist(repo,branch,token,run,shard,record):
-    path=f"bf16-shard-results/{run}/shard-{shard:04d}.json"
-    status,_=put(repo,path,branch,token,record,None,f"Persist BF16 shard {shard}")
-    if status in (200,201):return
-    if status==422:
-        existing,_=get(repo,path,branch,token)
-        if existing==record:return
-        raise RuntimeError(f"Conflicting durable result for shard {shard}")
-    raise RuntimeError(f"Result persistence failed for shard {shard}: HTTP {status}")
 def finish(repo,branch,token,run,shard,owner,ok,reason=""):
     def fn(s):
         k=str(shard); lease=s.setdefault("claims",{}).get(k)
@@ -112,9 +103,8 @@ def main():
         rp=wd/"bf16-benchmark-result.json";result=json.loads(rp.read_text()) if rp.exists() else {"error":"missing result"}
         ok=proc.returncode==0 and bool(result.get("results"))
         record={"shard":shard,"attempt":attempt,"worker_replica":replica,"worker_owner":owner,"worker_hardware":hw,"wall_seconds":time.monotonic()-t,"returncode":proc.returncode,"result":result}
-        if ok:persist(repo,branch,token,run,shard,record)
-        finish(repo,branch,token,run,shard,owner,ok,f"returncode={proc.returncode}; {result.get('error','')}")
         with open("bf16-worker-results.jsonl","a",encoding="utf-8") as f:f.write(json.dumps(record,sort_keys=True)+"\n")
+        finish(repo,branch,token,run,shard,owner,ok,f"returncode={proc.returncode}; {result.get('error','')}")
         print(f"BF16_SHARD_DONE shard={shard} success={ok} elapsed={record['wall_seconds']:.2f}s",flush=True)
     summary={"run_id":run,"replica":replica,"hardware":hw,"worker_elapsed_seconds":time.monotonic()-start}
     Path("bf16-worker-summary.json").write_text(json.dumps(summary,indent=2)+"\n")
