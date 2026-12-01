@@ -74,6 +74,7 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     assert "score_jql_parquet.py" in batch
     assert "JQL_BATCH_COMPLETE" in batch
     assert "Verify the shared FIFO queue completed every logical shard exactly once" in workflow
+    assert "always() && needs.prepare.result == 'success' && needs.initialize.result == 'success'" in workflow
     assert "jql-worker-results-${{ matrix.index }}" in workflow
     assert "pattern: jql-worker-results-*" in workflow
 
