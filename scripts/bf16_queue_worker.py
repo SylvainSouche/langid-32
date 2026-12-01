@@ -101,7 +101,7 @@ def main():
         proc=subprocess.run([sys.executable,str(bench)],cwd=wd,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=40,check=False)
         for line in proc.stdout.splitlines():print(f"SHARD_{shard} {line}",flush=True)
         rp=wd/"bf16-benchmark-result.json";result=json.loads(rp.read_text()) if rp.exists() else {"error":"missing result"}
-        ok=proc.returncode==0 and bool(result.get("results"))
+        ok=proc.returncode==0 and not result.get("timed_out",True) and {m.get("matrix_size") for m in result.get("results",[])}=={1024,2048,4096}
         record={"shard":shard,"attempt":attempt,"worker_replica":replica,"worker_owner":owner,"worker_hardware":hw,"wall_seconds":time.monotonic()-t,"returncode":proc.returncode,"result":result}
         with open("bf16-worker-results.jsonl","a",encoding="utf-8") as f:f.write(json.dumps(record,sort_keys=True)+"\n")
         finish(repo,branch,token,run,shard,owner,ok,f"returncode={proc.returncode}; {result.get('error','')}")
