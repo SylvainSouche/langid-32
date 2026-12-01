@@ -16,3 +16,4 @@ worker_cap=5h48m
 job_timeout=6h
 no_cpu_ranking=true
 launch_revision=fifo-worker-fix-2
+launch_revision=artifact-isolation-fix
