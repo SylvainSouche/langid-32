@@ -38,3 +38,5 @@ shared_queue_writes=2_per_batch
 runner_artifact_uploads=once_per_runner
 stage_artifacts_even_on_worker_failure=true
 verify_all_256_distinct_successful_shards=true
+
+revision=bf16-batch-lease-regex-and-rate-limit-fix
