@@ -1,9 +1,10 @@
 {
   "claimed": [
     0,
-    1
+    1,
+    2
   ],
-  "next_shard": 2,
+  "next_shard": 3,
   "run_id": "46625661871",
   "total_shards": 256
 }
