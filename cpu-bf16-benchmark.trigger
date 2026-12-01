@@ -1,0 +1,12 @@
+benchmark=cpu-bf16-gemm
+replicas=256
+runner=ubuntu-latest
+pytorch=torch==2.6.0+cpu
+precision=bfloat16
+threads=1
+matrix_sizes=1024,2048,4096
+benchmark_cap_seconds=20
+per_matrix_budget_seconds=5
+progress_interval_seconds=1
+record_partial_results=true
+max_parallel=20
