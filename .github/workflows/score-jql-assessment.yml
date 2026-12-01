@@ -238,6 +238,7 @@ jobs:
       GITHUB_RUN_ID: ${{ github.run_id }}
       BENCHMARK_REPLICA: ${{ matrix.index }}
       JQL_MAX_SECONDS: ${{ needs.prepare.outputs.max_seconds }}
+      JQL_WORK_BUDGET_MINUTES: ${{ needs.prepare.outputs.work_budget_minutes }}
       JQL_SLOW_SHARD_REFERENCE: ${{ needs.prepare.outputs.watchdog_reference }}
       JQL_SLOW_SHARD_FRACTION: ${{ needs.prepare.outputs.watchdog_fraction }}
       JQL_SLOW_SHARD_WINDOW_SECONDS: ${{ needs.prepare.outputs.watchdog_window_seconds }}
@@ -245,6 +246,9 @@ jobs:
       LANGID32_SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
       LANGID32_SOURCE_RUN_ID: ${{ needs.prepare.outputs.source_run_id }}
     steps:
+      - id: job_clock
+        name: Start worker budget clock before setup
+        run: echo "started_epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
       - name: Record worker start
         run: |
           echo "JQL_WORKER_REPLICA=$BENCHMARK_REPLICA"
@@ -290,6 +294,8 @@ jobs:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: python scripts/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
       - name: Claim FIFO batches and score each batch with one model initialization
+        env:
+          JQL_JOB_STARTED_EPOCH: ${{ steps.job_clock.outputs.started_epoch }}
         run: |
           python scripts/jql_queue_worker.py \
             --shards-dir jql-work/out/jql-shards \
