@@ -83,7 +83,10 @@ jobs:
           rows = []
           for path in files:
               try:
-                  raw = path.read_text(encoding="utf-8").strip()\n                  if raw.endswith("\\\\n"):\n                      raw = raw[:-2]\n                  data = json.loads(raw)
+                  raw = path.read_text(encoding="utf-8").strip()
+                  if raw.endswith("\\n"):
+                      raw = raw[:-2]
+                  data = json.loads(raw)
                   hw = data.get("hardware", {})
                   for result in data.get("results", []):
                       rows.append({
