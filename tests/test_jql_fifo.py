@@ -80,3 +80,80 @@ def test_jql_queue_marks_third_failed_attempt_terminal(monkeypatch):
     status, batch, _ = queue.claim_batch("repo", "main", "token", "run-3", "worker-d")
     assert status == "done"
     assert batch == []
+
+
+def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tmp_path, monkeypatch):
+    import csv
+    import hashlib
+    import json
+    import sys
+    from types import SimpleNamespace
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from scripts import score_jql_batch
+
+    shards_dir = tmp_path / "shards"
+    output_dir = tmp_path / "worker-output"
+    shards_dir.mkdir()
+    for shard_index in range(2):
+        table = pa.table({
+            "id": [f"id-{shard_index}-0", f"id-{shard_index}-1"],
+            "lang": ["en", "fr"],
+            "sentence": [f"Sentence {shard_index} one.", f"Sentence {shard_index} two."],
+        })
+        pq.write_table(table, shards_dir / f"shard-{shard_index:02d}.parquet")
+
+    def fake_scorer(command, check=False):
+        input_path = Path(command[command.index("--input") + 1])
+        output_path = Path(command[command.index("--output") + 1])
+        table = pq.read_table(input_path)
+        with output_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["id", "language", "ratings"])
+            writer.writeheader()
+            for row in table.to_pylist():
+                writer.writerow({
+                    "id": row["id"],
+                    "language": row["lang"],
+                    "ratings": json.dumps({"gemma": 1.0, "mistral": 2.0, "llama": 3.0}),
+                })
+        manifest = {
+            "pipeline_source_sha": "f" * 40,
+            "pipeline_source_run_id": "123456",
+            "models": {"embedder_revision_resolved": "a" * 40, "head_revision_resolved": "b" * 40},
+            "head_checkpoint_sha256": {"gemma": "c" * 64, "mistral": "d" * 64, "llama": "e" * 64},
+            "scoring": {"judges": ["gemma", "mistral", "llama"], "dtype": "bfloat16"},
+            "runtime": {"python_version": "3.11.9", "torch_version": "2.6.0+cpu"},
+        }
+        output_path.with_suffix(output_path.suffix + ".manifest.json").write_text(json.dumps(manifest))
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(score_jql_batch.subprocess, "run", fake_scorer)
+    monkeypatch.setattr(sys, "argv", [
+        "score_jql_batch.py",
+        "--shards-dir", str(shards_dir),
+        "--shard-ids", "0,1",
+        "--output-dir", str(output_dir),
+        "--config", str(tmp_path / "config.toml"),
+        "--worker-tag", "3",
+        "--max-seconds", "3600",
+        "--watchdog-reference", "20",
+        "--watchdog-fraction", "0.1",
+        "--watchdog-window-seconds", "60",
+        "--watchdog-consecutive-windows", "2",
+    ])
+
+    assert score_jql_batch.main() == 0
+    staged = output_dir / "_staging" / "batch-000-001-worker-3"
+    for shard_index in range(2):
+        ratings_path = staged / f"shard-{shard_index:02d}.csv"
+        manifest_path = staged / f"shard-{shard_index:02d}.csv.manifest.json"
+        with ratings_path.open(encoding="utf-8", newline="") as stream:
+            assert len(list(csv.DictReader(stream))) == 2
+        manifest = json.loads(manifest_path.read_text())
+        input_path = shards_dir / f"shard-{shard_index:02d}.parquet"
+        assert manifest["input_file"] == input_path.name
+        assert manifest["input_sha256"] == hashlib.sha256(input_path.read_bytes()).hexdigest()
+        assert manifest["input_rows"] == manifest["scored_rows"] == 2
+    assert not list((output_dir / "_work").rglob("batch-input.parquet"))
