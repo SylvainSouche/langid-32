@@ -25,3 +25,8 @@ persist_result_before_ack=true
 aggregate_glob=bf16-worker-results-*.jsonl
 validate_all_256_shards=true
 launch_revision=leased-queue-aggregate-fix
+
+result_storage=worker_artifacts_only
+no_per_shard_contents_api_writes=true
+require_complete_1024_2048_4096=true
+revision=artifact-only-results-fix-1
