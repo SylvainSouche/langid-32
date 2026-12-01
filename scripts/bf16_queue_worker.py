@@ -71,8 +71,14 @@ def initialize(repo: str, branch: str, token: str, run_id: str, total: int):
     state = {"run_id": run_id, "total_shards": total, "next_shard": 0, "claimed": []}
     for attempt in range(12):
         try:
-            status, _ = put_queue(repo, branch, token, state, None,
-                                 f"Initialize BF16 shard queue for run {run_id}")
+            try:
+                _, _, sha = get_queue(repo, branch, token)
+            except RuntimeError as exc:
+                if "404" not in str(exc):
+                    raise
+                sha = None
+            status, _ = put_queue(repo, branch, token, state, sha,
+                                  f"Initialize BF16 shard queue for run {run_id}")
             if status in (200, 201):
                 print(f"BF16_QUEUE_INITIALIZED run={run_id} total_shards={total}", flush=True)
                 return
@@ -153,6 +159,7 @@ def main():
     results = []
     worker_started = time.monotonic()
     worker_deadline = worker_started + 5.8 * 60 * 60  # leave 12 minutes for artifact upload
+    benchmark_script = Path(__file__).resolve().parent / "benchmark_cpu_bf16.py"
     while time.monotonic() < worker_deadline:
         shard = claim(repo, branch, token, run_id)
         if shard is None:
@@ -163,7 +170,7 @@ def main():
         workdir.mkdir(parents=True, exist_ok=True)
         print(f"BF16_SHARD_START shard={shard} cpu={hw['cpu_model']}", flush=True)
         proc = subprocess.run(
-            [sys.executable, str(Path.cwd() / "scripts/benchmark_cpu_bf16.py")],
+            [sys.executable, str(benchmark_script)],
             cwd=workdir, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             timeout=40, check=False,
         )
