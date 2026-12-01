@@ -41,6 +41,7 @@ jobs:
       source_run_id: ${{ steps.source.outputs.run_id }}
       config_path: ${{ steps.profile.outputs.config_path }}
       config_sha256: ${{ steps.profile.outputs.config_sha256 }}
+      worker_torch_threads: ${{ steps.profile.outputs.worker_torch_threads }}
       matrix: ${{ steps.config.outputs.matrix }}
       logical_shards: ${{ steps.config.outputs.logical_shards }}
       max_parallel: ${{ steps.config.outputs.max_parallel }}
@@ -114,6 +115,17 @@ jobs:
             exit 1
           fi
           test -n "$config_path"
+          # Read the current code revision's explicit per-worker thread setting.
+          git show "$GITHUB_SHA:$config_path" > current-worker-config.toml
+          worker_torch_threads="$(python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          config = tomllib.loads(Path("current-worker-config.toml").read_text())
+          print(int(config["jql"]["cpu_torch_threads"]))
+          PY
+          )"
+          test "$worker_torch_threads" -ge 1
+          echo "worker_torch_threads=$worker_torch_threads" >> "$GITHUB_OUTPUT"
           mkdir -p "$(dirname "$config_path")"
           git show "$SOURCE_SHA:$config_path" > "$config_path"
           test -s "$config_path"
@@ -238,6 +250,7 @@ jobs:
       GITHUB_REPOSITORY: ${{ github.repository }}
       GITHUB_RUN_ID: ${{ github.run_id }}
       BENCHMARK_REPLICA: ${{ matrix.index }}
+      JQL_TORCH_THREADS: ${{ needs.prepare.outputs.worker_torch_threads }}
       JQL_MAX_SECONDS: ${{ needs.prepare.outputs.max_seconds }}
       JQL_WORK_BUDGET_MINUTES: ${{ needs.prepare.outputs.work_budget_minutes }}
       JQL_SLOW_SHARD_REFERENCE: ${{ needs.prepare.outputs.watchdog_reference }}

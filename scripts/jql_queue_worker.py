@@ -230,6 +230,7 @@ def main():
     parser.add_argument("--config", type=Path, default=Path(os.environ.get("LANGID32_CONFIG", "config/langid32.toml")))
     parser.add_argument("--total-shards", type=int, default=256)
     parser.add_argument("--max-seconds", type=int, default=3600)
+    parser.add_argument("--torch-threads", type=int, default=int(os.environ.get("JQL_TORCH_THREADS", "1")))
     parser.add_argument("--job-started-epoch", type=float, default=float(os.environ.get("JQL_JOB_STARTED_EPOCH", str(time.time()))))
     parser.add_argument("--work-budget-minutes", type=int, default=int(os.environ.get("JQL_WORK_BUDGET_MINUTES", "350")))
     parser.add_argument("--watchdog-reference", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_REFERENCE", "20")))
@@ -309,6 +310,7 @@ def main():
             "--config", str(args.config),
             "--worker-tag", str(replica),
             "--max-seconds", str(args.max_seconds),
+            "--torch-threads", str(args.torch_threads),
             "--work-budget-seconds", str(40 * 60),
             "--watchdog-reference", str(args.watchdog_reference),
             "--watchdog-fraction", str(args.watchdog_fraction),
