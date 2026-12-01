@@ -33,6 +33,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--worker-tag", required=True)
     parser.add_argument("--max-seconds", type=int, required=True)
+    parser.add_argument("--torch-threads", type=int, required=True)
     parser.add_argument("--work-budget-seconds", type=int, default=40 * 60)
     parser.add_argument("--watchdog-reference", type=float, required=True)
     parser.add_argument("--watchdog-fraction", type=float, required=True)
@@ -86,6 +87,7 @@ def main() -> int:
                 "--device", "cpu",
                 "--config", str(args.config),
                 "--max-seconds", str(args.max_seconds),
+                "--torch-threads", str(args.torch_threads),
                 "--max-runtime-seconds", str(remaining - 60),
                 "--slow-shard-reference-rows-per-second", str(args.watchdog_reference),
                 "--slow-shard-min-fraction", str(args.watchdog_fraction),
