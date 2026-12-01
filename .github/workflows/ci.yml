@@ -2,6 +2,9 @@ name: CI
 
 on:
   push:
+    paths-ignore:
+      - ".github/bf16-shard-queue.json"
+      - ".github/jql-shard-queue.json"
   pull_request:
   workflow_dispatch:
 

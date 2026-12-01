@@ -232,12 +232,15 @@ def main() -> None:
     )
     if not (frame["jql_training_domain_status"].astype(str) == expected_domain_status).all():
         raise SystemExit("JQL training-domain flags do not match the configured language coverage")
+    expected_shards = int(os.environ.get("JQL_EXPECTED_SHARDS", jql_config["shard_count"]))
+    if expected_shards < 1:
+        raise SystemExit("JQL_EXPECTED_SHARDS must be positive")
     ratings, rating_file_rows = read_rating_files(args.ratings_dir)
     model_provenance, shard_manifests = read_score_manifests(
-        args.ratings_dir, rating_file_rows, args.shards_dir, int(jql_config["shard_count"])
+        args.ratings_dir, rating_file_rows, args.shards_dir, expected_shards
     )
     split_manifest, split_files = validate_split_manifest(
-        args.input, args.shards_dir, len(frame), int(jql_config["shard_count"])
+        args.input, args.shards_dir, len(frame), expected_shards
     )
     scored_files = {item["input_file"]: item for item in shard_manifests}
     if set(scored_files) != set(split_files):

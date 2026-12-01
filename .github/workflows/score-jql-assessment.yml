@@ -18,22 +18,13 @@ on:
         required: true
         type: string
         default: "langid-32-jql-assessment-full-encrypted"
-      resume_ratings_run_id:
-        description: "Optional previous JQL scoring workflow run whose partial shard ratings should be resumed"
-        required: false
-        type: string
-      recovery_attempt:
-        description: "Automatic replacement attempt number; recovery is intentionally limited to one replacement"
-        required: false
-        type: string
-        default: "0"
 
 permissions:
   actions: read
   contents: read
 
 concurrency:
-  group: jql-full-assessment-${{ github.event.workflow_run.id || inputs.source_run_id || github.ref }}
+  group: jql-full-assessment-global
   cancel-in-progress: false
 
 jobs:
@@ -48,10 +39,10 @@ jobs:
       watchdog_window_seconds: ${{ steps.watchdog.outputs.window_seconds }}
       watchdog_consecutive_windows: ${{ steps.watchdog.outputs.consecutive_windows }}
       source_run_id: ${{ steps.source.outputs.run_id }}
-      resume_run_id: ${{ steps.source.outputs.resume_run_id }}
       config_path: ${{ steps.profile.outputs.config_path }}
       config_sha256: ${{ steps.profile.outputs.config_sha256 }}
       matrix: ${{ steps.config.outputs.matrix }}
+      logical_shards: ${{ steps.config.outputs.logical_shards }}
       max_parallel: ${{ steps.config.outputs.max_parallel }}
       max_seconds: ${{ steps.config.outputs.max_seconds }}
       shard_batch_rows: ${{ steps.config.outputs.shard_batch_rows }}
@@ -70,14 +61,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || '' }}
-          RESUME_RUN_ID_INPUT: ${{ inputs.resume_ratings_run_id || '' }}
         run: |
           set -euo pipefail
-          RESUME_RUN_ID="$RESUME_RUN_ID_INPUT"
           if [[ -z "$SOURCE_RUN_ID" ]]; then
             mapfile -t trigger_values < jql-scoring.trigger
             SOURCE_RUN_ID="${trigger_values[0]:-}"
-            RESUME_RUN_ID="${trigger_values[1]:-$RESUME_RUN_ID}"
           fi
           test -n "$SOURCE_RUN_ID"
           response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
@@ -96,23 +84,6 @@ jobs:
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
           echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
           echo "run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
-          if [[ -n "$RESUME_RUN_ID" ]]; then
-            resume_response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID")"
-            resume_name="$(printf '%s' "$resume_response" | jq -r '.name')"
-            resume_branch="$(printf '%s' "$resume_response" | jq -r '.head_branch')"
-            resume_status="$(printf '%s' "$resume_response" | jq -r '.status')"
-            case "$resume_name" in
-              "Parallel JQL full-pool scoring and global pruning") ;;
-              *) echo "Unexpected ratings resume workflow: $resume_name" >&2; exit 1 ;;
-            esac
-            test "$resume_branch" = "main"
-            test "$resume_status" = "completed"
-            artifact_names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID/artifacts?per_page=100" | jq -r '.artifacts[].name')"
-            for shard in {0..7}; do grep -Fxq "jql-ratings-$shard" <<< "$artifact_names"; done
-            echo "resume_run_id=$RESUME_RUN_ID" >> "$GITHUB_OUTPUT"
-          else
-            echo "resume_run_id=" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -189,6 +160,7 @@ jobs:
           ARTIFACT_NAME: ${{ inputs.artifact_name || 'langid-32-jql-assessment-full-encrypted' }}
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
           JQL_SHARD_BATCH_ROWS: ${{ steps.config.outputs.shard_batch_rows }}
+          JQL_LOGICAL_SHARDS: ${{ steps.config.outputs.logical_shards }}
         run: |
           set -euo pipefail
           mkdir -p source stage jql-work/out quality
@@ -202,6 +174,7 @@ jobs:
             --input jql-work/out/jql-assessment-full.parquet \
             --output-dir jql-work/out/jql-shards \
             --batch-rows "$JQL_SHARD_BATCH_ROWS" \
+            --shards "$JQL_LOGICAL_SHARDS" \
             --config "$LANGID32_CONFIG"
           python scripts/check_sentence_boundaries.py \
             --input jql-work/out/jql-assessment-full.parquet \
@@ -225,9 +198,31 @@ jobs:
         if: always()
         run: rm -rf source stage jql-work quality jql-shards.bin
 
-  score:
+  initialize:
     needs: prepare
-    name: Score shard ${{ matrix.index }}
+    permissions:
+      actions: read
+      contents: write
+    name: Initialize shared FIFO JQL queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.code_sha }}
+      - name: Initialize 256 logical shards in FIFO queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python scripts/jql_queue_worker.py --init --total-shards "${{ needs.prepare.outputs.logical_shards }}"
+
+  score:
+    needs: [prepare, initialize]
+    permissions:
+      actions: read
+      contents: write
+    name: JQL FIFO worker ${{ matrix.index }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.prepare.outputs.job_timeout_minutes) }}
     strategy:
@@ -238,6 +233,10 @@ jobs:
       LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
       HF_HUB_DISABLE_TELEMETRY: "1"
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GITHUB_RUN_ID: ${{ github.run_id }}
+      BENCHMARK_REPLICA: ${{ matrix.index }}
       JQL_MAX_SECONDS: ${{ needs.prepare.outputs.max_seconds }}
       JQL_WORK_BUDGET_MINUTES: ${{ needs.prepare.outputs.work_budget_minutes }}
       JQL_SLOW_SHARD_REFERENCE: ${{ needs.prepare.outputs.watchdog_reference }}
@@ -248,77 +247,13 @@ jobs:
       LANGID32_SOURCE_RUN_ID: ${{ needs.prepare.outputs.source_run_id }}
     steps:
       - id: job_clock
-        name: Start the shard work-budget clock before setup
+        name: Start worker budget clock before setup
         run: echo "started_epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
-      - name: Record scoring runner CPU and hardware fingerprint
+      - name: Record worker start
         run: |
-          set -euo pipefail
-          mkdir -p runner-fingerprint
-          python - <<'PY'
-          import json, os, platform, shutil, socket, subprocess
-          from pathlib import Path
-
-          def read(path):
-              try:
-                  return Path(path).read_text().strip()
-              except OSError:
-                  return None
-
-          def command(*args):
-              try:
-                  p = subprocess.run(args, capture_output=True, text=True, check=False)
-                  return p.stdout.strip() if p.returncode == 0 else None
-              except OSError:
-                  return None
-
-          cpuinfo = read("/proc/cpuinfo") or ""
-          model = next((line.split(":", 1)[1].strip() for line in cpuinfo.splitlines()
-                        if line.lower().startswith("model name")), None)
-          flags = next((line.split(":", 1)[1].strip().split() for line in cpuinfo.splitlines()
-                        if line.lower().startswith("flags")), [])
-          mem = {}
-          for line in (read("/proc/meminfo") or "").splitlines():
-              parts = line.split()
-              if len(parts) >= 2 and parts[1].isdigit():
-                  mem[parts[0].rstrip(":")] = int(parts[1]) * 1024
-          usage = shutil.disk_usage(os.environ.get("GITHUB_WORKSPACE", "."))
-          result = {
-              "shard": os.environ.get("SHARD_INDEX"),
-              "source_run_id": os.environ.get("LANGID32_SOURCE_RUN_ID"),
-              "runner": {"os": os.environ.get("RUNNER_OS"),
-                         "arch": os.environ.get("RUNNER_ARCH"),
-                         "name": os.environ.get("RUNNER_NAME"),
-                         "environment": os.environ.get("RUNNER_ENVIRONMENT"),
-                         "hostname": socket.gethostname()},
-              "platform": {"system": platform.system(), "release": platform.release(),
-                           "version": platform.version(), "machine": platform.machine()},
-              "cpu": {"model": model, "logical_cpus": os.cpu_count(),
-                      "physical_cores": command("bash", "-lc",
-                          "lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l"),
-                      "flags": flags, "lscpu": command("lscpu")},
-              "memory": {"total_bytes": mem.get("MemTotal"),
-                         "available_bytes": mem.get("MemAvailable"),
-                         "swap_total_bytes": mem.get("SwapTotal"),
-                         "swap_free_bytes": mem.get("SwapFree")},
-              "disk": {"total_bytes": usage.total, "used_bytes": usage.used,
-                       "free_bytes": usage.free},
-              "load_average": os.getloadavg() if hasattr(os, "getloadavg") else None,
-          }
-          Path("runner-fingerprint/scoring-runner.json").write_text(
-              json.dumps(result, indent=2, sort_keys=True) + "\n")
-          print(json.dumps(result, indent=2, sort_keys=True))
-          PY
-        env:
-          SHARD_INDEX: ${{ matrix.index }}
-          LANGID32_SOURCE_RUN_ID: ${{ needs.prepare.outputs.source_run_id }}
-      - name: Upload scoring runner fingerprint
-        if: always() && hashFiles('runner-fingerprint/scoring-runner.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: jql-runner-fingerprint-${{ matrix.index }}
-          path: runner-fingerprint/scoring-runner.json
-          if-no-files-found: error
-          retention-days: ${{ needs.prepare.outputs.short_retention_days }}
+          echo "JQL_WORKER_REPLICA=$BENCHMARK_REPLICA"
+          echo "JQL_QUEUE_BATCH_SIZE=16"
+          echo "JQL_QUEUE_LEASE_MINUTES=45"
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.code_sha }}
@@ -349,96 +284,39 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -e . -r requirements-jql.txt cryptography
+          python -m pip install -e . -r requirements-jql.txt cryptography psutil
       - uses: actions/download-artifact@v4
         with:
           name: jql-shards-encrypted
           path: encrypted
-      - name: Restore encrypted shard set
+      - name: Restore encrypted 256-shard set
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: python scripts/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
-      - name: Restore partial ratings from a previous scoring run when requested
-        if: ${{ needs.prepare.outputs.resume_run_id != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESUME_RUN_ID: ${{ needs.prepare.outputs.resume_run_id }}
-          SHARD_INDEX: ${{ matrix.index }}
-        run: |
-          mkdir -p previous ratings
-          if gh run download "$RESUME_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "jql-ratings-$SHARD_INDEX" --dir previous; then
-            find previous -type f -name "shard-$SHARD_INDEX.csv*" -exec cp {} ratings/ \;
-            find previous -type f -name "slow-sentences.jsonl" -exec cp {} ratings/ \;
-          else
-            echo "No previous partial artifact for shard $SHARD_INDEX; starting that shard from scratch."
-          fi
-      - name: Score all three JQL heads in resumable one-hour batches
+      - name: Claim FIFO batches and score each batch with one model initialization
         env:
           JQL_JOB_STARTED_EPOCH: ${{ steps.job_clock.outputs.started_epoch }}
         run: |
-          set +e
-          output="ratings/shard-${{ matrix.index }}.csv"
-          mkdir -p ratings
-          while true; do
-            now=$(date +%s)
-            elapsed=$((now - JQL_JOB_STARTED_EPOCH))
-            remaining=$((JQL_WORK_BUDGET_MINUTES * 60 - elapsed))
-            # Leave one inference mini-batch for orderly checkpointing, plus the
-            # separately configured ten-minute artifact-upload reserve.
-            if (( remaining <= 60 )); then
-              echo "Shard work budget exhausted; preserving partial ratings."
-              exit 76
-            fi
-            invocation_budget=$((remaining - 60))
-            python scripts/score_jql_parquet.py \
-              --input "jql-work/out/jql-shards/${{ matrix.file }}" \
-              --output "$output" \
-              --device cpu \
-              --config "$LANGID32_CONFIG" \
-              --max-seconds "$JQL_MAX_SECONDS" \
-              --max-runtime-seconds "$invocation_budget" \
-              --slow-shard-reference-rows-per-second "$JQL_SLOW_SHARD_REFERENCE" \
-              --slow-shard-min-fraction "$JQL_SLOW_SHARD_FRACTION" \
-              --slow-shard-window-seconds "$JQL_SLOW_SHARD_WINDOW_SECONDS" \
-              --slow-shard-consecutive-windows "$JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS" \
-              --resume
-            status=$?
-            if [ "$status" -eq 0 ]; then
-              exit 0
-            elif [ "$status" -eq 75 ]; then
-              continue
-            elif [ "$status" -eq 77 ]; then
-              cat > slow-shard-signal.json <<EOF
-          {"shard": ${{ matrix.index }}, "reason": "throughput_below_2_rows_per_second_for_two_windows"}
-          EOF
-              exit 77
-            else
-              exit "$status"
-            fi
-          done
-      - name: Upload shard ratings, including partial diagnostics on failure
-        if: always() && hashFiles('ratings/*.csv') != ''
+          python scripts/jql_queue_worker.py \
+            --shards-dir jql-work/out/jql-shards \
+            --output-dir jql-worker-results \
+            --config "$LANGID32_CONFIG" \
+            --total-shards "${{ needs.prepare.outputs.logical_shards }}" \
+            --max-seconds "$JQL_MAX_SECONDS"
+      - name: Upload this runner's accumulated ratings and diagnostics once
+        if: always() && hashFiles('jql-worker-results/**') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: jql-ratings-${{ matrix.index }}
-          path: ratings/
-          if-no-files-found: error
-          retention-days: ${{ needs.prepare.outputs.short_retention_days }}
-          overwrite: true
-      - name: Upload slow-shard replacement signal
-        if: always() && hashFiles('slow-shard-signal.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: jql-slow-shard-signal-${{ matrix.index }}
-          path: slow-shard-signal.json
-          if-no-files-found: error
+          name: jql-worker-results-${{ matrix.index }}
+          path: jql-worker-results/
+          if-no-files-found: warn
           retention-days: ${{ needs.prepare.outputs.short_retention_days }}
       - name: Remove plaintext shard workspace
         if: always()
-        run: rm -rf jql-work encrypted previous ratings
+        run: rm -rf jql-work encrypted jql-worker-results
 
   merge:
-    needs: [prepare, score]
+    needs: [prepare, initialize, score]
     runs-on: ubuntu-latest
     env:
       LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
@@ -473,13 +351,49 @@ jobs:
           path: encrypted
       - uses: actions/download-artifact@v4
         with:
-          pattern: jql-ratings-*
+          pattern: jql-worker-results-*
           path: ratings
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
           name: jql-quality-flags
           path: quality
+      - name: Verify the shared FIFO queue completed every logical shard exactly once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          EXPECTED_SHARDS: ${{ needs.prepare.outputs.logical_shards }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/jql-shard-queue.json?ref=main" \
+            | jq -r '.content' | base64 -d > jql-queue.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          state = json.loads(Path("jql-queue.json").read_text())
+          expected = int(os.environ["EXPECTED_SHARDS"])
+          completed = set(state.get("completed", {}))
+          failed = state.get("failed", {})
+          claims = state.get("claims", {})
+          missing = sorted(set(map(str, range(expected))) - completed)
+          extra = sorted(completed - set(map(str, range(expected))))
+          report = {
+              "run_id": state.get("run_id"),
+              "expected_shards": expected,
+              "queue_total_shards": state.get("total_shards"),
+              "completed_shards": len(completed),
+              "failed_shards": len(failed),
+              "active_leases": len(claims),
+              "missing": missing,
+              "extra": sorted(extra),
+          }
+          print(json.dumps(report, indent=2))
+          if str(state.get("run_id")) != os.environ["GITHUB_RUN_ID"]:
+              raise SystemExit("JQL queue belongs to a different workflow run")
+          if (int(state.get("total_shards", -1)) != expected or missing or extra
+                  or failed or claims or len(completed) != expected):
+              raise SystemExit("JQL FIFO queue is incomplete or contains failed/leased shards")
+          PY
       - name: Restore assessment and validate complete three-judge coverage
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
@@ -488,6 +402,7 @@ jobs:
         env:
           LANGID32_SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
           LANGID32_SOURCE_RUN_ID: ${{ needs.prepare.outputs.source_run_id }}
+          JQL_EXPECTED_SHARDS: ${{ needs.prepare.outputs.logical_shards }}
         run: |
           mkdir -p results result-work/out
           python scripts/merge_jql_ratings.py \

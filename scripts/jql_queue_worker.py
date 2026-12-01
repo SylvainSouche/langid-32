@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Lease FIFO batches of JQL shards; keep results local and upload once per runner."""
+from __future__ import annotations
+
+import argparse
+import base64
+import shutil
+import json
+import os
+import platform
+import random
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+API = "https://api.github.com"
+QUEUE = ".github/jql-shard-queue.json"
+BATCH_SIZE = 16
+LEASE_SECONDS = 45 * 60
+CAS_RETRIES = 180
+MAX_ATTEMPTS = 3
+
+
+def request(method, path, token, payload=None):
+    data = None if payload is None else json.dumps(payload).encode()
+    req = urllib.request.Request(
+        API + path, data=data, method=method,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+            "User-Agent": "langid32-jql-batch-fifo",
+        },
+    )
+    for rate_attempt in range(12):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                raw = response.read()
+                return response.status, json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as error:
+            body = error.read().decode(errors="replace")
+            if error.code in (404, 409, 422):
+                return error.code, {"message": body}
+            retry_after = error.headers.get("Retry-After")
+            reset_at = error.headers.get("X-RateLimit-Reset")
+            limited = error.code == 429 or (
+                error.code == 403 and (
+                    retry_after is not None
+                    or "secondary rate limit" in body.lower()
+                    or "rate limit exceeded" in body.lower()
+                )
+            )
+            if limited and rate_attempt < 11:
+                if retry_after:
+                    delay = float(retry_after)
+                elif reset_at and error.headers.get("X-RateLimit-Remaining") == "0":
+                    delay = max(5.0, float(reset_at) - time.time() + 2.0)
+                else:
+                    delay = min(300.0, 30.0 * (2 ** min(rate_attempt, 4)))
+                delay = min(600.0, max(5.0, delay)) * random.uniform(0.85, 1.15)
+                print(f"JQL_GITHUB_RATE_LIMIT status={error.code} retry_in={delay:.1f}s", flush=True)
+                time.sleep(delay)
+                continue
+            raise RuntimeError(f"GitHub API {error.code}: {body}") from error
+
+
+def get_queue(repo, branch, token):
+    status, obj = request("GET", f"/repos/{repo}/contents/{QUEUE}?ref={branch}", token)
+    if status == 404:
+        return None, None
+    if status != 200:
+        raise RuntimeError(f"GET JQL queue: HTTP {status}")
+    return json.loads(base64.b64decode(obj["content"]).decode()), obj["sha"]
+
+
+def put_queue(repo, branch, token, state, sha=None, message="JQL batch queue update"):
+    payload = {
+        "message": message,
+        "content": base64.b64encode((json.dumps(state, sort_keys=True, indent=2) + "\n").encode()).decode(),
+        "branch": branch,
+    }
+    if sha:
+        payload["sha"] = sha
+    return request("PUT", f"/repos/{repo}/contents/{QUEUE}", token, payload)
+
+
+def backoff(attempt):
+    delay = min(5.0, 0.25 * (1.16 ** min(attempt, 20)))
+    time.sleep(delay * random.uniform(0.65, 1.4))
+
+
+def mutate(repo, branch, token, run_id, operation):
+    for attempt in range(CAS_RETRIES):
+        state, sha = get_queue(repo, branch, token)
+        if state is None:
+            raise RuntimeError("Shared JQL queue disappeared")
+        if str(state.get("run_id")) != str(run_id):
+            raise RuntimeError(f"JQL queue run mismatch: {state.get('run_id')} != {run_id}")
+        changed, result = operation(state)
+        if not changed:
+            return result
+        status, _ = put_queue(repo, branch, token, state, sha, f"Update JQL batch queue {run_id}")
+        if status in (200, 201):
+            return result
+        backoff(attempt)
+    raise RuntimeError(f"JQL queue CAS contention persisted after {CAS_RETRIES} retries")
+
+
+def initialize(repo, branch, token, run_id, total):
+    state = {
+        "schema_version": 1,
+        "run_id": str(run_id),
+        "total_shards": total,
+        "batch_size": BATCH_SIZE,
+        "lease_seconds": LEASE_SECONDS,
+        "max_attempts": MAX_ATTEMPTS,
+        "claims": {},
+        "completed": {},
+        "failed": {},
+        "attempts": {},
+    }
+    for attempt in range(CAS_RETRIES):
+        _, sha = get_queue(repo, branch, token)
+        status, _ = put_queue(repo, branch, token, state, sha, f"Initialize JQL batch queue {run_id}")
+        if status in (200, 201):
+            print(f"JQL_QUEUE_INITIALIZED run={run_id} total={total} batch_size={BATCH_SIZE}", flush=True)
+            return
+        backoff(attempt)
+    raise RuntimeError("Could not initialize JQL batch queue")
+
+
+def claim_batch(repo, branch, token, run_id, owner):
+    now = time.time()
+
+    def operation(state):
+        claims = state.setdefault("claims", {})
+        completed = state.setdefault("completed", {})
+        failed = state.setdefault("failed", {})
+        attempts = state.setdefault("attempts", {})
+        batch = []
+        for shard in range(int(state["total_shards"])):
+            key = str(shard)
+            if key in completed or key in failed:
+                continue
+            lease = claims.get(key)
+            if lease and float(lease.get("expires_at", 0)) > now:
+                continue
+            attempt = int(attempts.get(key, 0)) + 1
+            if attempt > MAX_ATTEMPTS:
+                failed[key] = {"reason": "maximum claim attempts exceeded", "failed_at": now}
+                continue
+            attempts[key] = attempt
+            claims[key] = {
+                "owner": owner,
+                "claimed_at": now,
+                "expires_at": now + LEASE_SECONDS,
+                "attempt": attempt,
+            }
+            batch.append((shard, attempt))
+            if len(batch) >= BATCH_SIZE:
+                break
+        if batch:
+            return True, ("claimed", batch, None)
+        if len(completed) + len(failed) >= int(state["total_shards"]):
+            return False, ("done", [], None)
+        expiries = [
+            float(lease.get("expires_at", now + 10))
+            for key, lease in claims.items()
+            if key not in completed and key not in failed
+        ]
+        return False, ("wait", [], min(expiries, default=now + 10))
+    return mutate(repo, branch, token, run_id, operation)
+
+
+def finish_batch(repo, branch, token, run_id, owner, outcomes):
+    def operation(state):
+        claims = state.setdefault("claims", {})
+        completed = state.setdefault("completed", {})
+        failed = state.setdefault("failed", {})
+        attempts = state.setdefault("attempts", {})
+        for item in outcomes:
+            key = str(item["shard"])
+            lease = claims.get(key)
+            if not lease or lease.get("owner") != owner:
+                raise RuntimeError(f"JQL shard {key} lease ownership changed")
+        for item in outcomes:
+            key = str(item["shard"])
+            claims.pop(key, None)
+            if item["ok"]:
+                completed[key] = {"owner": owner, "completed_at": time.time()}
+            elif int(attempts.get(key, 0)) >= MAX_ATTEMPTS:
+                failed[key] = {"reason": item["reason"], "failed_at": time.time()}
+        return True, True
+    return mutate(repo, branch, token, run_id, operation)
+
+
+def hardware():
+    info = {
+        "cpu_model": platform.processor(),
+        "platform": platform.platform(),
+        "logical_cpus": os.cpu_count(),
+        "cpu_flags": [],
+    }
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        content = cpuinfo.read_text(errors="replace")
+        model = re.search(r"^model name\s*:\s*(.+)$", content, re.M)
+        flags = re.search(r"^flags\s*:\s*(.+)$", content, re.M)
+        if model:
+            info["cpu_model"] = model.group(1).strip()
+        if flags:
+            info["cpu_flags"] = flags.group(1).split()
+    info["cpu_has_bf16_isa"] = any(
+        flag in info["cpu_flags"] for flag in ("avx512_bf16", "amx_bf16")
+    )
+    return info
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--init", action="store_true")
+    parser.add_argument("--shards-dir", type=Path, default=Path("jql-work/out/jql-shards"))
+    parser.add_argument("--output-dir", type=Path, default=Path("jql-worker-results"))
+    parser.add_argument("--config", type=Path, default=Path(os.environ.get("LANGID32_CONFIG", "config/langid32.toml")))
+    parser.add_argument("--total-shards", type=int, default=256)
+    parser.add_argument("--max-seconds", type=int, default=3600)
+    parser.add_argument("--job-started-epoch", type=float, default=float(os.environ.get("JQL_JOB_STARTED_EPOCH", str(time.time()))))
+    parser.add_argument("--work-budget-minutes", type=int, default=int(os.environ.get("JQL_WORK_BUDGET_MINUTES", "350")))
+    parser.add_argument("--watchdog-reference", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_REFERENCE", "20")))
+    parser.add_argument("--watchdog-fraction", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_FRACTION", "0.1")))
+    parser.add_argument("--watchdog-window-seconds", type=int, required=False, default=int(os.environ.get("JQL_SLOW_SHARD_WINDOW_SECONDS", "60")))
+    parser.add_argument("--watchdog-consecutive-windows", type=int, required=False, default=int(os.environ.get("JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS", "2")))
+    args = parser.parse_args()
+
+    repo = os.environ["GITHUB_REPOSITORY"]
+    token = os.environ["GH_TOKEN"]
+    branch = os.environ.get("QUEUE_BRANCH", "main")
+    run_id = os.environ["GITHUB_RUN_ID"]
+    if args.init:
+        initialize(repo, branch, token, run_id, args.total_shards)
+        return 0
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    hw = hardware()
+    (args.output_dir / f"runner-hardware-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(hw, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print("JQL_WORKER_HARDWARE " + json.dumps(hw, sort_keys=True), flush=True)
+    summary = {
+        "run_id": run_id,
+        "replica": os.environ.get("BENCHMARK_REPLICA", "unknown"),
+        "hardware": hw,
+        "batch_size": BATCH_SIZE,
+        "lease_seconds": LEASE_SECONDS,
+        "successful_shards": [],
+        "failed_batches": [],
+    }
+
+    if not hw["cpu_has_bf16_isa"]:
+        summary["exit_reason"] = "unsupported_cpu_bf16_isa"
+        print("JQL_WORKER_UNSUPPORTED: no AVX512_BF16 or AMX_BF16; no shards claimed", flush=True)
+        (args.output_dir / f"worker-summary-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(summary, indent=2) + "\n")
+        return 0
+
+    import torch
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+    try:
+        probe = torch.mm(
+            torch.ones((64, 64), dtype=torch.bfloat16),
+            torch.ones((64, 64), dtype=torch.bfloat16),
+        )
+        if probe.dtype != torch.bfloat16:
+            raise RuntimeError("BF16 matmul returned a different dtype")
+    except Exception as error:
+        summary["exit_reason"] = f"pytorch_bf16_unavailable: {error}"
+        print(f"JQL_WORKER_UNSUPPORTED: PyTorch BF16 smoke test failed: {error}", flush=True)
+        (args.output_dir / f"worker-summary-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return 0
+
+    replica = os.environ.get("BENCHMARK_REPLICA", "unknown")
+    owner = f"{run_id}-{replica}-{uuid.uuid4().hex[:8]}"
+    helper = Path(__file__).resolve().with_name("score_jql_batch.py")
+    started = time.monotonic()
+    budget_deadline = args.job_started_epoch + args.work_budget_minutes * 60
+
+    while time.time() + 40 * 60 + 60 < budget_deadline:
+        status, batch, wait_until = claim_batch(repo, branch, token, run_id, owner)
+        if status == "done":
+            summary["exit_reason"] = "queue_empty"
+            print("JQL_QUEUE_ALL_DONE", flush=True)
+            break
+        if status == "wait":
+            time.sleep(min(30, max(3, float(wait_until) - time.time())))
+            continue
+
+        shard_ids = [item[0] for item in batch]
+        attempts = {item[0]: item[1] for item in batch}
+        print(f"JQL_BATCH_START owner={owner} shards={','.join(map(str, shard_ids))}", flush=True)
+        command = [
+            sys.executable, str(helper),
+            "--shards-dir", str(args.shards_dir),
+            "--shard-ids", ",".join(map(str, shard_ids)),
+            "--output-dir", str(args.output_dir),
+            "--config", str(args.config),
+            "--worker-tag", str(replica),
+            "--max-seconds", str(args.max_seconds),
+            "--work-budget-seconds", str(40 * 60),
+            "--watchdog-reference", str(args.watchdog_reference),
+            "--watchdog-fraction", str(args.watchdog_fraction),
+            "--watchdog-window-seconds", str(args.watchdog_window_seconds),
+            "--watchdog-consecutive-windows", str(args.watchdog_consecutive_windows),
+        ]
+        result = subprocess.run(command, check=False)
+        success = result.returncode == 0
+        outcomes = [
+            {"shard": shard, "ok": success,
+             "reason": f"batch scorer exit={result.returncode}; attempts={attempts[shard]}"}
+            for shard in shard_ids
+        ]
+        finish_batch(repo, branch, token, run_id, owner, outcomes)
+        batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}-worker-{replica}"
+        staged = args.output_dir / "_staging" / batch_tag
+        if success:
+            for path in staged.iterdir():
+                destination = args.output_dir / path.name
+                if destination.exists():
+                    raise RuntimeError(f"Refusing to overwrite an existing JQL output: {destination.name}")
+                shutil.move(str(path), str(destination))
+            staged.rmdir()
+            try:
+                staged.parent.rmdir()
+            except OSError:
+                pass
+            summary["successful_shards"].extend(shard_ids)
+            print(f"JQL_BATCH_FINISHED owner={owner} shards={len(batch)} success=true", flush=True)
+            continue
+
+        # A failed batch is never exposed as mergeable shard CSVs.
+        if staged.exists():
+            shutil.rmtree(staged)
+        summary["failed_batches"].append({
+            "shards": shard_ids,
+            "exit_code": result.returncode,
+            "attempts": attempts,
+        })
+        print(f"JQL_BATCH_FINISHED owner={owner} shards={len(batch)} success=false exit={result.returncode}", flush=True)
+        # Leave this runner immediately. A different matrix cell can take the released lease.
+        break
+
+    if "exit_reason" not in summary:
+        summary["exit_reason"] = "insufficient_time_for_another_batch"
+    summary["elapsed_seconds"] = round(time.monotonic() - started, 2)
+    summary["successful_shards"] = sorted(set(summary["successful_shards"]))
+    summary["failed_batch_count"] = len(summary["failed_batches"])
+    (args.output_dir / f"worker-summary-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print("JQL_WORKER_SUMMARY " + json.dumps(summary, sort_keys=True), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
