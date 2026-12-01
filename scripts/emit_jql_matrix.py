@@ -14,6 +14,8 @@ from langid32.settings import load_config
 # Operational partitioning, intentionally independent of the source-policy TOML.
 LOGICAL_SHARDS = 256
 MAX_PARALLEL_WORKERS = 20
+MATRIX_CELLS = 96
+RESERVED_WATCHDOG_CELLS = 4
 
 
 def main() -> None:
@@ -26,7 +28,7 @@ def main() -> None:
     python_version = jql["python_version"]
     short_retention = int(jql["short_artifact_retention_days"])
     retention = int(config["execution"]["artifact_retention_days"])
-    matrix = {"include": [{"index": i} for i in range(LOGICAL_SHARDS)]}
+    matrix = {"include": [{"index": i} for i in range(MATRIX_CELLS)]}
     output = os.environ.get("GITHUB_OUTPUT")
     if not output:
         raise SystemExit("GITHUB_OUTPUT is required")
@@ -44,6 +46,8 @@ def main() -> None:
     print(json.dumps({
         "logical_shards": LOGICAL_SHARDS,
         "max_parallel_workers": MAX_PARALLEL_WORKERS,
+        "matrix_cells": MATRIX_CELLS,
+        "reserved_watchdog_cells": RESERVED_WATCHDOG_CELLS,
         "max_seconds": max_seconds,
         "shard_batch_rows": shard_batch_rows,
         "job_timeout_minutes": job_timeout,
