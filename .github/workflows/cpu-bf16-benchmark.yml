@@ -106,7 +106,7 @@ jobs:
                   if line.strip(): records.append(json.loads(line))
           by_shard={}
           for r in records:
-              if r.get("returncode")==0 and r.get("result",{}).get("results"):
+              if r.get("returncode")==0 and not r.get("result",{}).get("timed_out",True) and {m.get("matrix_size") for m in r.get("result",{}).get("results",[])}=={1024,2048,4096}:
                   by_shard.setdefault(int(r["shard"]),r)
           rows=[]
           for shard,r in sorted(by_shard.items()):
