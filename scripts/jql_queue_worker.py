@@ -277,7 +277,7 @@ def main():
     except Exception as error:
         summary["exit_reason"] = f"pytorch_bf16_unavailable: {error}"
         print(f"JQL_WORKER_UNSUPPORTED: PyTorch BF16 smoke test failed: {error}", flush=True)
-        (args.output_dir / "worker-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+        (args.output_dir / f"worker-summary-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         return 0
 
     replica = os.environ.get("BENCHMARK_REPLICA", "unknown")
@@ -352,7 +352,7 @@ def main():
     summary["elapsed_seconds"] = round(time.monotonic() - started, 2)
     summary["successful_shards"] = sorted(set(summary["successful_shards"]))
     summary["failed_batch_count"] = len(summary["failed_batches"])
-    (args.output_dir / "worker-summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    (args.output_dir / f"worker-summary-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print("JQL_WORKER_SUMMARY " + json.dumps(summary, sort_keys=True), flush=True)
     return 0
 
