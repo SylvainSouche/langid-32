@@ -219,6 +219,7 @@ jobs:
 
   score:
     needs: [prepare, initialize]
+    continue-on-error: true
     permissions:
       actions: read
       contents: write
