@@ -238,11 +238,6 @@ jobs:
       JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS: ${{ needs.prepare.outputs.watchdog_consecutive_windows }}
       LANGID32_SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
       LANGID32_SOURCE_RUN_ID: ${{ needs.prepare.outputs.source_run_id }}
-      OMP_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "1"
-      OPENBLAS_NUM_THREADS: "1"
-      VECLIB_MAXIMUM_THREADS: "1"
-      NUMEXPR_NUM_THREADS: "1"
     steps:
       - name: Record worker start
         run: |
