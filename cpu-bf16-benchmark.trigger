@@ -30,3 +30,11 @@ result_storage=worker_artifacts_only
 no_per_shard_contents_api_writes=true
 require_complete_1024_2048_4096=true
 revision=artifact-only-results-fix-1
+
+revision=batch-lease-16-artifact-once
+batch_size=16
+lease_seconds=1200
+shared_queue_writes=2_per_batch
+runner_artifact_uploads=once_per_runner
+stage_artifacts_even_on_worker_failure=true
+verify_all_256_distinct_successful_shards=true
