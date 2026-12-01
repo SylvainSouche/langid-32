@@ -3,7 +3,7 @@ name: 256-worker FIFO PyTorch CPU BF16 benchmark
 on:
   push:
     branches: [main]
-    paths: ["cpu-bf16-benchmark.trigger"]
+    paths: ["cpu-fp16-benchmark.trigger"]
 
 permissions:
   contents: write
