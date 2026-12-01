@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import shutil
 import json
 import os
 import platform
@@ -245,7 +246,7 @@ def main():
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     hw = hardware()
-    (args.output_dir / "runner-hardware.json").write_text(json.dumps(hw, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (args.output_dir / f"runner-hardware-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(hw, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print("JQL_WORKER_HARDWARE " + json.dumps(hw, sort_keys=True), flush=True)
     summary = {
         "run_id": run_id,
@@ -260,7 +261,7 @@ def main():
     if not hw["cpu_has_bf16_isa"]:
         summary["exit_reason"] = "unsupported_cpu_bf16_isa"
         print("JQL_WORKER_UNSUPPORTED: no AVX512_BF16 or AMX_BF16; no shards claimed", flush=True)
-        (args.output_dir / "worker-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+        (args.output_dir / f"worker-summary-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(summary, indent=2) + "\n")
         return 0
 
     import torch
@@ -303,6 +304,7 @@ def main():
             "--shard-ids", ",".join(map(str, shard_ids)),
             "--output-dir", str(args.output_dir),
             "--config", str(args.config),
+            "--worker-tag", str(replica),
             "--max-seconds", str(args.max_seconds),
             "--work-budget-seconds", str(40 * 60),
             "--watchdog-reference", str(args.watchdog_reference),
@@ -318,11 +320,26 @@ def main():
             for shard in shard_ids
         ]
         finish_batch(repo, branch, token, run_id, owner, outcomes)
+        batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}-worker-{replica}"
+        staged = args.output_dir / "_staging" / batch_tag
         if success:
+            for path in staged.iterdir():
+                destination = args.output_dir / path.name
+                if destination.exists():
+                    raise RuntimeError(f"Refusing to overwrite an existing JQL output: {destination.name}")
+                shutil.move(str(path), str(destination))
+            staged.rmdir()
+            try:
+                staged.parent.rmdir()
+            except OSError:
+                pass
             summary["successful_shards"].extend(shard_ids)
             print(f"JQL_BATCH_FINISHED owner={owner} shards={len(batch)} success=true", flush=True)
             continue
 
+        # A failed batch is never exposed as mergeable shard CSVs.
+        if staged.exists():
+            shutil.rmtree(staged)
         summary["failed_batches"].append({
             "shards": shard_ids,
             "exit_code": result.returncode,
