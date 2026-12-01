@@ -23,6 +23,8 @@ jobs:
             torch_install: windows
           - os: macos-latest
             torch_install: macos
+          - os: ubuntu-latest
+            torch_install: ubuntu
     runs-on: ${{ matrix.os }}
     defaults:
       run:
