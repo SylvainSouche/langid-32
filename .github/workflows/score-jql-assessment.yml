@@ -316,6 +316,7 @@ jobs:
         run: rm -rf jql-work encrypted jql-worker-results
 
   merge:
+    if: ${{ always() && needs.prepare.result == 'success' && needs.initialize.result == 'success' }}
     needs: [prepare, initialize, score]
     runs-on: ubuntu-latest
     env:
