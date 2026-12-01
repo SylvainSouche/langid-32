@@ -1,6 +1,15 @@
 {
-  "attempts": {},
-  "claims": {},
+  "attempts": {
+    "0": 1
+  },
+  "claims": {
+    "0": {
+      "attempt": 1,
+      "claimed_at": 1796124689.5939572,
+      "expires_at": 1796124989.5939572,
+      "owner": "46637156512-13-d5729549"
+    }
+  },
   "completed": {},
   "failed": {},
   "run_id": "46637156512",
