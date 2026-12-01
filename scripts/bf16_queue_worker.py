@@ -72,7 +72,7 @@ def initialize(repo: str, branch: str, token: str, run_id: str, total: int):
     for attempt in range(12):
         try:
             try:
-                _, _, sha = get_queue(repo, branch, token)
+                _, sha = get_queue(repo, branch, token)
             except RuntimeError as exc:
                 if "404" not in str(exc):
                     raise
