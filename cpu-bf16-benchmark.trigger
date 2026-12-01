@@ -17,3 +17,11 @@ job_timeout=6h
 no_cpu_ranking=true
 launch_revision=fifo-worker-fix-2
 launch_revision=artifact-isolation-fix
+
+lease_seconds=300
+cas_retries=180
+cas_backoff=exponential-jitter
+persist_result_before_ack=true
+aggregate_glob=bf16-worker-results-*.jsonl
+validate_all_256_shards=true
+launch_revision=leased-queue-aggregate-fix
