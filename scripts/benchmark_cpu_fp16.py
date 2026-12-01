@@ -21,7 +21,7 @@ from pathlib import Path
 
 BENCHMARK_SECONDS = 60
 MATRIX_SIZES = (1024, 2048, 4096)
-PER_SIZE_SECONDS = BENCHMARK_SECONDS / len(MATRIX_SIZES)
+PER_SIZE_SECONDS = 18.0  # leave 6 seconds for startup, reporting, and shutdown
 
 
 def emit(event):
@@ -44,8 +44,8 @@ def cpu_info():
     cpuinfo = Path("/proc/cpuinfo")
     if cpuinfo.exists():
         text = cpuinfo.read_text(errors="replace")
-        model = re.search(r"^model name\\s*:\\s*(.+)$", text, re.M)
-        flags = re.search(r"^flags\\s*:\\s*(.+)$", text, re.M)
+        model = re.search(r"^model name\s*:\s*(.+)$", text, re.M)
+        flags = re.search(r"^flags\s*:\s*(.+)$", text, re.M)
         if model:
             info["cpu_model"] = model.group(1).strip()
         if flags:
@@ -171,7 +171,7 @@ def main():
 
     def save_progress(record):
         with progress_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, sort_keys=True) + "\\n")
+            f.write(json.dumps(record, sort_keys=True) + "\n")
 
     while not reader_done or proc.poll() is None:
         now = time.monotonic()
@@ -273,7 +273,7 @@ def main():
         "total_flops": total_flops,
         "average_gflops_per_second": total_flops / max(elapsed, 1e-9) / 1e9,
     }
-    Path("fp16-benchmark-result.json").write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+    Path("fp16-benchmark-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print("FP16_BENCHMARK_RESULT " + json.dumps(result, sort_keys=True), flush=True)
     if timed_out:
         print("FP16_BENCHMARK_TIME_LIMIT_REACHED", flush=True)
