@@ -87,6 +87,7 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
     import hashlib
     import json
     import sys
+    from pathlib import Path
     from types import SimpleNamespace
 
     import pyarrow as pa
@@ -112,10 +113,11 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         with output_path.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=["id", "language", "ratings"])
             writer.writeheader()
-            for row in table.to_pylist():
+            columns = table.to_pydict()
+            for row_id, language in zip(columns["id"], columns["lang"]):
                 writer.writerow({
-                    "id": row["id"],
-                    "language": row["lang"],
+                    "id": row_id,
+                    "language": language,
                     "ratings": json.dumps({"gemma": 1.0, "mistral": 2.0, "llama": 3.0}),
                 })
         manifest = {
