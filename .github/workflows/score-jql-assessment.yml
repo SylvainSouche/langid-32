@@ -306,7 +306,7 @@ jobs:
               "reserved_watchdog_cell": int(os.environ.get("BENCHMARK_REPLICA", "-1")) >= 252,
           }, sort_keys=True))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"has_work={'true' if has_work else 'false'}\\n")
+              output.write(f"has_work={'true' if has_work else 'false'}\n")
           PY
       - uses: actions/checkout@v4
         if: steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 252)
@@ -355,7 +355,7 @@ jobs:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: python scripts/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
       - name: Claim FIFO batches and score each batch with one model initialization
-        if: if: steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 252)
+        if: steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 252)
         env:
           JQL_JOB_STARTED_EPOCH: ${{ steps.job_clock.outputs.started_epoch }}
         run: |
