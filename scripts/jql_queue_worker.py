@@ -230,6 +230,8 @@ def main():
     parser.add_argument("--config", type=Path, default=Path(os.environ.get("LANGID32_CONFIG", "config/langid32.toml")))
     parser.add_argument("--total-shards", type=int, default=256)
     parser.add_argument("--max-seconds", type=int, default=3600)
+    parser.add_argument("--job-started-epoch", type=float, default=float(os.environ.get("JQL_JOB_STARTED_EPOCH", str(time.time()))))
+    parser.add_argument("--work-budget-minutes", type=int, default=int(os.environ.get("JQL_WORK_BUDGET_MINUTES", "350")))
     parser.add_argument("--watchdog-reference", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_REFERENCE", "20")))
     parser.add_argument("--watchdog-fraction", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_FRACTION", "0.1")))
     parser.add_argument("--watchdog-window-seconds", type=int, required=False, default=int(os.environ.get("JQL_SLOW_SHARD_WINDOW_SECONDS", "60")))
@@ -284,8 +286,9 @@ def main():
     owner = f"{run_id}-{replica}-{uuid.uuid4().hex[:8]}"
     helper = Path(__file__).resolve().with_name("score_jql_batch.py")
     started = time.monotonic()
+    budget_deadline = args.job_started_epoch + args.work_budget_minutes * 60
 
-    while time.monotonic() - started < 5.8 * 3600:
+    while time.time() + 40 * 60 + 60 < budget_deadline:
         status, batch, wait_until = claim_batch(repo, branch, token, run_id, owner)
         if status == "done":
             summary["exit_reason"] = "queue_empty"
@@ -349,6 +352,8 @@ def main():
         # Leave this runner immediately. A different matrix cell can take the released lease.
         break
 
+    if "exit_reason" not in summary:
+        summary["exit_reason"] = "insufficient_time_for_another_batch"
     summary["elapsed_seconds"] = round(time.monotonic() - started, 2)
     summary["successful_shards"] = sorted(set(summary["successful_shards"]))
     summary["failed_batch_count"] = len(summary["failed_batches"])
