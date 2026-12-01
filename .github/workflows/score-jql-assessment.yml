@@ -269,10 +269,15 @@ jobs:
           echo "JQL_QUEUE_BATCH_SIZE=16"
           echo "JQL_QUEUE_LEASE_MINUTES=45"
       - id: cpu
-        name: Preflight BF16 ISA before dependency setup
+        name: Exclude EPYC 9V74 and preflight BF16 ISA
         run: |
-          if grep -E -q '(^|[[:space:]])(avx512_bf16|amx_bf16)([[:space:]]|$)' /proc/cpuinfo; then
+          set -euo pipefail
+          if grep -iE 'model name[[:space:]]*:.*EPYC 9V74' /proc/cpuinfo; then
+            echo "has_bf16=false" >> "$GITHUB_OUTPUT"
+            echo "Excluded AMD EPYC 9V74 runner, regardless of BF16 capability."
+          elif grep -E -q '(^|[[:space:]])(avx512_bf16|amx_bf16)([[:space:]]|$)' /proc/cpuinfo; then
             echo "has_bf16=true" >> "$GITHUB_OUTPUT"
+            echo "Native BF16 ISA detected on eligible processor."
           else
             echo "has_bf16=false" >> "$GITHUB_OUTPUT"
             echo "No BF16 ISA exposed; this matrix cell exits without downloading dependencies."
