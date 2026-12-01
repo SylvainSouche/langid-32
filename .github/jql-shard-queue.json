@@ -1,0 +1,12 @@
+{
+  "attempts": {},
+  "batch_size": 16,
+  "claims": {},
+  "completed": {},
+  "failed": {},
+  "lease_seconds": 2700,
+  "max_attempts": 3,
+  "run_id": "46652625583",
+  "schema_version": 1,
+  "total_shards": 256
+}
