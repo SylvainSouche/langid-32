@@ -78,6 +78,9 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     assert "continue-on-error: true" in workflow.split("\n  score:\n", 1)[1].split("\n  merge:\n", 1)[0]
     assert "jql-worker-results-${{ matrix.index }}" in workflow
     assert "pattern: jql-worker-results-*" in workflow
+    assert "Preflight BF16 ISA before dependency setup" in workflow
+    assert "Check whether an unleased JQL batch remains" in workflow
+    assert "fromJSON(env.BENCHMARK_REPLICA) >= 252" in workflow
 
 
 def test_jql_scorer_retains_resumable_invocation_and_watchdog_limits():
