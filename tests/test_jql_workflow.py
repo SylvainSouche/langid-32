@@ -64,6 +64,8 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     worker = (root / "scripts/jql_queue_worker.py").read_text(encoding="utf-8")
     batch = (root / "scripts/score_jql_batch.py").read_text(encoding="utf-8")
     assert "LOGICAL_SHARDS = 256" in matrix
+    assert "MATRIX_CELLS = 96" in matrix
+    assert "RESERVED_WATCHDOG_CELLS = 4" in matrix
     assert "MAX_PARALLEL_WORKERS = 20" in matrix
     assert "BATCH_SIZE = 16" in worker
     assert "LEASE_SECONDS = 45 * 60" in worker
@@ -80,7 +82,7 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     assert "pattern: jql-worker-results-*" in workflow
     assert "Preflight BF16 ISA before dependency setup" in workflow
     assert "Check whether an unleased JQL batch remains" in workflow
-    assert "fromJSON(env.BENCHMARK_REPLICA) >= 252" in workflow
+    assert "fromJSON(env.BENCHMARK_REPLICA) >= 92" in workflow
 
 
 def test_jql_scorer_retains_resumable_invocation_and_watchdog_limits():
