@@ -21,7 +21,7 @@ on:
 
 permissions:
   actions: read
-  contents: write
+  contents: read
 
 concurrency:
   group: jql-full-assessment-global
@@ -200,6 +200,9 @@ jobs:
 
   initialize:
     needs: prepare
+    permissions:
+      actions: read
+      contents: write
     name: Initialize shared FIFO JQL queue
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -216,6 +219,9 @@ jobs:
 
   score:
     needs: [prepare, initialize]
+    permissions:
+      actions: read
+      contents: write
     name: JQL FIFO worker ${{ matrix.index }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.prepare.outputs.job_timeout_minutes) }}
