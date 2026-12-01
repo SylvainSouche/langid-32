@@ -2,9 +2,10 @@
   "claimed": [
     0,
     1,
-    2
+    2,
+    3
   ],
-  "next_shard": 3,
+  "next_shard": 4,
   "run_id": "46625754755",
   "total_shards": 256
 }
