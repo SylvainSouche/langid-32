@@ -31,6 +31,7 @@ def main() -> int:
     parser.add_argument("--shard-ids", required=True, help="Comma-separated deterministic shard indices")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--worker-tag", required=True)
     parser.add_argument("--max-seconds", type=int, required=True)
     parser.add_argument("--work-budget-seconds", type=int, default=40 * 60)
     parser.add_argument("--watchdog-reference", type=float, required=True)
@@ -47,9 +48,11 @@ def main() -> int:
         raise SystemExit("One or more claimed JQL shard files are missing")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}"
+    batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}-worker-{args.worker_tag}"
     work = args.output_dir / "_work" / batch_tag
+    batch_output = args.output_dir / "_staging" / batch_tag
     work.mkdir(parents=True, exist_ok=True)
+    batch_output.mkdir(parents=True, exist_ok=True)
     batch_input = work / "batch-input.parquet"
     batch_ratings = work / "batch-ratings.csv"
     batch_manifest = batch_ratings.with_suffix(batch_ratings.suffix + ".manifest.json")
@@ -124,7 +127,7 @@ def main() -> int:
 
         for shard_id, shard_path, table in zip(shard_ids, shard_paths, tables):
             shard_ids_set = {str(value) for value in table.column("id").to_pylist()}
-            output_csv = args.output_dir / f"shard-{shard_id:02d}.csv"
+            output_csv = batch_output / f"shard-{shard_id:02d}.csv"
             temporary = output_csv.with_suffix(".csv.tmp")
             with temporary.open("w", encoding="utf-8", newline="") as stream:
                 writer = csv.DictWriter(stream, fieldnames=["id", "language", "ratings"])
@@ -148,7 +151,7 @@ def main() -> int:
             manifest_tmp.replace(manifest_path)
 
         if slow_log.is_file() and slow_log.stat().st_size:
-            shutil.copy2(slow_log, args.output_dir / f"slow-sentences-{batch_tag}.jsonl")
+            shutil.copy2(slow_log, batch_output / f"slow-sentences-{batch_tag}.jsonl")
         print(json.dumps({
             "event": "JQL_BATCH_COMPLETE",
             "shards": shard_ids,
@@ -163,6 +166,12 @@ def main() -> int:
         if status == 0:
             batch_ratings.unlink(missing_ok=True)
             batch_manifest.unlink(missing_ok=True)
+            slow_log.unlink(missing_ok=True)
+            try:
+                work.rmdir()
+                work.parent.rmdir()
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":
