@@ -1,7 +1,7 @@
 46418679303
 
-execution=fresh-fifo-batch-queue-one-thread-per-worker
+execution=fresh-fifo-batch-queue-two-threads-per-worker
 logical_shards=256
 batch_size=16
 max_parallel_workers=20
-torch_threads_per_worker=1
+torch_threads_per_worker=2
