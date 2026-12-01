@@ -83,7 +83,7 @@ jobs:
           rows = []
           for path in files:
               try:
-                  data = json.loads(path.read_text())
+                  raw = path.read_text(encoding="utf-8").strip()\n                  if raw.endswith("\\\\n"):\n                      raw = raw[:-2]\n                  data = json.loads(raw)
                   hw = data.get("hardware", {})
                   for result in data.get("results", []):
                       rows.append({
@@ -130,7 +130,7 @@ jobs:
               "successful_result_files": len(files),
               "measurement_rows": len(rows),
               "by_processor_and_matrix_size": summary,
-          }, indent=2) + "\\n")
+          }, indent=2) + "\n")
           print(json.dumps({"result_files": len(files), "measurement_rows": len(rows), "summary": summary}, indent=2))
           PY
       - name: Upload consolidated results
