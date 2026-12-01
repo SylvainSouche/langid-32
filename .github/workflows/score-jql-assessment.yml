@@ -374,6 +374,7 @@ jobs:
           report = {
               "run_id": state.get("run_id"),
               "expected_shards": expected,
+              "queue_total_shards": state.get("total_shards"),
               "completed_shards": len(completed),
               "failed_shards": len(failed),
               "active_leases": len(claims),
@@ -383,7 +384,8 @@ jobs:
           print(json.dumps(report, indent=2))
           if str(state.get("run_id")) != os.environ["GITHUB_RUN_ID"]:
               raise SystemExit("JQL queue belongs to a different workflow run")
-          if missing or extra or failed or claims or len(completed) != expected:
+          if (int(state.get("total_shards", -1)) != expected or missing or extra
+                  or failed or claims or len(completed) != expected):
               raise SystemExit("JQL FIFO queue is incomplete or contains failed/leased shards")
           PY
       - name: Restore assessment and validate complete three-judge coverage
