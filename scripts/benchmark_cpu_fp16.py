@@ -154,6 +154,8 @@ def main():
     latest_size = None
     worker_done = False
     reader_done = False
+    last_heartbeat_time = started
+    last_heartbeat_flops = 0
     progress_path = Path("fp16-benchmark-progress.jsonl")
     progress_path.write_text("", encoding="utf-8")
     print(
@@ -192,9 +194,14 @@ def main():
         elif line == "__heartbeat__":
             elapsed = time.monotonic() - started
             total_flops = sum(v.get("total_flops", 0) for v in per_size.values())
+            interval_seconds = max(time.monotonic() - last_heartbeat_time, 1e-9)
+            interval_flops = max(0, total_flops - last_heartbeat_flops)
             heartbeat = {
                 "event": "heartbeat",
                 "elapsed_seconds": elapsed,
+                "interval_seconds": interval_seconds,
+                "interval_flops": interval_flops,
+                "interval_gflops_per_second": interval_flops / interval_seconds / 1e9,
                 "seconds_remaining": max(0.0, deadline - time.monotonic()),
                 "current_matrix_size": latest_size,
                 "completed_gemms": sum(v.get("completed_gemms", 0) for v in per_size.values()),
@@ -203,6 +210,8 @@ def main():
             }
             print("FP16_PROGRESS " + json.dumps(heartbeat, sort_keys=True), flush=True)
             save_progress(heartbeat)
+            last_heartbeat_time = time.monotonic()
+            last_heartbeat_flops = total_flops
         else:
             line = line.strip()
             if not line:
