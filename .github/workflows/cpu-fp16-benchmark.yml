@@ -62,15 +62,18 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu
       - name: Claim and execute FIFO BF16 shards until queue empty or 5h48m
-        run: python scripts/bf16_queue_worker.py
+        run: |
+          python scripts/bf16_queue_worker.py
+          if [ -f bf16-worker-results.jsonl ]; then cp bf16-worker-results.jsonl "bf16-worker-results-${BENCHMARK_REPLICA}.jsonl"; fi
+          if [ -f bf16-worker-summary.json ]; then cp bf16-worker-summary.json "bf16-worker-summary-${BENCHMARK_REPLICA}.json"; fi
       - name: Upload this worker's shard results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: bf16-worker-results-${{ matrix.replica }}
           path: |
-            bf16-worker-results.jsonl
-            bf16-worker-summary.json
+            bf16-worker-results-${{ matrix.replica }}.jsonl
+            bf16-worker-summary-${{ matrix.replica }}.json
             bf16-shards/
           if-no-files-found: warn
           retention-days: 30
@@ -98,7 +101,7 @@ jobs:
           import csv, json
           from pathlib import Path
           records = []
-          for path in Path("benchmark-results").glob("bf16-worker-results.jsonl"):
+          for path in Path("benchmark-results").glob("bf16-worker-results-*.jsonl"):
               for line in path.read_text(encoding="utf-8").splitlines():
                   if line.strip():
                       records.append(json.loads(line))
