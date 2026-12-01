@@ -1,4 +1,4 @@
-name: 256-worker FIFO PyTorch CPU BF16 benchmark (leased)
+name: 256-cell FIFO PyTorch CPU BF16 benchmark (batch leased)
 
 on:
   push:
@@ -61,12 +61,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu
-      - name: Claim and execute FIFO BF16 shards until queue empty or 5h48m
+      - name: Claim and execute FIFO batches until queue empty or 5h48m
+        run: python scripts/bf16_queue_worker.py
+      - name: Stage this runner's accumulated results
+        if: always()
         run: |
-          python scripts/bf16_queue_worker.py
           if [ -f bf16-worker-results.jsonl ]; then cp bf16-worker-results.jsonl "bf16-worker-results-${BENCHMARK_REPLICA}.jsonl"; fi
           if [ -f bf16-worker-summary.json ]; then cp bf16-worker-summary.json "bf16-worker-summary-${BENCHMARK_REPLICA}.json"; fi
-      - name: Upload this worker's shard results
+      - name: Upload this runner's results once
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -79,7 +81,7 @@ jobs:
           retention-days: 30
 
   aggregate:
-    name: Aggregate per-shard and per-processor BF16 results
+    name: Aggregate and validate all 256 BF16 shards
     if: always()
     needs: [worker]
     runs-on: ubuntu-latest
@@ -89,7 +91,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Download all worker artifacts
+      - name: Download all runner artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: bf16-worker-results-*
@@ -103,33 +105,40 @@ jobs:
           records=[]
           for path in sorted(Path("benchmark-results").glob("bf16-worker-results-*.jsonl")):
               for line in path.read_text(encoding="utf-8").splitlines():
-                  if line.strip(): records.append(json.loads(line))
+                  if line.strip():
+                      records.append(json.loads(line))
           by_shard={}
-          for r in records:
-              if r.get("returncode")==0 and not r.get("result",{}).get("timed_out",True) and {m.get("matrix_size") for m in r.get("result",{}).get("results",[])}=={1024,2048,4096}:
-                  by_shard.setdefault(int(r["shard"]),r)
+          for record in records:
+              result=record.get("result",{})
+              sizes={item.get("matrix_size") for item in result.get("results",[]) if isinstance(item,dict)}
+              if record.get("returncode")==0 and not result.get("timed_out",True) and sizes=={1024,2048,4096}:
+                  by_shard.setdefault(int(record["shard"]),record)
           rows=[]
-          for shard,r in sorted(by_shard.items()):
-              hw=r.get("worker_hardware",{})
-              for m in r.get("result",{}).get("results",[]):
-                  rows.append({"shard":shard,"replica":r.get("worker_replica"),"cpu_model":hw.get("cpu_model",""),"cpu_has_bf16_isa":hw.get("cpu_has_bf16_isa",False),"matrix_size":m.get("matrix_size"),"completed_gemms":m.get("completed_gemms"),"elapsed_seconds":m.get("elapsed_seconds"),"total_flops":m.get("total_flops"),"gflops_per_second":m.get("gflops_per_second")})
+          for shard,record in sorted(by_shard.items()):
+              hardware=record.get("worker_hardware",{})
+              for measurement in record.get("result",{}).get("results",[]):
+                  rows.append({"shard":shard,"replica":record.get("worker_replica"),"cpu_model":hardware.get("cpu_model",""),"cpu_has_bf16_isa":hardware.get("cpu_has_bf16_isa",False),"matrix_size":measurement.get("matrix_size"),"completed_gemms":measurement.get("completed_gemms"),"elapsed_seconds":measurement.get("elapsed_seconds"),"total_flops":measurement.get("total_flops"),"gflops_per_second":measurement.get("gflops_per_second")})
           fields=["shard","replica","cpu_model","cpu_has_bf16_isa","matrix_size","completed_gemms","elapsed_seconds","total_flops","gflops_per_second"]
-          with open("benchmark-results/per-shard-flops.csv","w",newline="") as f:
-              x=csv.DictWriter(f,fieldnames=fields);x.writeheader();x.writerows(rows)
+          with open("benchmark-results/per-shard-flops.csv","w",newline="") as output:
+              writer=csv.DictWriter(output,fieldnames=fields);writer.writeheader();writer.writerows(rows)
           groups={}
-          for r in rows:groups.setdefault((r["cpu_model"],r["cpu_has_bf16_isa"],r["matrix_size"]),[]).append(r["gflops_per_second"] or 0)
-          summary=[{"cpu_model":k[0],"bf16_isa":k[1],"matrix_size":k[2],"samples":len(v),"min_gflops":min(v),"median_gflops":statistics.median(v),"max_gflops":max(v)} for k,v in sorted(groups.items())]
-          expected=256;found=sorted(by_shard);missing=sorted(set(range(expected))-set(found))
-          output={"expected_shards":expected,"successful_shards":len(found),"measurement_rows":len(rows),"missing_shards":missing,"by_processor":summary}
+          for row in rows:
+              groups.setdefault((row["cpu_model"],row["cpu_has_bf16_isa"],row["matrix_size"]),[]).append(row["gflops_per_second"] or 0)
+          summary=[{"cpu_model":key[0],"bf16_isa":key[1],"matrix_size":key[2],"samples":len(values),"min_gflops":min(values),"median_gflops":statistics.median(values),"max_gflops":max(values)} for key,values in sorted(groups.items())]
+          expected=256
+          found=sorted(by_shard)
+          missing=sorted(set(range(expected))-set(found))
+          output={"expected_shards":expected,"successful_shards":len(found),"measurement_rows":len(rows),"missing_shards":missing,"duplicate_success_records":len([r for r in records if r.get("returncode")==0])-len(found),"by_processor":summary}
           Path("benchmark-results/processor-summary.json").write_text(json.dumps(output,indent=2)+"\n")
           print(json.dumps(output,indent=2))
-          if missing:raise SystemExit(f"Incomplete BF16 run: {len(missing)} shards missing")
+          if missing:
+              raise SystemExit(f"Incomplete BF16 run: {len(missing)} shards missing")
           PY
       - name: Upload consolidated results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bf16-benchmark-fifo-consolidated
+          name: bf16-benchmark-batch-fifo-consolidated
           path: benchmark-results/
           if-no-files-found: warn
           retention-days: 30
