@@ -22,15 +22,36 @@ def request(method, path, token, payload=None):
             "User-Agent": "langid32-bf16-batch-fifo",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            raw = response.read()
-            return response.status, json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as error:
-        body = error.read().decode(errors="replace")
-        if error.code in (404, 409, 422):
-            return error.code, {"message": body}
-        raise RuntimeError(f"GitHub API {error.code}: {body}") from error
+    for rate_attempt in range(12):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                raw = response.read()
+                return response.status, json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as error:
+            body = error.read().decode(errors="replace")
+            if error.code in (404, 409, 422):
+                return error.code, {"message": body}
+            retry_after = error.headers.get("Retry-After")
+            reset_at = error.headers.get("X-RateLimit-Reset")
+            rate_limited = error.code == 429 or (
+                error.code == 403 and (
+                    retry_after is not None
+                    or "secondary rate limit" in body.lower()
+                    or "rate limit exceeded" in body.lower()
+                )
+            )
+            if rate_limited and rate_attempt < 11:
+                if retry_after:
+                    delay = float(retry_after)
+                elif reset_at and error.headers.get("X-RateLimit-Remaining") == "0":
+                    delay = max(5.0, float(reset_at) - time.time() + 2.0)
+                else:
+                    delay = min(300.0, 30.0 * (2 ** min(rate_attempt, 4)))
+                delay = min(600.0, max(5.0, delay)) * random.uniform(0.85, 1.15)
+                print(f"BF16_GITHUB_RATE_LIMIT status={error.code} retry_in={delay:.1f}s", flush=True)
+                time.sleep(delay)
+                continue
+            raise RuntimeError(f"GitHub API {error.code}: {body}") from error
 
 def get_queue(repo, branch, token):
     status, obj = request("GET", f"/repos/{repo}/contents/{QUEUE}?ref={branch}", token)
@@ -160,8 +181,8 @@ def hardware():
     cpuinfo = Path("/proc/cpuinfo")
     if cpuinfo.exists():
         content = cpuinfo.read_text(errors="replace")
-        model = re.search(r"^model name\\s*:\\s*(.+)$", content, re.M)
-        flags = re.search(r"^flags\\s*:\\s*(.+)$", content, re.M)
+        model = re.search(r"^model name\s*:\s*(.+)$", content, re.M)
+        flags = re.search(r"^flags\s*:\s*(.+)$", content, re.M)
         if model:
             info["cpu_model"] = model.group(1).strip()
         if flags:
@@ -190,7 +211,7 @@ def run_one(benchmark, shard, attempt, replica, owner, hw):
         output = (error.stdout or "")
         if isinstance(output, bytes):
             output = output.decode(errors="replace")
-        output += "\\nBF16 benchmark subprocess exceeded 40-second safety timeout"
+        output += "\nBF16 benchmark subprocess exceeded 40-second safety timeout"
         returncode = 124
     for line in output.splitlines():
         print(f"SHARD_{shard} {line}", flush=True)
