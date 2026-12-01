@@ -24,7 +24,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: jql-full-assessment-${{ github.event.workflow_run.id || inputs.source_run_id || github.ref }}
+  group: jql-full-assessment-global
   cancel-in-progress: false
 
 jobs:
