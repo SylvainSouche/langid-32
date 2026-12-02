@@ -174,7 +174,7 @@ def main():
                         raise RuntimeError(f"Unexpected Common Voice TSV schema: {source}")
                     if writer is None:
                         fields = list(reader.fieldnames) + ["source_locale"]
-                        writer = csv.DictWriter(out, fieldnames=fields, delimiter="\t", lineterminator="\\n")
+                        writer = csv.DictWriter(out, fieldnames=fields, delimiter="\t", lineterminator="\n")
                         writer.writeheader()
                     for record in reader:
                         writer.writerow({**record, "source_locale": piece["locale"]})
