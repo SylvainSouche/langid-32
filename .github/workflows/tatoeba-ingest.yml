@@ -3,6 +3,10 @@ name: Ingest Tatoeba CC0 source
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tatoeba-ingest.yml'
 
 permissions:
   contents: read
