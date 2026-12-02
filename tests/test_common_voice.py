@@ -96,6 +96,12 @@ def test_common_voice_curation_retains_safe_sentence_provenance_only(tmp_path, m
         }),
         encoding="utf-8",
     )
+    inserted_batches = []
+    original_add_eligible = MODULE.add_eligible
+    def track_add_eligible(db, source, language, records):
+        inserted_batches.append(len(records))
+        return original_add_eligible(db, source, language, records)
+    monkeypatch.setattr(MODULE, "add_eligible", track_add_eligible)
     monkeypatch.setattr(sys, "argv", [
         "curate_common_voice_hf.py", "--input-root", str(input_root),
         "--output", str(output_root),
@@ -104,7 +110,8 @@ def test_common_voice_curation_retains_safe_sentence_provenance_only(tmp_path, m
 
     rows = [json.loads(line) for line in
             (output_root / "common_voice_candidates.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(rows) == 1
+    assert len(rows) == 2
+    assert inserted_batches == [2]
     provenance = rows[0]["provenance"]
     assert provenance["source_locale"] == "fi"
     assert provenance["sentence_id"] == "fi-1"
