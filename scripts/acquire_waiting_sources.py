@@ -1050,12 +1050,7 @@ def main():
                 if quota_reached(bucket_key):
                     continue
                 archive = temp_root / f"macocu-{language}-2.0.xml.zip"
-                download = fetch(
-                    meta["url"], archive,
-                    max_attempts=EXECUTION["parlamint_max_download_attempts"],
-                    connect_timeout_seconds=EXECUTION["parlamint_http_connect_timeout_seconds"],
-                    probe_timeout_seconds=EXECUTION["parlamint_http_probe_timeout_seconds"],
-                )
+                download = fetch(meta["url"], archive)
                 md5 = hashlib.md5()
                 with archive.open("rb") as stream:
                     for block in iter(lambda: stream.read(EXECUTION["file_copy_chunk_bytes"]), b""):
@@ -1109,7 +1104,12 @@ def main():
                 if quota_reached(bucket_key):
                     continue
                 archive = temp_root / f"parlamint-{language}-4.0.tgz"
-                download = fetch(meta["url"], archive)
+                download = fetch(
+                    meta["url"], archive,
+                    max_attempts=EXECUTION["parlamint_max_download_attempts"],
+                    connect_timeout_seconds=EXECUTION["parlamint_http_connect_timeout_seconds"],
+                    probe_timeout_seconds=EXECUTION["parlamint_http_probe_timeout_seconds"],
+                )
                 md5 = hashlib.md5()
                 with archive.open("rb") as stream:
                     for block in iter(lambda: stream.read(EXECUTION["file_copy_chunk_bytes"]), b""):
