@@ -62,6 +62,7 @@ by_language = { bg = "CYRILLIC", is = "LATIN", ca = "LATIN", cs = "LATIN", da = 
 
 [acquisition.source_rules.fineweb2]
 target = 20000
+status = "include_odc_by_1_0_attribution_and_source_provenance"
 
 [acquisition.source_rules.tatoeba_cc0]
 target = 20000
@@ -110,6 +111,10 @@ target = 20000
 [acquisition.source_rules.parlamint]
 target = 20000
 
+[acquisition.source_rules.korean_parallel_bible]
+target = 20000
+status = "include_cc_by_sa_3_0_attribution_and_translation_provenance"
+
 [acquisition.source_rules.greynir_copper]
 target = 20000
 
@@ -117,8 +122,8 @@ target = 20000
 target = 20000
 
 [acquisition.source_rules.fineweb]
-exclude = true
-status = "hold_underlying_web_text_rights_unresolved"
+target = 20000
+status = "include_odc_by_1_0_attribution_and_source_provenance"
 
 [acquisition.source_rules.catalan_dpo_v2]
 exclude = true
