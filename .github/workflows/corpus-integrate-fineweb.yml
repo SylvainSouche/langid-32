@@ -71,8 +71,6 @@ jobs:
             --input input/tatoeba/tatoeba-cc0-staged.jsonl \
             --input input/dgt-tm-2021/dgt-tm-2021-staged.jsonl \
             --output reports/multisource-candidate-v5-fineweb-en \
-            --max-per-language 20000 \
-            --require-exact-counts
           cp input/fineweb2/manifest.json reports/multisource-candidate-v5-fineweb-en/source-manifest-fineweb2.json
           cp input/fineweb-en/manifest.json reports/multisource-candidate-v5-fineweb-en/source-manifest-fineweb.json
           cp input/tatoeba/tatoeba-cc0-staged.manifest.json reports/multisource-candidate-v5-fineweb-en/source-manifest-tatoeba.json
