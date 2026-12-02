@@ -26,7 +26,6 @@ jobs:
         run: >-
           python scripts/extract_fineweb2_sample.py
           --languages hr ga mt nn
-          --target-per-language 20000
           --shards-per-language 4
           --max-row-groups 3
           --output-dir reports/fineweb2-topup
