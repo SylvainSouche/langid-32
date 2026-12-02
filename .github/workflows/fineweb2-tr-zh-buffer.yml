@@ -26,8 +26,6 @@ jobs:
         run: >-
           python scripts/extract_fineweb2_sample.py
           --languages tr zh
-          --shards-per-language 4
-          --max-row-groups 3
           --output-dir reports/fineweb2-tr-zh-buffer
       - name: Verify complete buffer counts
         run: |
