@@ -47,13 +47,14 @@ jobs:
                   continue
               for method, headers, timeout in [
                   ("HEAD", {}, 20),
-                  ("GET(range 0-0)", {"Range": "bytes=0-0"}, 30),
+                  ("GET(first byte)", {}, 30),
+              ("GET(range 0-0)", {"Range": "bytes=0-0"}, 30),
               ]:
                   request = urllib.request.Request(url, headers=headers, method=method)
                   started = time.monotonic()
                   try:
                       with urllib.request.urlopen(request, timeout=timeout) as response:
-                          sample = response.read(1) if method == "GET(range 0-0)" else b""
+                          sample = response.read(1) if method.startswith("GET") else b""
                           print(
                               f"{method} OK {time.monotonic()-started:.2f}s "
                               f"status={response.status} final_url={response.geturl()} "
