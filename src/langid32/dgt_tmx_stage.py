@@ -105,7 +105,7 @@ def stage(args):
     SEED = cfg["acquisition"].get("seed", SEED)
     dgt_rule = cfg["acquisition"]["source_rules"]["dgt_tm_2021"]
     target_languages = tuple(getattr(args, "languages", None) or sorted(DGT_EU_LANGUAGES))
-    target_by_language = {lang: (args.target_per_language or acquisition_target(cfg, "dgt_tm_2021", lang)) for lang in target_languages}
+    target_by_language = {lang: acquisition_target(cfg, "dgt_tm_2021", lang) for lang in target_languages}
     EU_LANGUAGES = set(target_languages)
     args.min_chars = args.min_chars or cfg["acquisition"]["text"]["min_characters"]
     args.max_chars = args.max_chars or cfg["acquisition"]["text"]["max_characters"]
@@ -275,13 +275,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--source-release", default="DGT-TM-release-2021")
     parser.add_argument("--config", type=Path, default=None)
-    parser.add_argument("--target-per-language", type=int, default=None)
     parser.add_argument("--min-chars", type=int, default=None)
     parser.add_argument("--max-chars", type=int, default=None)
     parser.add_argument("--max-bytes", type=int, default=None)
     args = parser.parse_args()
-    if args.target_per_language is not None and args.target_per_language < 1:
-        parser.error("target must be positive")
     if ((args.min_chars is not None and args.min_chars < 1)
             or (args.max_chars is not None and args.min_chars is not None and args.max_chars < args.min_chars)
             or (args.max_bytes is not None and args.max_bytes < 1)):
