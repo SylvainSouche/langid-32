@@ -123,7 +123,6 @@ jobs:
           - target: icelandic
           - target: norwegian
           - target: korean
-          - target: korean_parallel_bible
           - target: fineweb2
             config: bul_Cyrl
           - target: fineweb2
