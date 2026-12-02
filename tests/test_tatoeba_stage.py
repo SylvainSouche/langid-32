@@ -34,3 +34,7 @@ def test_stage_tatoeba_uses_cc0_only_and_preserves_base_groups(tmp_path):
     assert rows[1]["text_origin"] == "translated"
     assert rows[0]["text_origin"] == "original"
     assert all(row["licence_id"] == "CC0-1.0" for row in rows)
+    manifest = json.loads(output.with_suffix(".manifest.json").read_text())
+    assert manifest["raw_cc0_rows_by_language"] == {"fi": 4}
+    assert manifest["accepted_before_base_join_by_language"] == {"fi": 4}
+    assert manifest["selection"]["selected_per_language"]["fi"] == 4

@@ -16,6 +16,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 import sys
+import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target
@@ -108,7 +109,12 @@ def main() -> None:
         args.output / f"common-voice-acquisition-{resolved_revision[:12]}-{policy_digest}.sqlite"
     )
     acquisition_status = []
+    acquisition_started = time.perf_counter()
+    batch_insert = int(cfg["execution"]["sqlite_insert_batch_size"])
+    if batch_insert < 1:
+        raise ValueError("execution.sqlite_insert_batch_size must be positive")
     for language in languages:
+        language_started = time.perf_counter()
         path = args.input_root / language / "validated_sentences.tsv"
         if not path.is_file():
             counts[f"{language}:missing_file"] += 1
@@ -138,6 +144,7 @@ def main() -> None:
             batch_no, planned_files = batch
             if planned_files != [resolved_path]:
                 raise RuntimeError(f"{language}: unexpected Common Voice checkpoint batch {planned_files}")
+            eligible_batch = []
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 reader = csv.DictReader(stream, delimiter="\t")
                 if not {"sentence_id", "sentence"}.issubset(reader.fieldnames or []):
@@ -207,8 +214,13 @@ def main() -> None:
                         "text_origin": "CC0-1.0 Common Voice 22.0 text via the Hugging Face dataset fsicoli/common_voice_22_0; transcript-only selection",
                         "provenance": provenance,
                     }
-                    add_eligible(state_db, source_key, language, [record])
+                    eligible_batch.append(record)
+                    if len(eligible_batch) >= batch_insert:
+                        add_eligible(state_db, source_key, language, eligible_batch)
+                        eligible_batch.clear()
 
+            if eligible_batch:
+                add_eligible(state_db, source_key, language, eligible_batch)
             finish_batch(state_db, source_key, language, batch_no, {resolved_path: actual_sha256})
         if (retained_count(state_db, source_key, language) < cap
                 and pending_batch_count(state_db, source_key, language) == 0):
@@ -220,7 +232,13 @@ def main() -> None:
                 "provenance": record["provenance"],
                 "source_release": record["source_release"],
             }
-        acquisition_status.append(task_report(state_db, source_key, language))
+        status = task_report(state_db, source_key, language)
+        elapsed = max(time.perf_counter() - language_started, 1e-9)
+        input_rows = counts[f"{language}:rows"]
+        status["input_rows_scanned"] = input_rows
+        status["processing_seconds"] = round(elapsed, 3)
+        status["input_rows_per_second"] = round(input_rows / elapsed, 2)
+        acquisition_status.append(status)
 
     # Remove every occurrence of any normalized string shared by language labels.
     owners = defaultdict(set)
@@ -264,6 +282,7 @@ def main() -> None:
         "source_license_claim": "CC0-1.0",
         "revision_resolved": download_manifest.get("revision_resolved"),
         "acquisition_policy_digest": policy_digest,
+        "acquisition_processing_seconds": round(time.perf_counter() - acquisition_started, 3),
         "locale_revisions": {row["locale"]: row.get("repo_commit") for row in sorted(download_manifest.get("results", []), key=lambda item: item["locale"])},
         "target_languages": list(languages),
         "raw_tsvs_uploaded": False,

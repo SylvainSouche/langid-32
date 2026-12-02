@@ -61,6 +61,7 @@ def stage(args):
     args.max_bytes = args.max_bytes if args.max_bytes is not None else text_rules["max_utf8_bytes"]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     counts = Counter()
+    raw_cc0_rows_by_language = Counter()
     seen_text_by_language = defaultdict(set)
     with tempfile.TemporaryDirectory(prefix="langid32-tatoeba-") as temp:
         db = sqlite3.connect(Path(temp) / "tatoeba.sqlite")
@@ -90,6 +91,7 @@ def stage(args):
                 except ValueError:
                     counts["invalid_sentence_id"] += 1
                     continue
+                raw_cc0_rows_by_language[language] += 1
                 text = normalize(raw_text)
                 if not text:
                     counts["empty_text"] += 1
@@ -213,6 +215,13 @@ def stage(args):
         "sentences_base_sha256": sha256_file(args.sentences_base, chunk_bytes),
         "output_sha256": sha256_file(args.output, chunk_bytes),
         "output_records": output_count,
+        "raw_cc0_rows_by_language": dict(sorted(raw_cc0_rows_by_language.items())),
+        "accepted_before_base_join_by_language": {language: counts[f"accepted_before_base_join:{language}"] for language in sorted(target_languages) if counts[f"accepted_before_base_join:{language}"]},
+        "inventory_semantics": {
+            "raw_cc0_rows_by_language": "Rows in the downloaded sentences_CC0.csv with a recognized target-language code and valid integer sentence ID, counted before text/privacy/quality/deduplication filters.",
+            "accepted_before_base_join_by_language": "Rows surviving text, privacy, and within-language duplicate checks before translation-base join and per-language output caps.",
+            "output_records": "Records emitted after per-language caps.",
+        },
         "selection": {"target_per_language": target_by_language, "selected_per_language": dict(selected_counts), "text_rules": text_rules},
         "counts": dict(sorted(counts.items())),
         "policy": (

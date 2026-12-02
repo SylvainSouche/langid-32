@@ -80,32 +80,36 @@ Tatoeba's own weekly export SQL creates the CC0 file from the sentence table usi
 
 ## Current langid-32 acquisition snapshot
 
-80,155 staged CC0 records; larger samples in English, French and Russian. Current export sample, not full CC0 availability.
+The full acquisition run [46708413739](https://github.com/SylvainSouche/langid-32/actions/runs/46708413739) completed the Tatoeba stage successfully on 2026-12-01. It emitted **56,168 CC0 records** after filtering, deduplication and per-language caps. This replaces the older 80,155-record staged snapshot; the older value was not the output of this acquisition run.
 
-| Language | Current staged records |
+| Language | Retained records |
 |---|---:|
+| ar | 2 |
+| ca | 5 |
 | cs | 4 |
 | da | 33 |
-| nl | 49 |
-| en | 41,230 |
-| fi | 1,545 |
-| fr | 14,182 |
 | de | 45 |
+| en | 20,000 |
+| es | 36 |
+| fi | 1,545 |
+| fr | 14,141 |
 | hu | 1 |
 | it | 19 |
+| ja | 2 |
+| nb | 4 |
+| nl | 49 |
 | pl | 57 |
 | pt | 16 |
-| es | 36 |
+| ru | 20,000 |
 | sv | 208 |
-| nb | 4 |
-| ru | 22,721 |
-| ja | 2 |
 | zh | 1 |
-| ar | 2 |
+| **TOTAL** | **56,168** |
 
-**Current staged total:** 80,155 records.
+The job log reports 56,168 base-original records and no base-translation or base-unknown records. This is a property of the retained sample in that run, not proof that the full CC0 export contains no translations. The source-stage manifest did not yet record raw CC0 rows per language, so upstream CC0 availability remains **unmeasured**. The acquisition code now records raw target-language CC0 row counts and pre-join accepted counts in the Tatoeba manifest for the next run. Do not treat retained counts as upstream availability.
 
-> These counts describe our staged sample, not upstream capacity. They may reflect our own caps, partial downloads, filtering or selected snapshots. Counts across sources are not necessarily unique. Granularity varies by source.
+The run's language-level retained counts are emitted output counts after caps; they are not counts of all eligible CC0 rows. The English and Russian counts hit the 20,000 project caps.
+
+> Historical note: the prior 80,155 staged total and its 41,230 English / 14,182 French / 22,721 Russian values came from an older acquisition snapshot and are superseded for current-run reporting.
 
 ## Remaining checks
 
