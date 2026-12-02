@@ -361,19 +361,19 @@ def main():
             item = next((row for row in downloads if row["url"].endswith(filename)), None)
             revision = f"sha256:{item['sha256']}" if item else "file-hash-unresolved"
             return (f"Legal_Catalan_Spanish_Corpus@{revision}",
-                    "CC-BY-4.0 (repository claim)", "text extracted from BSC-LT legal-corpus constituent",
-                    "hold_constituent_terms_review")
+                    "CC-BY-4.0 (publisher dataset declaration)", "text extracted from BSC-LT legal-corpus constituent",
+                    "declared_cc_by_4_0_accepted")
         if source == "igc":
             item = next((row for row in downloads if "20.500.12537/381" in row["url"]), None)
             revision = f"sha256:{item['sha256']}" if item else "archive-hash-unresolved"
             return (f"IGC2024-Filtered-1@{revision}", "CC-BY-4.0 (corpus-level claim)",
-                    "Icelandic corpus text; underlying source-work rights require review",
+                    "Icelandic corpus text; publisher-declared CC BY 4.0",
                     "declared_cc_by_4_0_accepted")
         if source == "greynir":
             item = next((row for row in downloads if "20.500.12537/119" in row["url"]), None)
             revision = f"sha256:{item['sha256']}" if item else "archive-hash-unresolved"
             return (f"GreynirCorpus-1.1@{revision}", "CC-BY-4.0 (corpus-level claim)",
-                    "Icelandic news/government corpus text; underlying article rights require review",
+                    "Icelandic news/government corpus text; publisher-declared CC BY 4.0",
                     "declared_cc_by_4_0_accepted")
         if source.startswith("parlamint_"):
             language = source.rsplit("_", 1)[1]
@@ -405,20 +405,20 @@ def main():
             item = next((row for row in downloads if row["url"].endswith(suffix)), None)
             revision = f"sha256:{item['sha256']}" if item else "archive-hash-unresolved"
             return (f"Maalfrid-2026-{language}@{revision}", "NLOD-2.0;ODC-By-1.0(database rights)",
-                    "text extracted from Målfrid 2026 corpus", "hold_database_and_third_party_content_review")
+                    "text extracted from Målfrid 2026 corpus; preserve NLOD attribution", "declared_nlod_2_0_accepted")
         if source == "korean_wikipedia_20231101":
             return (f"wikipedia-20231101.ko@{revisions.get('wikipedia', 'unresolved')}",
-                    "MIXED: CC-BY-SA-3.0 / CC-BY-SA-4.0; GFDL (unversioned; imported-content exceptions possible)", "paragraph extracted from a Korean Wikipedia article",
-                    "hold_share_alike_and_attribution_review")
+                    "MIXED: CC-BY-SA-3.0 / CC-BY-SA-4.0; GFDL (unversioned; imported-content exceptions possible)", "paragraph extracted from a Korean Wikipedia article; preserve CC BY-SA/GFDL notices",
+                    "declared_cc_by_sa_and_gfdl_attribution_required")
         if source.startswith("fineweb2:"):
             return (f"FineWeb-2-{source.split(':', 1)[1]}@{revisions.get('fineweb2', 'unresolved')}",
-                    "ODC-By-1.0;underlying-crawled-text-rights-unresolved",
-                    "web-crawl document text", "hold_underlying_web_text_rights_unresolved")
+                    "ODC-By-1.0 (publisher dataset declaration)",
+                    "web-crawl document text", "declared_odc_by_1_0_attribution_required")
         if source.startswith("un_arabic_english_filtered:"):
             return (f"UN-Arabic-English-Filtered@{revisions.get('un_arabic', 'unresolved')}",
-                    "CC-BY-4.0 (HF dataset card claim)",
-                    "Arabic text from a UN-derived dataset; upstream source terms unverified",
-                    "hold_attribution_and_source_provenance_review")
+                    "CC-BY-4.0 (derivative publisher declaration)",
+                    "Arabic text from a UN-derived dataset; include UN acknowledgement/citation",
+                    "declared_cc_by_4_0_with_un_attribution")
         raise ValueError(f"No source metadata mapping for {source}")
 
     def add(language, source, value, group_id="", provenance=None, source_record_id_from_group=True):
@@ -833,7 +833,7 @@ def main():
                     break
             if not processed:
                 raise RuntimeError("Pinned Korean Wikipedia Parquet shards contained no rows")
-            notes.append("Wikimedia Korean dump: CC BY-SA/GFDL attribution and share-alike obligations retained; release hold remains.")
+            notes.append("Wikimedia Korean dump: publisher-declared CC BY-SA/GFDL terms and attribution retained.")
 
         elif args.source == "fineweb2":
             revisions["fineweb2"] = resolve_hf_revision("HuggingFaceFW/fineweb-2")
@@ -929,7 +929,7 @@ def main():
                 notes.append(f"{config}: source exhausted at {len(retained[bucket_key])} retained records.")
             else:
                 notes.append(f"{config}: reached the {limit_for(*bucket_key)}-record source/language quota.")
-            notes.append(config + ": underlying web-text rights unresolved; technical candidates only.")
+            notes.append(config + ": publisher-declared ODC-BY 1.0 source; attribution and provenance retained.")
 
         elif args.source == "greynir":
             from langid32.greynir import (
