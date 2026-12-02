@@ -26,7 +26,6 @@ jobs:
         run: >-
           python scripts/extract_fineweb2_sample.py
           --languages "bg hr cs da nl et fi fr de el hu ga it lv lt mt pl pt ro sk sl es sv nb nn ru ja zh ko ar tr"
-          --max-row-groups 8
           --output-dir reports/fineweb2-31-languages
       - name: Upload metadata manifest only (public repository; no candidate text)
         uses: actions/upload-artifact@v4
