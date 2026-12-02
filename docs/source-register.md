@@ -107,6 +107,8 @@ Artifacts overlap in source content and have not been globally deduplicated agai
 
 | Route | Decision |
 |---|---|
+| **Norwegian Newspaper Corpus** | Publisher declares CC BY-NC; non-commercial only. **CONFIRMED BLOCKED** for the project’s commercial/unrestricted-use target. Retired; no further review or acquisition task. |
+| **Korpus Malti** | Publisher declares CC BY-NC-SA 4.0 for the corpus. **CONFIRMED BLOCKED** for the project’s commercial/unrestricted-use target. Retired; no further review or acquisition task. This is separate from the active MaCoCu-mt 2.0 CC0 source. |
 | **Korea.kr / KOGL government legal/news portal article scraping** | **NOT PURSUED.** This was a research lead only; no article corpus was acquired and no records from this route are in the current staging artifacts. Remove it from active acquisition priorities and from claims about the corpus. The old `korean_law_inventory.py` implementation/tests are historical exploratory code, not an active data source. |
 | **Korean Law Open Data API** | **NOT PURSUED for current build.** No measured corpus or API acquisition exists; statutory public-domain provisions do not resolve API terms/database rights. Do not spend further acquisition effort unless explicitly reopened. |
 | Direct Common Voice repository acquisition and any data hosted there | **VOLUNTARILY NOT USED.** The project does not use that repository or its hosted data; see the sourcing decision above. The retired acquisition route is absent from the current workflow tree, and retired artifacts 14319841407, 14332474956 and 14423311681 were deleted by successful cleanup run [44315309698](https://github.com/SylvainSouche/langid-32/actions/runs/44315309698). |
