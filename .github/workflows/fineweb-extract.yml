@@ -25,7 +25,6 @@ jobs:
       - name: Extract bounded English sample
         run: >-
           python scripts/extract_fineweb_sample.py
-          --target 20000
           --shards 24
           --row-groups 4
           --min-score 0.90
