@@ -257,7 +257,7 @@ def main() -> None:
         for language in languages:
             items = list(candidates[language].items())
             before = len(items)
-            cap = args.per_language_cap if args.per_language_cap is not None else acquisition_target(cfg, "common_voice_v22", language)
+            cap = acquisition_target(cfg, "common_voice_v22", language)
             items = items[:cap]
             final_counts[language] = {
                 "eligible_after_privacy_dedup_collision_checks": before,
