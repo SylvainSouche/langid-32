@@ -26,8 +26,6 @@ jobs:
         run: >-
           python scripts/extract_fineweb2_sample.py
           --languages hr ga mt nn
-          --shards-per-language 4
-          --max-row-groups 3
           --output-dir reports/fineweb2-topup
       - name: Upload metadata manifest only (public repository; no candidate text)
         uses: actions/upload-artifact@v4
