@@ -67,7 +67,7 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     assert "MATRIX_CELLS = 96" in matrix
     assert "RESERVED_WATCHDOG_CELLS = 4" in matrix
     assert "MAX_PARALLEL_WORKERS = 20" in matrix
-    assert "BATCH_SIZE = 16" in worker
+    assert "BATCH_SIZE = 4" in worker
     assert "LEASE_SECONDS = 45 * 60" in worker
     assert "MAX_ATTEMPTS = 3" in worker
     assert "JQL_QUEUE_ALL_DONE" in worker
