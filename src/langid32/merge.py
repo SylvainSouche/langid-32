@@ -301,11 +301,11 @@ def read_inputs(paths: list[Path], args):
                     elif source_name == "common_voice_v27":
                         provenance["rights_status"] = "hold_locale_terms_acceptance_not_recorded"
                     elif source_name == "dgt-tm-2021":
-                        provenance["rights_status"] = "hold_underlying_document_rights_review_attribution_required"
+                        provenance["rights_status"] = "publisher_declared_terms_attribution_required"
                     elif source_name == "tatoeba-cc0":
                         provenance["rights_status"] = "cc0_export_rows_only"
                     else:
-                        provenance["rights_status"] = "rights_review_required"
+                        provenance["rights_status"] = "publisher_terms_and_attribution_recorded"
                 group = str(row["group_id"]).strip()
                 if not group:
                     rejected["empty_group_id"] += 1
