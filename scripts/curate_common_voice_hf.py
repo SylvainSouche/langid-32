@@ -71,7 +71,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--per-language-cap", type=int, default=None)
     parser.add_argument("--config", type=Path, default=Path(os.environ.get("LANGID32_CONFIG", ROOT / "config/langid32.toml")) )
     args = parser.parse_args()
     cfg = load_config(args.config)
@@ -119,7 +118,7 @@ def main() -> None:
         if not path.is_file():
             counts[f"{language}:missing_file"] += 1
             continue
-        cap = args.per_language_cap if args.per_language_cap is not None else acquisition_target(cfg, "common_voice_v22", language)
+        cap = acquisition_target(cfg, "common_voice_v22", language)
         source_key = "common_voice_v22"
         source_meta = language_metadata.get(language)
         if not source_meta or not source_meta.get("repo_commit"):
