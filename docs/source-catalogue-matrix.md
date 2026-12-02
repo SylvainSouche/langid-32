@@ -157,13 +157,13 @@ Historical pilot: 259,352 rows across 33 labels; it is not reused as a current c
 
 ### BSC-LT Legal Catalan–Spanish corpus
 
-**Description.** Legal text/translation source. Historical waiting-source run recorded 50,414 Catalan candidates (50,000 DOGC + 414 APDCAT in the described sample). The current contract/source register notes constituent-level terms and APDCAT data-sharing agreement review.
+**Description.** Legal text/translation source. Historical waiting-source run recorded 50,414 Catalan candidates (50,000 DOGC + 414 APDCAT in the described sample). The project follows the dataset editor’s CC BY 4.0 declaration and preserves constituent/file/document provenance.
 
 **Sentence matrix.** ca: 50,414 historical candidate rows in the waiting-source artifact; this is not a fresh clean-run count and not all constituents are necessarily cleared. es: no Spanish target label in the configured 34-label set; not a candidate language. Current clean-run count: not measured.
 
 **Licence and attribution.** Mixed constituent terms; no single blanket licence should be assigned. DOGC legal texts and APDCAT material have distinct terms/provenance; the APDCAT data-sharing agreement is specifically pending inspection.
 
-**Pending questions/checks.** Verify the exact legal basis/terms for each constituent, inspect the APDCAT agreement, preserve document-level source provenance, and report eligible Catalan rows after privacy/quality checks. Do not treat the historical 50,414 as automatically eligible.
+**Pending technical checks.** Preserve constituent/file/document provenance and report eligible Catalan rows after privacy/quality checks. Do not treat the historical 50,414 as a current acquisition count.
 
 ### Catalan-DPO-V2
 
