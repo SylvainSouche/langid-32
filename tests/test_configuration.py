@@ -24,8 +24,8 @@ def test_source_and_language_overrides_are_explicit_and_inherit_defaults():
     with pytest.raises(ValueError):
         acquisition_target(config, "greynir_gold_dev_test", "is")
     assert acquisition_target(config, "fineweb2:cat_Latn", "ca") == 20000
-    with pytest.raises(ValueError):
-        acquisition_target(config, "fineweb", "en")
+    assert acquisition_target(config, "fineweb", "en") == 20000
+    assert acquisition_target(config, "korean_parallel_bible", "ko") == 20000
     with pytest.raises(ValueError):
         acquisition_target(config, "unregistered_source", "hr")
     config["acquisition"]["source_language_overrides"]["leipzig_news.hr"] = 12345
