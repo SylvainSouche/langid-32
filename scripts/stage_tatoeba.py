@@ -216,10 +216,10 @@ def stage(args):
         "output_sha256": sha256_file(args.output, chunk_bytes),
         "output_records": output_count,
         "raw_cc0_rows_by_language": dict(sorted(raw_cc0_rows_by_language.items())),
-        "eligible_before_cap_by_language": dict(sorted(selected_counts.items())),
+        "accepted_before_base_join_by_language": {language: counts[f"accepted_before_base_join:{language}"] for language in sorted(target_languages) if counts[f"accepted_before_base_join:{language}"]},
         "inventory_semantics": {
             "raw_cc0_rows_by_language": "Rows in the downloaded sentences_CC0.csv with a recognized target-language code and valid integer sentence ID, counted before text/privacy/quality/deduplication filters.",
-            "eligible_before_cap_by_language": "Rows surviving text, privacy, and within-language duplicate checks and translation-base join, before per-language output caps.",
+            "accepted_before_base_join_by_language": "Rows surviving text, privacy, and within-language duplicate checks before translation-base join and per-language output caps.",
             "output_records": "Records emitted after per-language caps.",
         },
         "selection": {"target_per_language": target_by_language, "selected_per_language": dict(selected_counts), "text_rules": text_rules},
