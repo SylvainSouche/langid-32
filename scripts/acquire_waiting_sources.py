@@ -165,9 +165,12 @@ def un_arabic_provenance(item, row_index, revision):
     return provenance
 
 
-def fetch(url, destination, max_attempts=None):
+def fetch(url, destination, max_attempts=None, *, connect_timeout_seconds=None, probe_timeout_seconds=None):
     """Download with resumable byte ranges; verify the complete payload hash."""
-    max_attempts = max_attempts or load_config()["execution"]["max_download_attempts"]
+    execution = load_config()["execution"]
+    max_attempts = max_attempts or execution["max_download_attempts"]
+    connect_timeout_seconds = connect_timeout_seconds or execution["http_connect_timeout_seconds"]
+    probe_timeout_seconds = probe_timeout_seconds or execution["http_probe_timeout_seconds"]
     last_error = None
     expected = 0
     for attempt in range(max_attempts):
@@ -175,7 +178,7 @@ def fetch(url, destination, max_attempts=None):
             if not expected:
                 head = Request(url, method="HEAD", headers={"User-Agent": "langid-32-source-audit/1"})
                 try:
-                    with urlopen(head, timeout=EXECUTION["http_probe_timeout_seconds"]) as response:
+                    with urlopen(head, timeout=probe_timeout_seconds) as response:
                         expected = int(response.headers.get("Content-Length") or 0)
                 except Exception:
                     expected = 0
@@ -192,7 +195,7 @@ def fetch(url, destination, max_attempts=None):
             request = Request(url, headers=headers)
             # Bound connection establishment separately from body reads. A dead
             # CLARIN connection previously consumed five minutes per retry.
-            with urlopen(request, timeout=EXECUTION["http_connect_timeout_seconds"]) as response:
+            with urlopen(request, timeout=connect_timeout_seconds) as response:
                 raw_socket = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
                 if raw_socket is not None:
                     raw_socket.settimeout(EXECUTION["http_read_timeout_seconds"])
@@ -1047,7 +1050,12 @@ def main():
                 if quota_reached(bucket_key):
                     continue
                 archive = temp_root / f"macocu-{language}-2.0.xml.zip"
-                download = fetch(meta["url"], archive)
+                download = fetch(
+                    meta["url"], archive,
+                    max_attempts=EXECUTION["parlamint_max_download_attempts"],
+                    connect_timeout_seconds=EXECUTION["parlamint_http_connect_timeout_seconds"],
+                    probe_timeout_seconds=EXECUTION["parlamint_http_probe_timeout_seconds"],
+                )
                 md5 = hashlib.md5()
                 with archive.open("rb") as stream:
                     for block in iter(lambda: stream.read(EXECUTION["file_copy_chunk_bytes"]), b""):
