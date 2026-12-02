@@ -288,6 +288,10 @@ sqlite_insert_batch_size = 5000
 sqlite_join_batch_size = 10000
 http_connect_timeout_seconds = 30
 http_probe_timeout_seconds = 60
+# CLARIN.SI can take longer to establish connections; keep its retry policy source-specific.
+parlamint_http_connect_timeout_seconds = 120
+parlamint_http_probe_timeout_seconds = 20
+parlamint_max_download_attempts = 12
 http_read_timeout_seconds = 300
 download_chunk_bytes = 1048576
 file_copy_chunk_bytes = 8388608
