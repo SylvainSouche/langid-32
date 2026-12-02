@@ -43,7 +43,7 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
         if "languages" in rule:
             raise ValueError(f"Source-language allowlists are forbidden: {source}.languages")
         if not rule.get("exclude", False):
-            expected_source_target = 50000 if profile_name == "release" and source == "gaois_irish_legislation" else expected_target
+            expected_source_target = expected_target
             if int(rule.get("target", expected_target)) != expected_source_target:
                 raise ValueError(f"{source} target must be {expected_source_target} for {profile_name} profile")
         if "quota_key" in rule:
@@ -130,9 +130,8 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
     if float(balance.get("preferred_share", -1)) != 0.30 or float(balance.get("hard_max_share", -1)) != 0.50:
         raise ValueError("Deferred final selection must retain the 30% preferred / 50% hard source mix")
     gaoi = config["acquisition"]["source_rules"].get("gaois_irish_legislation", {})
-    expected_gaoi = 50000 if profile_name == "release" else 200
-    if int(gaoi.get("target", 0)) != expected_gaoi:
-        raise ValueError(f"Gaois target must be {expected_gaoi} for {profile_name} profile")
+    if int(gaoi.get("target", 0)) != expected_target:
+        raise ValueError(f"Gaois target must be {expected_target} for {profile_name} profile")
 
 
 def language_target(config: dict[str, Any], language: str) -> int:
