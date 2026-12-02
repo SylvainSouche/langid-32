@@ -295,7 +295,7 @@ def read_inputs(paths: list[Path], args):
                 if not provenance.get("rights_status"):
                     source_name = str(row["source"])
                     if source_name.startswith(("fineweb", "fineweb2")):
-                        provenance["rights_status"] = "hold_underlying_web_text_rights_unresolved"
+                        provenance["rights_status"] = "odc_by_1_0_dataset_declaration_attribution_required"
                     elif source_name == "common_voice_v22":
                         provenance["rights_status"] = "cc0_hf_hosted_dataset_claim"
                     elif source_name == "common_voice_v27":
