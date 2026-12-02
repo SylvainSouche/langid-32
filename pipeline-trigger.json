@@ -1,9 +1,9 @@
 {
   "run_mode": "clean_full_pipeline",
-  "nonce": "release-full-20261202-parlamint-retry2",
-  "config_sha256": "d4a273b7b9d248c3ddc768ebb41aa98bdf2dd4b971ca8811eb75b60e1c8c48eb",
-  "source_register_sha256": "9a5a50415d3e90516745318feb37f9a033316454bbf18faf8ff91f2d08673406",
-  "pipeline_contract_sha256": "481d4410e998eefde08992a8045204e1b1c8c4ea4bfb3e868afc745df4927a2b",
+  "nonce": "release-full-20261202-parlamint-retry3",
+  "config_sha256": "d2fe852c585794e9549ef0133e769478219b154e57fe825d3356c0797cff5c04",
+  "source_register_sha256": "d0ab6956e4a45a19fe690cb4dc48ddd70c3950e491673bada964744d1c5b233d",
+  "pipeline_contract_sha256": "2c0d92d07dc0792992679bd731e1261cf721ea9eb0884c67ce4d164cbe4204a9",
   "artifact_reuse": false,
   "final_selection": "deferred",
   "privacy_review_required": true,
