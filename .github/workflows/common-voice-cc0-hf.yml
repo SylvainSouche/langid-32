@@ -2,6 +2,10 @@ name: HF-hosted CC0 Common Voice text-only ingestion
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/common-voice-cc0-hf.yml'
 
 permissions:
   contents: read
