@@ -2,13 +2,13 @@
 
 This policy borrows HPLT 3.0's transparency and notice-and-takedown mechanisms, not a claim that web text is cleared. HPLT states that it does not own or grant rights in extracted text; CC0 applies only to packaging/metadata, and users remain responsible for legal compliance. Its notice process removes affected sources from the next release. See the [HPLT 3.0 card](https://huggingface.co/datasets/HPLT/HPLT3.0) and [2026 paper](https://doi.org/10.63317/25xbdofco9od).
 
-This project must also account for the [Common Crawl Terms of Use](https://commoncrawl.org/terms-of-use), including §9 indemnification for claims arising from AI/ML use, copyright and privacy/publicity rights. FineWeb/FineWeb2's ODC-BY tag covers database rights, not the rights in individual page contents. A public Hugging Face repository would additionally grant users broad rights through the Hub and make the uploader responsible for posted content. None of these wrapper terms clears an individual excerpt.
+Project source inclusion follows the FineWeb and FineWeb2 dataset editors’ ODC-BY 1.0 declarations. Preserve the required dataset attribution and source/crawl provenance. Do not add independent upstream-page legal adjudication or a separate legal-review gate.
 
 ## Required before release
 
 - [x] Publish a rights-notice contact channel. A test message was delivered; ongoing monitoring and an accountable case-handling rota still need operational verification.
 - [ ] Include the packaging-only terms and a clear notice-and-takedown policy in the dataset card and every downloadable release.
-- [x] Do not declare Common Crawl-derived excerpts CC0 or ODC-BY on the strength of packaging/database metadata alone. No dataset-level licence is declared while the release gate is blocked.
+- [x] Preserve the FineWeb/FineWeb2 publishers’ ODC-BY 1.0 declarations and required attribution; do not relabel mixed-source content CC0.
 - [ ] Retain source-level provenance sufficient to locate every excerpt: source dataset, crawl/archive, URL or stable source ID, source document ID, retrieval/crawl date, exact text fingerprint, source terms/licence evidence, and derived record IDs.
 - [ ] Keep detailed provenance private where it contains sensitive URLs, personal data or operational information; publish only fields necessary for transparency and attribution.
 - [x] Maintain a versioned source/document exclusion registry and apply it before candidate merge/release builds. The merge implementation supports document, exact-URL/hash, domain, archive-batch and source-dataset scopes.
@@ -18,7 +18,7 @@ This project must also account for the [Common Crawl Terms of Use](https://commo
 - [ ] Verify an end-to-end exclusion rebuild against a full candidate artifact and prove all affected records, duplicates and manifests are updated.
 - [ ] Add privacy screening beyond the current email/URL/IPv4 filters. Phone-like and long numeric sequences are flagged but retained; names, addresses and sensitive categories are not comprehensively detected.
 - [ ] Preserve separate licence and attribution treatment for independently licensed sources (for example CC BY or CC BY-SA); packaging-only terms must not erase those obligations.
-- [x] Keep the release marked not publication-ready until mandatory controls and source-specific rights reviews are complete.
+- [x] Keep the release marked not publication-ready until the user-approved privacy, provenance, attribution and technical acceptance controls are complete.
 
 ## Exclusion registry format and actual implementation
 
@@ -42,4 +42,4 @@ A matched row causes every row sharing its group_id or split_group_id to be excl
 
 The registry is no longer empty. The merge code loads active rules, matches the supported scopes and cascades exclusions through group/split-group identifiers; unit tests cover URL, domain and document/group propagation, with a source-dataset test added for the DPO and Greynir rules. The multisource candidate workflow applies data/source-exclusions.jsonl and uploads metadata only, not candidate text.
 
-Remaining blockers are exact URL canonicalisation, cross-source duplicate propagation, a full end-to-end exclusion rebuild, more comprehensive PII screening, complete source-to-output traceability and operational confirmation of mailbox monitoring/case ownership. Therefore this policy does not authorise publication of FineWeb/FineWeb2 or any other rights-held web-text candidates.
+Remaining blockers are exact URL canonicalisation, cross-source duplicate propagation, a full end-to-end exclusion rebuild, more comprehensive PII screening, complete source-to-output traceability and operational confirmation of mailbox monitoring/case ownership. This policy does not create an additional rights-review gate for FineWeb/FineWeb2; it documents provenance, privacy and notice-handling controls.
