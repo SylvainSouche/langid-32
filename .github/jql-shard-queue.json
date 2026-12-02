@@ -259,30 +259,6 @@
   },
   "batch_size": 4,
   "claims": {
-    "120": {
-      "attempt": 3,
-      "claimed_at": 1796239778.4006052,
-      "expires_at": 1796242478.4006052,
-      "owner": "46934032491-44-274e6586"
-    },
-    "121": {
-      "attempt": 3,
-      "claimed_at": 1796239778.4006052,
-      "expires_at": 1796242478.4006052,
-      "owner": "46934032491-44-274e6586"
-    },
-    "122": {
-      "attempt": 3,
-      "claimed_at": 1796239778.4006052,
-      "expires_at": 1796242478.4006052,
-      "owner": "46934032491-44-274e6586"
-    },
-    "123": {
-      "attempt": 3,
-      "claimed_at": 1796239778.4006052,
-      "expires_at": 1796242478.4006052,
-      "owner": "46934032491-44-274e6586"
-    },
     "200": {
       "attempt": 3,
       "claimed_at": 1796241598.9866571,
@@ -1318,7 +1294,24 @@
       "owner": "46934032491-0-c618aab8"
     }
   },
-  "failed": {},
+  "failed": {
+    "120": {
+      "failed_at": 1796242122.1973228,
+      "reason": "batch scorer exit=76; attempts=3"
+    },
+    "121": {
+      "failed_at": 1796242122.1973248,
+      "reason": "batch scorer exit=76; attempts=3"
+    },
+    "122": {
+      "failed_at": 1796242122.1973252,
+      "reason": "batch scorer exit=76; attempts=3"
+    },
+    "123": {
+      "failed_at": 1796242122.1973257,
+      "reason": "batch scorer exit=76; attempts=3"
+    }
+  },
   "lease_seconds": 2700,
   "max_attempts": 3,
   "run_id": "46934032491",
