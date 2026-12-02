@@ -107,17 +107,17 @@ def test_common_voice_hf_acquisition_is_enabled_for_configured_locales():
 
 
 
-def test_waiting_source_record_rights_status_preserves_registered_holds():
+def test_waiting_source_metadata_follows_publisher_declarations_without_extra_holds():
     source = (ROOT / "scripts/acquire_waiting_sources.py").read_text(encoding="utf-8")
     register = (ROOT / "docs/source-register.md").read_text(encoding="utf-8")
-    assert '"hold_constituent_terms_review"' in source
-    assert '"hold_attribution_and_source_provenance_review"' in source
-    assert "derivative attribution and source-document provenance remain on hold" in source
-    assert "publisher-level declaration accepted" not in source
+    assert '"declared_cc_by_4_0_accepted"' in source
+    assert '"declared_cc_by_4_0_with_un_attribution"' in source
+    assert '"declared_odc_by_1_0_attribution_required"' in source
+    assert "publisher-declared CC BY-SA/GFDL terms and attribution retained" in source
     assert "| **BSC-LT Legal Catalan-Spanish Parallel Corpus**" in register
-    assert "**STAGED / HOLD**" in register
     assert "| **UN Arabic-English Filtered**" in register
-    assert "**STAGED / ATTRIBUTION + PROVENANCE HOLD;" in register
+    assert "**ACTIVE TECHNICAL CANDIDATE INPUT; FULL-SHARD AUDIT COMPLETE" in register
+    assert "Korean Parallel Bible" in register
 
 
 
@@ -179,7 +179,8 @@ def test_no_source_has_a_configured_language_allowlist():
     assert rules["leipzig_news"]["target"] == 20000
     assert rules["leipzig_wikipedia"]["target"] == 20000
     assert rules["dgt_tm_2021"]["target"] == 20000
-    assert rules["fineweb"]["exclude"] is True
+    assert rules["fineweb"]["target"] == 20000
+    assert rules["korean_parallel_bible"]["target"] == 20000
     register = (ROOT / "docs/source-register.md").read_text(encoding="utf-8")
     assert "Common Voice 22" in register
     assert "Croatian" in register
