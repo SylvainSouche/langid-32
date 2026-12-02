@@ -5,6 +5,7 @@ import argparse, hashlib, json, re, statistics, time, urllib.parse, urllib.reque
 from collections import Counter, defaultdict
 from pathlib import Path
 import unicodedata
+from langid32.settings import load_config, acquisition_target
 
 DATASET = "HuggingFaceFW/fineweb"
 REVISION = "9bb295ddab0e05d785b879661af7260fed5140fc"
@@ -71,7 +72,6 @@ def fraction(group_id):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--target",type=int,default=20000)
     ap.add_argument("--shards",type=int,default=11)
     ap.add_argument("--row-groups",type=int,default=8)
     ap.add_argument("--min-score",type=float,default=.90)
@@ -80,7 +80,9 @@ def main():
     ap.add_argument("--timeout",type=int,default=180)
     ap.add_argument("--output-dir",type=Path,required=True)
     args=ap.parse_args()
-    if min(args.target,args.shards,args.row_groups)<1: ap.error("target, shards and row-groups must be positive")
+    cfg=load_config()
+    target=acquisition_target(cfg,"fineweb","en")
+    if min(target,args.shards,args.row_groups)<1: ap.error("configured target, shards and row-groups must be positive")
     import duckdb
     con=duckdb.connect()
     con.execute("INSTALL httpfs"); con.execute("LOAD httpfs")
@@ -138,7 +140,7 @@ def main():
         reports.append({"shard":path,"bytes":int(item.get("size") or 0),"row_group_count":count,
           "selected_row_group_ids":rgids,"documents_read":shard_docs,"distinct_hostnames":len(shard_hosts)})
     con.close()
-    targets={"train":args.target-round(args.target*.1)*2,"validation":round(args.target*.1),"test":round(args.target*.1)}
+    targets={"train":target-round(target*.1)*2,"validation":round(target*.1),"test":round(target*.1)}
     chosen=[]
     for split,want in targets.items():
         ordered=sorted(pools[split],key=lambda x:x[0])
@@ -157,8 +159,8 @@ def main():
         for _,_,prov in chosen: f.write(json.dumps(prov,ensure_ascii=False,separators=(",",":"))+"\n")
     hashes[pp.name]=hashlib.sha256(pp.read_bytes()).hexdigest()
     manifest={"schema_version":1,"extractor_version":"0.1.0","project":"langid-32","source":DATASET,
-      "source_revision":REVISION,"source_dataset_licence":"ODC-By-1.0 (dataset/compilation; underlying Common Crawl page rights remain separate)",
-      "target_per_language":args.target,"split_fractions":{"train":.8,"validation":.1,"test":.1},
+      "source_revision":REVISION,"source_dataset_licence":"ODC-By-1.0 (publisher-declared dataset licence)",
+      "target_per_language":target,"split_fractions":{"train":.8,"validation":.1,"test":.1},
       "selection":{"seed":SEED,"selected_shards":len(indices),"row_groups_per_shard":args.row_groups,"source_subset":DATA_PATH,
         "min_chars":args.min_chars,"max_chars":args.max_chars,"min_language_score":args.min_score,
         "max_sentences_per_document":max_per_doc,"grouping":"hostname hash; split assignment shared with FineWeb2",
