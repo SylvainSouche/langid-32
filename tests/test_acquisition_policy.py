@@ -187,3 +187,15 @@ def test_no_source_has_a_configured_language_allowlist():
     assert "HF-hosted Common Voice 22 locales mapped to project labels" in register
     contract = (ROOT / "docs/pipeline-contract.md").read_text(encoding="utf-8")
     assert "Common Voice 22" in contract
+
+
+def test_korean_parallel_bible_is_in_clean_acquisition_matrix():
+    config = load_config(ROOT / "config/langid32.toml")
+    assert config["acquisition"]["source_rules"]["korean_parallel_bible"]["target"] == 20000
+    workflow = (ROOT / ".github/workflows/langid32-pipeline.yml").read_text(encoding="utf-8")
+    assert "- target: korean_parallel_bible" in workflow
+    target = (ROOT / "stages/01-acquisition/targets/korean_parallel_bible.py").read_text(encoding="utf-8")
+    assert '--source", "korean_parallel_bible"' in target
+    adapter = (ROOT / "scripts/acquire_waiting_sources.py").read_text(encoding="utf-8")
+    assert 'elif args.source == "korean_parallel_bible"' in adapter
+    assert "iter_korean_verses" in adapter
