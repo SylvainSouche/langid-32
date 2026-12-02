@@ -60,11 +60,11 @@ These are **upstream audit measures**, not final usable-record counts. They must
 
 The waiting-source artifact contains useful independent candidates, but some classes remain concentrated in one source and several licences or underlying-text rights remain under review. In particular:
 
-- Catalan: BSC/TeMU and Catalan-DPO components require constituent-level provenance and terms checks; FineWeb2 is on legal hold.
-- Icelandic: IGC2024 and Greynir are CC BY 4.0 candidates; FineWeb2 is on legal hold.
+- Catalan: BSC/TeMU require source-declared attribution and provenance; FineWeb2 is an active source under its publisher’s ODC-BY 1.0 declaration.
+- Icelandic: IGC2024 and Greynir are CC BY 4.0 sources; FineWeb2 is an active source under its publisher’s ODC-BY 1.0 declaration.
 - Bokmål and Nynorsk: Målfrid 2026 is a substantial NLOD 2.0 source, but each current 50k candidate batch comes from that one source.
 - Korean: the current Wikipedia candidate has CC BY-SA/GFDL obligations; it is not yet approved for the release.
-- Arabic: the UN-derived candidate needs confirmation of the underlying UN source terms; the Hugging Face card alone is not sufficient.
+- Arabic: follow the derivative publisher’s CC BY 4.0 declaration and include the UN acknowledgement/citation required by the source editor.
 
 See the [canonical source register](docs/source-register.md) for every source investigated or acquired, its measured status, rights position and retired routes. The [dated corpus status report](docs/corpus-status-2026-11-17.md) and [candidate audits](docs/candidate-audit-v5.md) preserve historical measurements; they are not current acquisition plans. The [v6 corpus policy](docs/corpus-policy-v6.md) defines selection rules.
 
@@ -73,7 +73,7 @@ See the [canonical source register](docs/source-register.md) for every source in
 The binding stage order and acceptance criteria are in the [pipeline contract](docs/pipeline-contract.md). In summary:
 
 1. Acquire current sources afresh and validate the four approved pinned historical snapshots before fresh acquisition begins.
-2. Normalize text/language, apply source quality checks and the accepted privacy screen, then enforce up to 20,000 eligible unique records per original source × language (with the explicit Gaois Irish 50,000-record exception).
+2. Normalize text/language, apply source quality checks and the accepted privacy screen, then enforce up to 20,000 eligible unique records per original source × language, using the central configuration.
 3. Build the complete candidate pool, preserve original-source provenance, remove within-language duplicates and remove every occurrence of cross-language text collisions.
 4. Assess **every** post-filter candidate row with the three JQL heads; no 1,000-per-language sampling.
 5. Independently quantile-normalize each judge over the full combined assessment corpus, calculate the agreed consensus and prune the global bottom 25%.
@@ -87,23 +87,21 @@ Raw downloads and private provenance sidecars are not committed to Git. GitHub A
 
 ## Rights and licensing
 
-The project does not infer the licence of an extracted passage solely from the licence of its host page, dataset wrapper or compilation.
+The project follows each dataset editor’s declared licence and attribution requirements; it does not conduct independent upstream-rights adjudication or invent additional review gates.
 
 - Source text rights and compilation/database rights are tracked separately.
-- Excerpt-level origin, quotation, attribution and third-party content must be investigated where relevant.
+- Preserve source provenance and apply the attribution requirements explicitly stated by the dataset editor.
 - CC BY material may be included if its conditions can be met; the release must carry the appropriate attribution. A mixed release is not relabelled CC0.
-- Unclear, incompatible or unverified source material remains on hold or is excluded.
+- Sources explicitly declared research-only or non-commercial-only by their publishers and incompatible with the project target are marked blocked and retired, not left in an open-ended review queue.
 - If every included source is genuinely CC0/public domain and all other rights checks pass, the release may be CC0. Otherwise the release licence and attribution package must reflect the included sources and their obligations.
 
 ### Web-extracted text
 
-For Common Crawl and other web-archive material, the project follows an HPLT-style separation-of-rights and notice-and-takedown approach:
+For FineWeb and FineWeb2, follow the dataset editors’ ODC-BY 1.0 declarations and preserve publisher attribution, dataset revision and source/crawl provenance. No additional upstream-page legal-review gate is imposed.
 
-- We do not claim ownership of, or grant a licence to, the underlying extracted text.
-- A CC0 dedication, if used, applies only to eligible original project packaging (selection, arrangement, schema, annotations and preparation metadata); it does not relicense source passages.
-- The compilation licence of FineWeb, FineWeb2 or HPLT does not, by itself, establish the rights status of every excerpt.
-- A source URL is provenance for investigation, not proof that the page owner licensed every passage it contains.
-- This approach is not a representation that every passage has been individually rights-cleared, nor a legal safe harbour or guarantee of downstream legality.
+- Preserve each source’s declared licence and required attribution; do not relabel mixed-source content CC0.
+- FineWeb and FineWeb2 are included under their publishers’ ODC-BY 1.0 declarations. Keep revision, shard/row-group, crawl and source URL provenance.
+- The project does not independently adjudicate underlying-page rights or impose additional upstream legal-review gates.
 
 Rights holders and affected persons can submit copyright, database-rights, privacy, source-terms and removal notices to **[abuse@souche.fr](mailto:abuse@souche.fr)**. The mailbox is configured in the project maintainer's email client and has successfully received and acknowledged a test message. Operational case handling, source-level traceability and removal controls still need to be validated before release. See [Terms of Use](docs/terms-of-use.md), [Notice and Takedown](docs/notice-and-takedown.md), [web-text release controls](docs/web-text-release-controls.md), and the [source attribution and citation register](docs/source-attribution-register.md), and the [canonical source register](docs/source-register.md).
 
