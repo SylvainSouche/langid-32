@@ -20,7 +20,7 @@ from pathlib import Path
 
 API = "https://api.github.com"
 QUEUE = ".github/jql-shard-queue.json"
-BATCH_SIZE = 16
+BATCH_SIZE = 4
 LEASE_SECONDS = 45 * 60
 CAS_RETRIES = 180
 MAX_ATTEMPTS = 3
