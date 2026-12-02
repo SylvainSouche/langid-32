@@ -10,7 +10,7 @@
 - `not measured` means the checked-in evidence does not provide a source × language sentence count. It does **not** mean zero or unavailable source material.
 - `not integrated` means the source has audit/sample evidence but no active production adapter in the current staged workflow.
 - Historical artifacts are not clean-run inputs except for the four explicitly pinned snapshots (v5, Leipzig, Tatoeba CC0 and DGT-TM) described in the pipeline contract.
-- A technical candidate is not automatically rights-cleared for redistribution. Keep the source's licence, underlying-work rights, attribution and project selection decision distinct.
+- Follow the dataset editor’s declared licence and attribution requirements. Keep publisher-declared restrictions separate from technical status; do not invent upstream-rights review gates.
 
 ## Source-by-source catalogue
 
@@ -71,19 +71,19 @@ Historical pilot: 259,352 rows across 33 labels; it is not reused as a current c
 
 **Sentence matrix.** Historical v5 total: 510,702 rows across 31 labels; the checked-in summary does not provide a complete 31-language breakdown. Current fresh matrix: all 33 available non-English project-language subsets are scheduled; exact eligible sentence counts are not yet measured by a successful clean full run. English is naturally separate in FineWeb, not a FineWeb2 language subset.
 
-**Licence and attribution.** ODC-BY 1.0 applies to the database/compilation, not automatically to individual page contents (ODC-BY §2.4). The dataset card also points to Common Crawl Terms of Use. The underlying web-page rights are not individually established by the compilation licence. This uncertainty is a rights-review question; it is not evidence that all crawled text is categorically prohibited. Keep rights status distinct from technical candidate eligibility and from the project's inclusion decision.
+**Licence and attribution.** The dataset editor declares ODC-BY 1.0. Follow that declaration and its attribution requirements. Preserve dataset revision, shard/row-group, crawl and source URL provenance. No additional upstream-page legal-review gate is imposed by project policy.
 
-**Pending questions/checks.** Run the expanded 33-subset FineWeb2 matrix and verify actual eligible counts, quota/exhaustion, retry behavior and per-language source provenance. Preserve the separate rights/attribution review flag. Retry transient 408/429/5xx and network failures at row-group boundaries with bounded backoff and no double-counting. Record shard LFS hashes, source URLs/domains and all per-language counts. Preserve a separate rights/attribution review flag; do not silently turn it into a source deletion or a blanket legal conclusion.
+**Pending technical checks.** Run the expanded 33-subset FineWeb2 matrix and verify actual eligible counts, quota/exhaustion, retry behavior and per-language source provenance. Retry transient 408/429/5xx and network failures at row-group boundaries with bounded backoff and no double-counting. Record shard LFS hashes, source URLs/domains and all per-language counts.
 
 ### FineWeb v1.4.0 (English)
 
 **Description.** English-only historical sample: 20,000 selected sentences staged; historical v5 retained 5,968. Bounded extraction across 24 shards / 24 crawl dumps.
 
-**Sentence matrix.** English: 20,000 historical selected rows; 5,968 retained in v5. Current pipeline: explicitly excluded by `source_rules.fineweb.exclude=true`, so current clean-run count is zero by configuration, not because upstream English material is absent.
+**Sentence matrix.** English: 20,000 historical selected rows; 5,968 retained in v5. Current configuration enables fresh acquisition with the central 20,000/source/language target; a successful current clean-run count is not yet verified.
 
-**Licence and attribution.** ODC-BY 1.0 covers the database/compilation, not individual page contents. Common Crawl terms apply to crawled content; the source register notes that the reviewed paper/card does not document page-level rights clearance or a complete takedown workflow.
+**Licence and attribution.** The FineWeb dataset editor declares ODC-BY 1.0. Follow that declaration and preserve publisher attribution, source URL/crawl metadata and revision provenance.
 
-**Pending questions/checks.** This is a source-selection/legal-review hold that currently leaves English without an active source. Decide whether English web text is to be evaluated as a private technical candidate under the same careful provenance/rights flagging, or remains excluded by an explicit project decision. Do not describe the ODC-BY database licence as clearing individual passages.
+**Pending technical checks.** The standalone FineWeb extractor currently produces a separate sample and manifest; wire its text-bearing output into the encrypted fresh-acquisition checkpoint and candidate adapter, then verify the 20,000 eligible unique English-record quota end to end.
 
 ### Målfrid 2026
 
