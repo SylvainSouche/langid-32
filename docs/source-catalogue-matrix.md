@@ -257,7 +257,6 @@ Historical pilot: 259,352 rows across 33 labels; it is not reused as a current c
 
 ### Korean sources
 
-**Korean Parallel Bible** ([publisher repository](https://github.com/jungyeul/korean-parallel-corpora/tree/master/bible)): selected as a high-priority Korean source. Publisher declares CC BY-SA 3.0; README reports 31K sentences and the English/Korean files each contain 31,103 verse-keyed lines. Extract Korean text only; preserve verse keys, translation/version and publisher attribution. No content-type or translationese exclusion. The pinned acquisition adapter and waiting-source workflow target are integrated; production extraction and quota/exhaustion remain to be verified.
 
 **Confirmed blocked/retired:** NSMC has conflicting licence declarations; NIKL Written Corpus 2025 has no published redistribution grant; Korean Open Historical Corpus is CC BY-NC 4.0 (non-commercial only), incompatible with the project target. No further legal research is queued for these sources. Korea.kr/Korean Law API routes remain not pursued.
 
@@ -295,7 +294,7 @@ This audit compares the checked-in `docs/source-register.md`, `docs/pipeline-con
 - The privacy-screen implementation is accepted for private candidate/JQL processing. Manual review of actual resulting records is required before any external release; do not block private processing on replacing the implementation.
 - MaCoCu-hr 2.0, MaCoCu-mt 2.0 and MaCoCu-sl 2.0 are approved and their adapters are integrated; production extraction and quota/exhaustion remain first-run checks.
 - Greynir Copper/Silver are approved Icelandic technical inputs; Gold dev/test is excluded. The LFS hydration audit and synthetic tests are evidence, but production extraction remains a first-run check.
-- Korean Parallel Bible is a selected high-priority source under CC BY-SA 3.0; its Korean-only verse-keyed adapter is integrated. Do not exclude it on content-type or translationese grounds.\n- Confirmed research-only/non-commercial sources are blocked and retired, with no further review tasks.\n- The final selection/publication stage is deferred until after full-pool JQL and manual privacy review. This does not authorize deleting candidate sources before assessment.
+- Confirmed research-only/non-commercial sources are blocked and retired, with no further review tasks.\n- The final selection/publication stage is deferred until after full-pool JQL and manual privacy review. This does not authorize deleting candidate sources before assessment.
 - Acquisition must respect the six-hour workflow ceiling using small resumable batches, bounded concurrency and a measured initial throughput batch where necessary.
 
 ### Required correction order
