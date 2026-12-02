@@ -56,9 +56,9 @@ The table above is the **18 November candidate-staging snapshot**. These separat
 - **Korean:** cleaned 2026-07-01 Wikipedia release: 593,006 articles and 17.77M heuristic sentence segments. Its CC BY-SA 4.0/GFDL terms remain a compatibility decision, not a CC BY/CC0 source.
 - **Arabic:** the official UN download route currently redirects to the landing page rather than returning the archive. A full audit of all 19.28M train rows plus dev/test in the CC BY 4.0 HF derivative is now running; its schema still lacks source document IDs/URLs and row-level provenance.
 
-These are **upstream audit measures**, not final usable-record counts. They must still pass the active acquisition adapter, normalization, accepted privacy screen, language/content and candidate-boundary deduplication gates before they can enter the current JQL assessment. The final 35k-per-language source-balanced selection remains deferred until after JQL pruning, manual privacy/rights review and explicit approval.
+These are **upstream audit measures**, not final usable-record counts. They must still pass the active acquisition adapter, normalization, accepted privacy screen, language/content and candidate-boundary deduplication gates before they can enter the current JQL assessment. The final 35k-per-language source-balanced selection remains deferred until after JQL pruning, manual privacy review and explicit approval.
 
-The waiting-source artifact contains useful independent candidates, but some classes remain concentrated in one source and several licences or underlying-text rights remain under review. In particular:
+The waiting-source artifact is historical and not reused by the clean pipeline. Current source decisions follow dataset-editor declarations; sources explicitly limited to research-only/non-commercial use incompatible with the project target are blocked and retired. In particular:
 
 - Catalan: BSC/TeMU require source-declared attribution and provenance; FineWeb2 is an active source under its publisher’s ODC-BY 1.0 declaration.
 - Icelandic: IGC2024 and Greynir are CC BY 4.0 sources; FineWeb2 is an active source under its publisher’s ODC-BY 1.0 declaration.
@@ -78,7 +78,7 @@ The binding stage order and acceptance criteria are in the [pipeline contract](d
 4. Assess **every** post-filter candidate row with the three JQL heads; no 1,000-per-language sampling.
 5. Independently quantile-normalize each judge over the full combined assessment corpus, calculate the agreed consensus and prune the global bottom 25%.
 6. Produce full per-language × original-source counts and encrypted review artifacts. Preserve document/group IDs for later split integrity.
-7. Stop for manual privacy and source-rights review.
+7. Stop for manual privacy review before any external release.
 
 The final 35,000-per-language selection and 30% preferred / 50% hard per-source mix are deferred human decisions. The automated pipeline does not perform them. The accepted privacy implementation is heuristic; its output is held for manual review before any external release.
 The staged acquisition workflow does not yet cover every audited/registered source: Greynir Copper/Silver, MaCoCu, ParlaMint and Soranoha currently lack candidate-extraction adapters. IGC2024 Filtered-1 is acquired through the Icelandic waiting-source adapter. Their status is recorded in the [source adapter coverage audit](docs/pipeline-contract.md#source-adapter-coverage-audit); do not assume they are present in the current candidate pool.
