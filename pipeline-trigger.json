@@ -1,9 +1,9 @@
 {
   "run_mode": "clean_full_pipeline",
-  "nonce": "debug-full-20261202-200-per-source-language",
-  "config_sha256": "1534871046dc7cc2945b1488004203a02ccc171c8559ff960456b082da6a6d11",
-  "source_register_sha256": "ab230d74d905a7b20106f960ef5073e707e74c61999fa41cd26c59203a5cfada",
-  "pipeline_contract_sha256": "da98392523813e06c68619ecbee879c10da90e1aefc9073ae585b1edb8f13a44",
+  "nonce": "debug-full-20261202-200-per-source-language-retry1",
+  "config_sha256": "dcd90bd829eabbe3a7be4005d044d243f3344dde0efc8cd61da2f0e309b4a02b",
+  "source_register_sha256": "d0ab6956e4a45a19fe690cb4dc48ddd70c3950e491673bada964744d1c5b233d",
+  "pipeline_contract_sha256": "2c0d92d07dc0792992679bd731e1261cf721ea9eb0884c67ce4d164cbe4204a9",
   "artifact_reuse": false,
   "final_selection": "deferred",
   "privacy_review_required": true,
