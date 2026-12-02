@@ -73,7 +73,7 @@ target = 200
 status = "include_attribution_and_source_provenance"
 
 [acquisition.source_rules.gaois_irish_legislation]
-# Debug profile caps this Irish-side source at 200 rows; release retains the approved 50,000-row exception.
+# Debug profile applies the same 200-row per-source/language target; release uses the central 20,000-row target.
 target = 200
 status = "include_cc_by_4_0_derivative_original_legislation_rights_review"
 
