@@ -207,16 +207,11 @@ def http_stats(connection) -> dict:
 
 
 def extract_language(connection, language: str, subset: str, revision: str,
-                     target: int, max_row_groups: int, shards_per_language: int,
+                     target: int,
                      min_chars: int, max_chars: int, min_score: float,
                      timeout: int, seed: str) -> tuple[list, list, dict]:
     files = list_train_files(subset, revision, timeout)
-    shard_count = min(max(1, shards_per_language), len(files))
-    shard_base = int(sha256(f"{seed}\0{subset}\0shards")[:12], 16) % len(files)
-    shard_indices = sorted({
-        (shard_base + round(i * len(files) / shard_count)) % len(files)
-        for i in range(shard_count)
-    })
+    shard_indices = list(range(len(files)))
     columns_sql = (
         "text, id, url, date, dump, language, language_score, "
         "language_script, minhash_cluster_size, file_row_group_number"
@@ -232,7 +227,6 @@ def extract_language(connection, language: str, subset: str, revision: str,
     candidate_sentences_before_cap = 0
     candidate_sentences_after_cap = 0
     shard_reports = []
-    max_sentences_per_doc = 20
 
     for file_index in shard_indices:
         file_item = files[file_index]
@@ -249,11 +243,7 @@ def extract_language(connection, language: str, subset: str, revision: str,
         if not metadata:
             raise RuntimeError(f"No row groups found in {path}")
         group_count = len(metadata)
-        base = int(sha256(f"{seed}\0{path}\0rowgroups")[:12], 16) % group_count
-        row_group_ids = sorted({
-            (base + round(i * group_count / max_row_groups)) % group_count
-            for i in range(max_row_groups)
-        })
+        row_group_ids = list(range(group_count))
         group_ids_sql = ",".join(str(value) for value in row_group_ids)
         connection.execute("CALL truncate_duckdb_logs()")
         cursor = connection.execute(
@@ -294,9 +284,6 @@ def extract_language(connection, language: str, subset: str, revision: str,
                 ))
                 candidate_sentences_before_cap += len(candidates)
                 candidates.sort(key=lambda sentence: sha256(f"{seed}\0{doc_hash}\0{sentence}"))
-                if len(candidates) > max_sentences_per_doc:
-                    rejected["document_sentence_cap"] += len(candidates) - max_sentences_per_doc
-                candidates = candidates[:max_sentences_per_doc]
                 candidate_sentences_after_cap += len(candidates)
                 for sentence in candidates:
                     if sentence in seen_text:
@@ -411,8 +398,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--languages", nargs="+", default=["es", "tr"])
     parser.add_argument("--revision", default=DEFAULT_REVISION)
-    parser.add_argument("--max-row-groups", type=int, default=1)
-    parser.add_argument("--shards-per-language", type=int, default=8)
     parser.add_argument("--min-chars", type=int, default=25)
     parser.add_argument("--max-chars", type=int, default=400)
     parser.add_argument("--min-language-score", type=float, default=0.90)
@@ -421,8 +406,6 @@ def main() -> None:
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
     cfg = load_config()
-    if args.max_row_groups < 1 or args.shards_per_language < 1:
-        parser.error("max row groups and shards per language must be positive")
     if args.min_chars < 1 or args.max_chars < args.min_chars:
         parser.error("invalid sentence length limits")
     if not 0 <= args.min_language_score <= 1:
@@ -448,7 +431,7 @@ def main() -> None:
         try:
             records, provenance, report = extract_language(
                 connection, language, TARGET_SUBSETS[language], args.revision,
-                acquisition_target(cfg, "fineweb2", language), args.max_row_groups, args.shards_per_language,
+                acquisition_target(cfg, "fineweb2", language),
                 args.min_chars, args.max_chars, args.min_language_score, args.timeout, args.seed,
             )
             reports.append(report)
@@ -491,12 +474,11 @@ def main() -> None:
         "split_fractions": {"train": 0.80, "validation": 0.10, "test": 0.10},
         "selection": {
             "seed": args.seed,
-            "row_groups_per_language": args.max_row_groups,
-        "shards_per_language": args.shards_per_language,
+            "row_group_policy": "all row groups in all source Parquet shards",
+
             "min_chars": args.min_chars,
             "max_chars": args.max_chars,
             "min_language_score": args.min_language_score,
-            "max_sentences_per_document": 20,
             "grouping": "hostname-level; group hash shared across languages",
             "deduplication": "exact normalized sentence within language across sampled row groups",
             "privacy_exclusions": ["email", "URL", "IPv4"],
@@ -506,7 +488,7 @@ def main() -> None:
         "languages": reports,
         "output_sha256": output_hashes,
         "privacy_note": "Text-only sample plus provenance sidecar; source URL is hashed, hostname retained. Email, URL and IPv4 patterns are excluded. Phone-like and long numeric sequences are retained with per-sample review flags because broad phone regexes have high false-positive rates. This is not a guarantee of anonymization; review before publication.",
-        "limitation": "This is a bounded deterministic sample from selected row groups, not a statistically representative sample of the entire language subset.",
+        "limitation": "Selection scans all source Parquet shards and row groups, retaining up to the centrally configured per-source/per-language target.",
     }
     manifest_path = args.output_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
