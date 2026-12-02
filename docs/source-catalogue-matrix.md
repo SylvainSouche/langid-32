@@ -253,17 +253,13 @@ Historical pilot: 259,352 rows across 33 labels; it is not reused as a current c
 
 **Licence and attribution.** CNG CC BY-SA 4.0; Oireachtas PSI/CC BY 4.0 for open data (Broadcast Proceedings separately permission-based); Citizens Information catalogue CC BY 4.0 but resource inaccessible; ParaCrawl underlying web rights unresolved; DCEP research-only rights; RIA item-specific rights; CELT restrictive/private-use terms; Tobar snippets only; eSTÓR platform CC BY-NC-SA 4.0 with resource-specific licences.
 
-**Pending questions/checks.** Do not count catalogue claims as acquired rows. Revisit only through a working publisher route and source-specific terms. These are discovery leads, not silently active sources.
+**Decision.** DCEP is explicitly research-only and blocked; CELT’s publisher terms restrict reuse beyond the project target; eSTÓR’s platform licence is non-commercial and blocked. These are confirmed blocked and retired, not open additional-review tasks. RIA remains item-specific and Tobar provides search snippets rather than bulk text (technical access limitations). Other inactive sources are not assigned further legal review.
 
-### Korean sources investigated but not acquired
+### Korean sources
 
-**Description.** Korean NSMC, NIKL Written Corpus 2025, Korean Parallel Bible and Korean Open Historical Corpus were investigated; Korea.kr/Korean Law Open Data routes were explicitly not pursued.
+**Korean Parallel Bible** ([publisher repository](https://github.com/jungyeul/korean-parallel-corpora/tree/master/bible)): selected as a high-priority Korean source. Publisher declares CC BY-SA 3.0; README reports 31K sentences and the English/Korean files each contain 31,103 verse-keyed lines. Extract Korean text only; preserve verse keys, translation/version and publisher attribution. No content-type or translationese exclusion. Acquisition adapter is not yet integrated.
 
-**Sentence matrix.** No project sentence counts; not current pipeline sources.
-
-**Licence and attribution.** NSMC conflicting licence claims; NIKL access-by-request without written redistribution approval; Bible CC BY-SA 3.0; Korean Open Historical Corpus CC BY-NC 4.0. Korea.kr and Korean Law API have no current acquired text.
-
-**Pending questions/checks.** Keep these routes retired/not pursued unless explicitly reopened. Do not confuse historical exploratory code with an active source.
+**Confirmed blocked/retired:** NSMC has conflicting licence declarations; NIKL Written Corpus 2025 has no published redistribution grant; Korean Open Historical Corpus is CC BY-NC 4.0 (non-commercial only), incompatible with the project target. No further legal research is queued for these sources. Korea.kr/Korean Law API routes remain not pursued.
 
 ### Common Crawl underlying web pages (rights/provenance context, not a separate source adapter)
 
