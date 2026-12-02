@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/common-voice-cc0-hf.yml'
+      - 'scripts/download_common_voice_hf.py'
 
 permissions:
   contents: read
