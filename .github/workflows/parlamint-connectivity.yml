@@ -49,3 +49,34 @@ jobs:
                       except Exception as exc:
                           print(f"{variant} {header_set['User-Agent'][:18]} FAILED {type(exc).__name__}: {exc}", flush=True)
           PY
+
+  acquire-debug:
+    needs: [probe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LANGID32_CONFIG: config/langid32-debug.toml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install acquisition dependencies
+        run: python -m pip install -e . -r requirements-corpus.txt
+      - name: Download, checksum and extract all three ParlaMint archives
+        run: python stages/01-acquisition/run.py --target parlamint
+      - name: Report acquired ParlaMint debug counts
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("input/waiting/parlamint")
+          reports = sorted(root.rglob("*manifest*.json")) + sorted(root.rglob("*summary*.json"))
+          print("Output files:", sum(p.is_file() for p in root.rglob("*")))
+          for path in reports:
+              print(f"--- {path} ---")
+              print(path.read_text()[:12000])
+          PY
+      - name: Remove downloaded source archives and plaintext
+        if: always()
+        run: rm -rf input out
