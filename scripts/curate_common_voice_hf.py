@@ -108,6 +108,9 @@ def main() -> None:
         args.output / f"common-voice-acquisition-{resolved_revision[:12]}-{policy_digest}.sqlite"
     )
     acquisition_status = []
+    batch_insert = int(cfg["execution"]["sqlite_insert_batch_size"])
+    if batch_insert < 1:
+        raise ValueError("execution.sqlite_insert_batch_size must be positive")
     for language in languages:
         path = args.input_root / language / "validated_sentences.tsv"
         if not path.is_file():
@@ -138,6 +141,7 @@ def main() -> None:
             batch_no, planned_files = batch
             if planned_files != [resolved_path]:
                 raise RuntimeError(f"{language}: unexpected Common Voice checkpoint batch {planned_files}")
+            eligible_batch = []
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 reader = csv.DictReader(stream, delimiter="\t")
                 if not {"sentence_id", "sentence"}.issubset(reader.fieldnames or []):
@@ -207,8 +211,13 @@ def main() -> None:
                         "text_origin": "CC0-1.0 Common Voice 22.0 text via the Hugging Face dataset fsicoli/common_voice_22_0; transcript-only selection",
                         "provenance": provenance,
                     }
-                    add_eligible(state_db, source_key, language, [record])
+                    eligible_batch.append(record)
+                    if len(eligible_batch) >= batch_insert:
+                        add_eligible(state_db, source_key, language, eligible_batch)
+                        eligible_batch.clear()
 
+            if eligible_batch:
+                add_eligible(state_db, source_key, language, eligible_batch)
             finish_batch(state_db, source_key, language, batch_no, {resolved_path: actual_sha256})
         if (retained_count(state_db, source_key, language) < cap
                 and pending_batch_count(state_db, source_key, language) == 0):
