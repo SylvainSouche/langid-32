@@ -39,12 +39,10 @@ jobs:
             --archive input/dgt-tm-2021/Vol_2020_3.zip \
             --archive input/dgt-tm-2021/Vol_2020_4.zip \
             --archive input/dgt-tm-2021/Vol_2020_5.zip \
-            --target-per-language 5000 \
-            --max-per-document-language 20 \
             --output reports/dgt-tm-2021-staged.jsonl
       - uses: actions/upload-artifact@v4
         with:
-          name: dgt-tm-2021-staged-5k
+          name: dgt-tm-2021-staged-20k
           path: reports/dgt-tm-2021-staged.manifest.json
           retention-days: 14
           if-no-files-found: error
