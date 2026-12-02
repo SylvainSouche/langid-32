@@ -169,12 +169,12 @@ def main():
             for piece in pieces:
                 source = a.output_dir / language / f"{piece['locale']}.validated_sentences.tsv"
                 with source.open(encoding="utf-8-sig", newline="") as inp:
-                    reader = csv.DictReader(inp, delimiter="\\t")
+                    reader = csv.DictReader(inp, delimiter="\t")
                     if not reader.fieldnames or not {"sentence_id", "sentence"}.issubset(reader.fieldnames):
                         raise RuntimeError(f"Unexpected Common Voice TSV schema: {source}")
                     if writer is None:
                         fields = list(reader.fieldnames) + ["source_locale"]
-                        writer = csv.DictWriter(out, fieldnames=fields, delimiter="\\t", lineterminator="\\n")
+                        writer = csv.DictWriter(out, fieldnames=fields, delimiter="\t", lineterminator="\\n")
                         writer.writeheader()
                     for record in reader:
                         writer.writerow({**record, "source_locale": piece["locale"]})
