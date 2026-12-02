@@ -191,7 +191,7 @@ Historical pilot: 259,352 rows across 33 labels; it is not reused as a current c
 
 **Sentence matrix.** ko: 17.77M heuristic sentence segments in the upstream audit; current clean-run eligible count not measured. These are heuristic splits, not manually validated sentences.
 
-**Licence and attribution.** CC BY-SA 4.0 / GFDL obligations are recorded. This is a share-alike compatibility hold for the intended downstream release, not a claim that the source lacks a licence.
+**Licence and attribution.** Follow the publisher-declared CC BY-SA/GFDL terms; preserve page IDs/URLs, attribution and change notices. No separate compatibility-review gate is imposed.
 
 **Pending questions/checks.** Preserve article provenance and licence notices; determine compatibility for the intended release. Production run must report extracted and filtered counts. Do not silently drop the source from private technical candidate evaluation solely because release compatibility is pending.
 
@@ -295,7 +295,7 @@ This audit compares the checked-in `docs/source-register.md`, `docs/pipeline-con
 - The privacy-screen implementation is accepted for private candidate/JQL processing. Manual review of actual resulting records is required before any external release; do not block private processing on replacing the implementation.
 - MaCoCu-hr 2.0, MaCoCu-mt 2.0 and MaCoCu-sl 2.0 are approved for the current candidate pipeline; their adapter integration is implementation work, not a source-scope question.
 - Greynir Copper/Silver are approved Icelandic technical inputs; Gold dev/test is excluded. The LFS hydration audit and synthetic tests are evidence, but production extraction remains a first-run check.
-- The final selection/publication stage is deferred until after full-pool JQL and manual privacy/rights review. This does not authorize deleting candidate sources before assessment.
+- The final selection/publication stage is deferred until after full-pool JQL and manual privacy review. This does not authorize deleting candidate sources before assessment.
 - Acquisition must respect the six-hour workflow ceiling using small resumable batches, bounded concurrency and a measured initial throughput batch where necessary.
 
 ### Required correction order
