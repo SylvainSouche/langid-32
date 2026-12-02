@@ -63,7 +63,7 @@ The waiting-source artifact is historical and not reused by the clean pipeline. 
 - Catalan: BSC/TeMU require source-declared attribution and provenance; FineWeb2 is an active source under its publisher’s ODC-BY 1.0 declaration.
 - Icelandic: IGC2024 and Greynir are CC BY 4.0 sources; FineWeb2 is an active source under its publisher’s ODC-BY 1.0 declaration.
 - Bokmål and Nynorsk: Målfrid 2026 is a substantial NLOD 2.0 source, but each current 50k candidate batch comes from that one source.
-- Korean: the current Wikipedia candidate has CC BY-SA/GFDL obligations; it is not yet approved for the release.
+- Korean: follow the publisher-declared CC BY-SA/GFDL terms for Wikipedia and CC BY-SA 3.0 for the selected Parallel Bible; preserve attribution and change notices.
 - Arabic: follow the derivative publisher’s CC BY 4.0 declaration and include the UN acknowledgement/citation required by the source editor.
 
 See the [canonical source register](docs/source-register.md) for every source investigated or acquired, its measured status, rights position and retired routes. The [dated corpus status report](docs/corpus-status-2026-11-17.md) and [candidate audits](docs/candidate-audit-v5.md) preserve historical measurements; they are not current acquisition plans. The [v6 corpus policy](docs/corpus-policy-v6.md) defines selection rules.
