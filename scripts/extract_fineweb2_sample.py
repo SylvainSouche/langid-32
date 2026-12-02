@@ -469,7 +469,7 @@ def main() -> None:
         "project": "langid-32",
         "source": "HuggingFaceFW/fineweb-2",
         "source_revision": args.revision,
-        "source_dataset_licence": "ODC-By-1.0 (dataset/compilation; underlying web-source rights remain separate)",
+        "source_dataset_licence": "ODC-By-1.0 (publisher-declared dataset licence)",
         "target_per_language_by_language": {item["language"]: acquisition_target(cfg, "fineweb2", item["language"]) for item in reports},
         "split_fractions": {"train": 0.80, "validation": 0.10, "test": 0.10},
         "selection": {
