@@ -49,7 +49,7 @@ FineWeb contributes 5,968 records to the final 640,000-record v5 candidate (all 
 
 ## Rights and privacy
 
-- FineWeb is labelled ODC-By 1.0 at dataset/compilation level. Common Crawl source terms and the rights in individual pages remain separate questions.
+- FineWeb publisher declares ODC-BY 1.0. Follow that declaration and preserve publisher attribution and source/crawl provenance.
 - The sample excludes email, URL and IPv4 regex matches, but this is not complete PII clearance.
 - Phone-like and long-number matches are review flags, not proof of personal data.
-- Keep the artifact private pending source-specific rights review, manual privacy review and language-quality review.
+- Apply the project’s normal privacy and language-quality filters. No additional upstream-rights review is required by project policy.
