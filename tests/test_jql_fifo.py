@@ -25,10 +25,10 @@ def test_jql_queue_claims_batches_in_fifo_order_without_overlap(monkeypatch):
     status2, batch2, _ = queue.claim_batch("repo", "main", "token", "run-1", "worker-b")
 
     assert status1 == status2 == "claimed"
-    assert [shard for shard, _ in batch1] == list(range(16))
-    assert [shard for shard, _ in batch2] == list(range(16, 32))
+    assert [shard for shard, _ in batch1] == list(range(4))
+    assert [shard for shard, _ in batch2] == list(range(4, 8))
     assert set(shard for shard, _ in batch1).isdisjoint(shard for shard, _ in batch2)
-    assert len(state["claims"]) == 32
+    assert len(state["claims"]) == 8
 
 
 def test_jql_queue_releases_failed_batch_for_fresh_runner(monkeypatch):
