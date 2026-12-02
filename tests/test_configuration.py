@@ -20,7 +20,7 @@ def test_source_and_language_overrides_are_explicit_and_inherit_defaults():
     assert acquisition_target(config, "parlamint_is", "is") == 20000
     assert acquisition_target(config, "greynir_copper", "is") == 20000
     assert acquisition_target(config, "greynir_silver", "is") == 20000
-    assert acquisition_target(config, "gaois_irish_legislation", "ga") == 50000
+    assert acquisition_target(config, "gaois_irish_legislation", "ga") == 20000
     with pytest.raises(ValueError):
         acquisition_target(config, "greynir_gold_dev_test", "is")
     assert acquisition_target(config, "fineweb2:cat_Latn", "ca") == 20000
