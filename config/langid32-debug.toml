@@ -113,10 +113,6 @@ target = 200
 [acquisition.source_rules.parlamint]
 target = 200
 
-[acquisition.source_rules.korean_parallel_bible]
-target = 200
-status = "include_cc_by_sa_3_0_attribution_and_translation_provenance"
-
 [acquisition.source_rules.greynir_copper]
 target = 200
 
