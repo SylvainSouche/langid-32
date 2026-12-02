@@ -24,6 +24,7 @@ from pathlib import Path
 from langid32.merge import IPV4_RE, has_phone_like
 
 from langid32.fineweb2_inventory import TARGET_SUBSETS
+from langid32.settings import load_config, acquisition_target
 
 EXTRACTOR_VERSION = "0.3.0"
 DATASET = "HuggingFaceFW/fineweb-2"
@@ -410,7 +411,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--languages", nargs="+", default=["es", "tr"])
     parser.add_argument("--revision", default=DEFAULT_REVISION)
-    parser.add_argument("--target-per-language", type=int, default=20000)
     parser.add_argument("--max-row-groups", type=int, default=1)
     parser.add_argument("--shards-per-language", type=int, default=8)
     parser.add_argument("--min-chars", type=int, default=25)
@@ -420,8 +420,9 @@ def main() -> None:
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
-    if args.target_per_language < 1 or args.max_row_groups < 1 or args.shards_per_language < 1:
-        parser.error("target, max row groups and shards per language must be positive")
+    cfg = load_config()
+    if args.max_row_groups < 1 or args.shards_per_language < 1:
+        parser.error("max row groups and shards per language must be positive")
     if args.min_chars < 1 or args.max_chars < args.min_chars:
         parser.error("invalid sentence length limits")
     if not 0 <= args.min_language_score <= 1:
@@ -447,7 +448,7 @@ def main() -> None:
         try:
             records, provenance, report = extract_language(
                 connection, language, TARGET_SUBSETS[language], args.revision,
-                args.target_per_language, args.max_row_groups, args.shards_per_language,
+                acquisition_target(cfg, "fineweb2", language), args.max_row_groups, args.shards_per_language,
                 args.min_chars, args.max_chars, args.min_language_score, args.timeout, args.seed,
             )
             reports.append(report)
@@ -486,7 +487,7 @@ def main() -> None:
         "source": "HuggingFaceFW/fineweb-2",
         "source_revision": args.revision,
         "source_dataset_licence": "ODC-By-1.0 (dataset/compilation; underlying web-source rights remain separate)",
-        "target_per_language": args.target_per_language,
+        "target_per_language_by_language": {item["language"]: acquisition_target(cfg, "fineweb2", item["language"]) for item in reports},
         "split_fractions": {"train": 0.80, "validation": 0.10, "test": 0.10},
         "selection": {
             "seed": args.seed,
