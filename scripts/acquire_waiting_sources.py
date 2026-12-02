@@ -352,11 +352,6 @@ def main():
             return (f"catalan_CC0_sentences@git:{revisions.get('temu', 'unresolved')}",
                     "CC0-1.0 (repository claim)", "text extracted from TeMU-BSC constituent file",
                     "declared_cc0_accepted")
-        if source == "korean_parallel_bible":
-            from langid32.korean_parallel_bible import REVISION, LICENCE, CITATION
-            return (f"Korean-Parallel-Bible@{REVISION}", LICENCE,
-                    f"Korean Bible verse text; {CITATION}",
-                    "declared_cc_by_sa_3_0_attribution_required")
         if source.startswith("catalan_dpo_v2:"):
             return (f"Catalan-DPO-V2@{revisions.get('dpo', 'unresolved')}",
                     "Apache-2.0 (dataset-card claim)", "assistant dialogue text from Catalan-DPO-V2",
@@ -840,48 +835,6 @@ def main():
                 raise RuntimeError("Pinned Korean Wikipedia Parquet shards contained no rows")
             notes.append("Wikimedia Korean dump: publisher-declared CC BY-SA/GFDL terms and attribution retained.")
 
-        elif args.source == "korean_parallel_bible":
-            from langid32.korean_parallel_bible import (
-                REVISION as BIBLE_REVISION, KOREAN_URL, ENGLISH_URL,
-                iter_korean_verses,
-            )
-            revisions["korean_parallel_bible"] = BIBLE_REVISION
-            source = "korean_parallel_bible"
-            bucket_key = ("ko", source)
-            initialize_task(bucket_key)
-            korean_file = temp_root / "bible-all.kr.txt"
-            english_file = temp_root / "bible-all.en.txt"
-            korean_download = fetch(KOREAN_URL, korean_file)
-            english_download = fetch(ENGLISH_URL, english_file)
-            downloads.extend([korean_download, english_download])
-            processed = 0
-            for verse_key, verse_text in iter_korean_verses(korean_file):
-                check_global_deadline()
-                if quota_reached(bucket_key):
-                    break
-                add(
-                    "ko", source, verse_text, verse_key,
-                    {
-                        "dataset_repo": "jungyeul/korean-parallel-corpora",
-                        "repo_commit": BIBLE_REVISION,
-                        "source_file": "bible/bible-all.kr.txt",
-                        "verse_key": verse_key,
-                        "source_file_sha256": korean_download["sha256"],
-                        "paired_english_file_sha256": english_download["sha256"],
-                        "required_citation": "Park, Hong & Cha (2016), PACLIC 30",
-                        "translation": "Korean Bible translation (publisher corpus file)",
-                    },
-                )
-                processed += 1
-            if processed == 0:
-                raise RuntimeError("Pinned Korean Parallel Bible file produced no eligible records")
-            korean_file.unlink(missing_ok=True)
-            english_file.unlink(missing_ok=True)
-            notes.append(
-                f"Korean Parallel Bible: processed {processed} verse rows; "
-                "Korean-only text, verse-key grouping, CC BY-SA 3.0 attribution retained."
-            )
-
         elif args.source == "fineweb2":
             revisions["fineweb2"] = resolve_hf_revision("HuggingFaceFW/fineweb-2")
             # Avoid datasets' threaded streaming reader: it can abort hosted
@@ -1294,7 +1247,6 @@ def main():
             "icelandic": {"is"},
             "norwegian": {"nb", "nn"},
             "korean": {"ko"},
-            "korean_parallel_bible": {"ko"},
             "fineweb2": {fineweb2_languages[args.fineweb2_config]} if args.source == "fineweb2" else set(),
             "arabic": {"ar"},
             "parlamint": {"is", "sl", "tr"},
