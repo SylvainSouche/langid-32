@@ -37,7 +37,7 @@ jobs:
 
       - name: Curate text-only candidates
         run: |
-          python scripts/curate_common_voice_hf.py --input-root /tmp/common-voice-private --output /tmp/common-voice-curated --per-language-cap 9000
+          python scripts/curate_common_voice_hf.py --input-root /tmp/common-voice-private --output /tmp/common-voice-curated
 
       - name: Assemble metadata-only audit artifact
         if: always()
