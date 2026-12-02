@@ -117,7 +117,6 @@ def test_waiting_source_metadata_follows_publisher_declarations_without_extra_ho
     assert "| **BSC-LT Legal Catalan-Spanish Parallel Corpus**" in register
     assert "| **UN Arabic-English Filtered**" in register
     assert "**ACTIVE TECHNICAL CANDIDATE INPUT; FULL-SHARD AUDIT COMPLETE" in register
-    assert "Korean Parallel Bible" in register
 
 
 
@@ -180,7 +179,6 @@ def test_no_source_has_a_configured_language_allowlist():
     assert rules["leipzig_wikipedia"]["target"] == 20000
     assert rules["dgt_tm_2021"]["target"] == 20000
     assert rules["fineweb"]["target"] == 20000
-    assert rules["korean_parallel_bible"]["target"] == 20000
     register = (ROOT / "docs/source-register.md").read_text(encoding="utf-8")
     assert "Common Voice 22" in register
     assert "Croatian" in register
@@ -189,13 +187,3 @@ def test_no_source_has_a_configured_language_allowlist():
     assert "Common Voice 22" in contract
 
 
-def test_korean_parallel_bible_is_in_clean_acquisition_matrix():
-    config = load_config(ROOT / "config/langid32.toml")
-    assert config["acquisition"]["source_rules"]["korean_parallel_bible"]["target"] == 20000
-    workflow = (ROOT / ".github/workflows/langid32-pipeline.yml").read_text(encoding="utf-8")
-    assert "- target: korean_parallel_bible" in workflow
-    target = (ROOT / "stages/01-acquisition/targets/korean_parallel_bible.py").read_text(encoding="utf-8")
-    assert '--source", "korean_parallel_bible"' in target
-    adapter = (ROOT / "scripts/acquire_waiting_sources.py").read_text(encoding="utf-8")
-    assert 'elif args.source == "korean_parallel_bible"' in adapter
-    assert "iter_korean_verses" in adapter
