@@ -165,13 +165,16 @@ def claim_batch(repo, branch, token, run_id, owner):
                 failed[key] = {"reason": "maximum claim attempts exceeded", "failed_at": now}
                 continue
             attempts[key] = attempt
+            claim_token = uuid.uuid4().hex
             claims[key] = {
                 "owner": owner,
+                "claim_token": claim_token,
                 "claimed_at": now,
+                "heartbeat_at": now,
                 "expires_at": now + LEASE_SECONDS,
                 "attempt": attempt,
             }
-            batch.append((shard, attempt))
+            batch.append((shard, attempt, claim_token))
             if len(batch) >= BATCH_SIZE:
                 break
         if batch:
@@ -187,13 +190,15 @@ def claim_batch(repo, branch, token, run_id, owner):
     return mutate(repo, branch, token, run_id, operation)
 
 
-def renew_claim(repo, branch, token, run_id, owner, shard):
+def renew_claim(repo, branch, token, run_id, owner, shard, claim_token):
     now = time.time()
 
     def operation(state):
         lease = state.setdefault("claims", {}).get(str(shard))
-        if not lease or lease.get("owner") != owner:
-            raise RuntimeError(f"JQL shard {shard} lease ownership changed during execution")
+        if (not lease or lease.get("owner") != owner
+                or lease.get("claim_token") != claim_token
+                or float(lease.get("expires_at", 0)) <= now):
+            raise RuntimeError(f"JQL shard {shard} lease ownership/fencing token changed during execution")
         lease["heartbeat_at"] = now
         lease["expires_at"] = now + LEASE_SECONDS
         return True, True
@@ -210,8 +215,10 @@ def finish_batch(repo, branch, token, run_id, owner, outcomes):
         for item in outcomes:
             key = str(item["shard"])
             lease = claims.get(key)
-            if not lease or lease.get("owner") != owner:
-                raise RuntimeError(f"JQL shard {key} lease ownership changed")
+            if (not lease or lease.get("owner") != owner
+                    or lease.get("claim_token") != item.get("claim_token")
+                    or float(lease.get("expires_at", 0)) <= time.time()):
+                raise RuntimeError(f"JQL shard {key} lease ownership/fencing token changed")
         for item in outcomes:
             key = str(item["shard"])
             claims.pop(key, None)
@@ -349,6 +356,7 @@ def main():
 
         shard_ids = [item[0] for item in batch]
         attempts = {item[0]: item[1] for item in batch}
+        claim_tokens = {item[0]: item[2] for item in batch}
         print(f"JQL_BATCH_START owner={owner} shards={','.join(map(str, shard_ids))}", flush=True)
         command = [
             sys.executable, str(helper),
@@ -375,17 +383,17 @@ def main():
             if process.poll() is not None:
                 break
             if time.monotonic() >= next_renewal:
-                renew_claim(repo, branch, token, run_id, owner, shard_ids[0])
+                renew_claim(repo, branch, token, run_id, owner, shard_ids[0], claim_tokens[shard_ids[0]])
                 print(f"JQL_LEASE_RENEWED shard={shard_ids[0]} owner={owner}", flush=True)
                 next_renewal = time.monotonic() + renew_every
         return_code = process.returncode
         success = return_code == 0
         outcomes = [
-            {"shard": shard, "ok": success,
+            {"shard": shard, "ok": success, "claim_token": claim_tokens[shard],
              "reason": f"shard scorer exit={return_code}; attempts={attempts[shard]}"}
             for shard in shard_ids
         ]
-        batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}-worker-{replica}"
+        batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}-worker-{replica}-{claim_tokens[shard_ids[0]]}"
         staged = args.output_dir / "_staging" / batch_tag
         if success:
             for path in staged.iterdir():
