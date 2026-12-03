@@ -203,6 +203,19 @@ long_numeric_min_digits = 9
 
 [jql]
 enabled = true
+# All queue, matrix, concurrency and worker-time controls live here.
+logical_shards = 256
+matrix_cells = 128
+max_parallel_workers = 20
+reserved_watchdog_cells = 4
+queue_batch_size = 4
+queue_lease_minutes = 60
+queue_cas_retries = 180
+queue_max_attempts = 3
+batch_work_budget_minutes = 45
+batch_start_reserve_seconds = 60
+queue_control_torch_threads = 1
+queue_control_torch_interop_threads = 1
 judges = ["gemma", "mistral", "llama"]
 # JQL heads were not trained on these target labels; score them but flag them as out-of-training-domain.
 out_of_training_languages = ["ar", "ja", "ko", "zh", "nb", "nn"]
@@ -266,7 +279,7 @@ terminal_punctuation = "record_flag_only"
 [execution]
 # Acquisition is scheduled in bounded file batches. Counts are post-filter, post-dedup.
 acquisition_files_per_batch = 1
-acquisition_max_parallel_source_tasks = 20
+acquisition_max_parallel_source_tasks = 4
 acquisition_job_timeout_minutes = 300
 acquisition_global_budget_minutes = 330
 acquisition_safety_margin_minutes = 30
