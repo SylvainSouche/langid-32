@@ -18,12 +18,18 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from langid32.settings import load_config
+
 API = "https://api.github.com"
 QUEUE = ".github/jql-shard-queue.json"
 BATCH_SIZE = 4
-LEASE_SECONDS = 45 * 60
+LEASE_SECONDS = 60 * 60
 CAS_RETRIES = 180
 MAX_ATTEMPTS = 3
+BATCH_WORK_BUDGET_SECONDS = 45 * 60
+BATCH_START_RESERVE_SECONDS = 60
 
 
 def request(method, path, token, payload=None):
@@ -119,6 +125,7 @@ def initialize(repo, branch, token, run_id, total):
         "total_shards": total,
         "batch_size": BATCH_SIZE,
         "lease_seconds": LEASE_SECONDS,
+        "batch_work_budget_seconds": BATCH_WORK_BUDGET_SECONDS,
         "max_attempts": MAX_ATTEMPTS,
         "claims": {},
         "completed": {},
@@ -228,16 +235,34 @@ def main():
     parser.add_argument("--shards-dir", type=Path, default=Path("jql-work/out/jql-shards"))
     parser.add_argument("--output-dir", type=Path, default=Path("jql-worker-results"))
     parser.add_argument("--config", type=Path, default=Path(os.environ.get("LANGID32_CONFIG", "config/langid32.toml")))
-    parser.add_argument("--total-shards", type=int, default=256)
-    parser.add_argument("--max-seconds", type=int, default=3600)
-    parser.add_argument("--torch-threads", type=int, default=int(os.environ.get("JQL_TORCH_THREADS", "1")))
+    parser.add_argument("--total-shards", type=int)
+    parser.add_argument("--max-seconds", type=int)
+    parser.add_argument("--torch-threads", type=int)
     parser.add_argument("--job-started-epoch", type=float, default=float(os.environ.get("JQL_JOB_STARTED_EPOCH", str(time.time()))))
-    parser.add_argument("--work-budget-minutes", type=int, default=int(os.environ.get("JQL_WORK_BUDGET_MINUTES", "350")))
+    parser.add_argument("--work-budget-minutes", type=int)
     parser.add_argument("--watchdog-reference", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_REFERENCE", "20")))
     parser.add_argument("--watchdog-fraction", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_FRACTION", "0.1")))
     parser.add_argument("--watchdog-window-seconds", type=int, required=False, default=int(os.environ.get("JQL_SLOW_SHARD_WINDOW_SECONDS", "60")))
     parser.add_argument("--watchdog-consecutive-windows", type=int, required=False, default=int(os.environ.get("JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS", "2")))
     args = parser.parse_args()
+    config = load_config(args.config)
+    jql = config["jql"]
+    global BATCH_SIZE, LEASE_SECONDS, CAS_RETRIES, MAX_ATTEMPTS
+    global BATCH_WORK_BUDGET_SECONDS, BATCH_START_RESERVE_SECONDS
+    BATCH_SIZE = int(jql["queue_batch_size"])
+    LEASE_SECONDS = int(jql["queue_lease_minutes"]) * 60
+    CAS_RETRIES = int(jql["queue_cas_retries"])
+    MAX_ATTEMPTS = int(jql["queue_max_attempts"])
+    BATCH_WORK_BUDGET_SECONDS = int(jql["batch_work_budget_minutes"]) * 60
+    BATCH_START_RESERVE_SECONDS = int(jql["batch_start_reserve_seconds"])
+    args.total_shards = args.total_shards if args.total_shards is not None else int(jql["logical_shards"])
+    args.max_seconds = args.max_seconds if args.max_seconds is not None else int(jql["max_seconds"])
+    args.torch_threads = args.torch_threads if args.torch_threads is not None else int(jql["cpu_torch_threads"])
+    args.work_budget_minutes = args.work_budget_minutes if args.work_budget_minutes is not None else int(jql["job_timeout_minutes"]) - int(jql["upload_buffer_minutes"])
+    if args.total_shards < 1 or args.max_seconds < 1 or args.torch_threads < 1:
+        raise SystemExit("Invalid JQL shard count, scoring limit or torch thread count")
+    if BATCH_SIZE < 1 or LEASE_SECONDS <= BATCH_WORK_BUDGET_SECONDS:
+        raise SystemExit("Invalid JQL queue batch size or lease/work-budget relationship")
 
     repo = os.environ["GITHUB_REPOSITORY"]
     token = os.environ["GH_TOKEN"]
@@ -289,7 +314,7 @@ def main():
     started = time.monotonic()
     budget_deadline = args.job_started_epoch + args.work_budget_minutes * 60
 
-    while time.time() + 40 * 60 + 60 < budget_deadline:
+    while time.time() + BATCH_WORK_BUDGET_SECONDS + BATCH_START_RESERVE_SECONDS < budget_deadline:
         status, batch, wait_until = claim_batch(repo, branch, token, run_id, owner)
         if status == "done":
             summary["exit_reason"] = "queue_empty"
@@ -311,7 +336,7 @@ def main():
             "--worker-tag", str(replica),
             "--max-seconds", str(args.max_seconds),
             "--torch-threads", str(args.torch_threads),
-            "--work-budget-seconds", str(40 * 60),
+            "--work-budget-seconds", str(BATCH_WORK_BUDGET_SECONDS),
             "--watchdog-reference", str(args.watchdog_reference),
             "--watchdog-fraction", str(args.watchdog_fraction),
             "--watchdog-window-seconds", str(args.watchdog_window_seconds),
