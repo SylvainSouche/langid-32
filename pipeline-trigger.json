@@ -1,11 +1,11 @@
 {
   "run_mode": "clean_full_pipeline",
-  "nonce": "release-full-20261202-parlamint-retry3",
-  "config_sha256": "d2fe852c585794e9549ef0133e769478219b154e57fe825d3356c0797cff5c04",
-  "source_register_sha256": "d0ab6956e4a45a19fe690cb4dc48ddd70c3950e491673bada964744d1c5b233d",
-  "pipeline_contract_sha256": "2c0d92d07dc0792992679bd731e1261cf721ea9eb0884c67ce4d164cbe4204a9",
+  "nonce": "debug-full-20261203-1617-jql21",
+  "config_sha256": "89417f08d3e00ae284724ef6e0caac1bdfefb6d903372f55c7de649edeb519df",
+  "source_register_sha256": "19f0fc8bda0af5ac43ecae373c74ba7651de8e6f56400552bf9b4bc11caf7fb0",
+  "pipeline_contract_sha256": "655cc0bf836dd24f00db19251862a4ae0ad3de6bcb3e437e4f30d4f603bc3509",
   "artifact_reuse": false,
   "final_selection": "deferred",
   "privacy_review_required": true,
-  "config_path": "config/langid32.toml"
+  "config_path": "config/langid32-debug.toml"
 }
