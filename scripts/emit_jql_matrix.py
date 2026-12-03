@@ -18,7 +18,7 @@ def main() -> None:
     upload_buffer = int(jql["upload_buffer_minutes"])
     budget = timeout - upload_buffer
     values = {
-        "matrix_cells": cells, "max_parallel_workers": parallel,
+        "matrix_cells": cells, "max_parallel_workers": parallel, "max_parallel": parallel,
         "reserved_watchdog_cells": watchdogs, "reserved_watchdog_start": cells-watchdogs,
         "logical_shards": shards, "queue_batch_size": int(jql["queue_batch_size"]),
         "queue_lease_minutes": int(jql["queue_lease_minutes"]),
