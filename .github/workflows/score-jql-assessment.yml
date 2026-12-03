@@ -478,7 +478,12 @@ jobs:
           from pathlib import Path
           state = json.loads(Path("jql-queue.json").read_text())
           expected = int(os.environ["EXPECTED_SHARDS"])
-          completed = set(state.get("completed", {}))
+          # Preserve the queue records: each completed shard maps to the
+          # accepted fencing-token record used to authenticate its artifact.
+          completed_records = state.get("completed", {})
+          if not isinstance(completed_records, dict):
+              raise SystemExit("JQL queue completed records must be an object")
+          completed = set(completed_records)
           failed = state.get("failed", {})
           claims = state.get("claims", {})
           missing = sorted(set(map(str, range(expected))) - completed)
@@ -494,7 +499,7 @@ jobs:
               claim_token = manifest.get("claim_token")
               # Ignore immutable artifacts from expired/stale attempts. They
               # are retained for diagnosis but removed from the merge input.
-              if shard not in completed or not claim_token or completed[shard].get("claim_token") != claim_token:
+              if shard not in completed or not claim_token or completed_records[shard].get("claim_token") != claim_token:
                   manifest_path.parent.resolve().relative_to(Path("ratings").resolve())
                   import shutil
                   shutil.rmtree(manifest_path.parent)
