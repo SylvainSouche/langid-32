@@ -109,7 +109,9 @@ jobs:
           config_path="$(jq -r '.config_path' "$manifest")"
           config_sha256="$(jq -r '.policy_hashes.config_sha256' "$manifest")"
           profile="$(jq -r '.profile' "$manifest")"
-          if [[ "$profile" == "debug" ]]; then
+          if [[ "$profile" == "test" ]]; then
+            test "$config_path" = "config/langid32-test.toml"
+          elif [[ "$profile" == "debug" ]]; then
             test "$config_path" = "config/langid32-debug.toml"
           elif [[ "$profile" == "release" ]]; then
             test "$config_path" = "config/langid32.toml"
@@ -232,6 +234,24 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
         run: python scripts/jql_queue_worker.py --init --config "$LANGID32_CONFIG"
+
+  supervise:
+    needs: [prepare, initialize]
+    name: JQL queue supervisor
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.prepare.outputs.job_timeout_minutes) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.code_sha }}
+      - name: Monitor shard ownership, lease expiry and worker completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          EXPECTED_SHARDS: ${{ needs.prepare.outputs.logical_shards }}
+          SUPERVISOR_TIMEOUT_MINUTES: ${{ needs.prepare.outputs.work_budget_minutes }}
+        run: python scripts/jql_supervisor.py
 
   score:
     needs: [prepare, initialize]
@@ -402,7 +422,7 @@ jobs:
 
   merge:
     if: ${{ always() && needs.prepare.result == 'success' && needs.initialize.result == 'success' }}
-    needs: [prepare, initialize, score]
+    needs: [prepare, initialize, score, supervise]
     runs-on: ubuntu-latest
     env:
       LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
@@ -463,6 +483,26 @@ jobs:
           claims = state.get("claims", {})
           missing = sorted(set(map(str, range(expected))) - completed)
           extra = sorted(completed - set(map(str, range(expected))))
+          # The queue's accepted fencing token is authoritative. Uploaded
+          # outputs from expired/stale attempts are ignored; missing accepted
+          # artifacts fail the merge rather than silently using another try.
+          manifests = list(Path("ratings").rglob("*.csv.manifest.json"))
+          accepted = {}
+          for manifest_path in manifests:
+              manifest = json.loads(manifest_path.read_text())
+              shard = str(manifest.get("shard_index", -1))
+              claim_token = manifest.get("claim_token")
+              # Ignore immutable artifacts from expired/stale attempts. They
+              # are retained for diagnosis but removed from the merge input.
+              if shard not in completed or not claim_token or completed[shard].get("claim_token") != claim_token:
+                  manifest_path.parent.resolve().relative_to(Path("ratings").resolve())
+                  import shutil
+                  shutil.rmtree(manifest_path.parent)
+                  continue
+              if shard in accepted:
+                  raise SystemExit(f"Duplicate accepted uploaded output for shard {shard}")
+              accepted[shard] = claim_token
+          missing_artifacts = sorted(set(map(str, range(expected))) - set(accepted))
           report = {
               "run_id": state.get("run_id"),
               "expected_shards": expected,
@@ -470,6 +510,8 @@ jobs:
               "completed_shards": len(completed),
               "failed_shards": len(failed),
               "active_leases": len(claims),
+              "accepted_artifacts": len(accepted),
+              "missing_artifacts": missing_artifacts,
               "missing": missing,
               "extra": sorted(extra),
           }
@@ -477,7 +519,7 @@ jobs:
           if str(state.get("run_id")) != os.environ["GITHUB_RUN_ID"]:
               raise SystemExit("JQL queue belongs to a different workflow run")
           if (int(state.get("total_shards", -1)) != expected or missing or extra
-                  or failed or claims or len(completed) != expected):
+                  or failed or claims or len(completed) != expected or missing_artifacts):
               raise SystemExit("JQL FIFO queue is incomplete or contains failed/leased shards")
           PY
       - name: Restore assessment and validate complete three-judge coverage

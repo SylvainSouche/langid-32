@@ -117,9 +117,31 @@ Operational values currently recorded in `config/langid32.toml`:
 
 The shared acquisition budget plus reserve must remain within six hours. The JQL six-hour ceiling is also binding; do not reinterpret it as permission for a single six-hour uninterruptible job. Use small batches and resumable outputs.
 
+## JQL shard publication and retry fencing
+
+Each scored shard is published under an immutable attempt path:
+`_published/shard-NN/<claim-token>/`. Its manifest records the logical shard
+index and the same unique claim token used by the queue lease. The queue's
+completed record retains that accepted token. A stale worker cannot complete a
+reclaimed shard, and its attempt-specific files cannot overwrite the newer
+attempt's files.
+
+Before merge, the workflow compares every downloaded manifest with the queue's
+accepted token. Artifacts from stale attempts are excluded from merge input;
+duplicate accepted outputs, missing accepted outputs, unresolved queue entries,
+or failed shards block merge. The merge reader traverses the immutable
+directory layout and validates per-shard provenance and coverage.
+
+The queue completion record is written after local immutable publication and
+before the GitHub artifact upload action. Therefore an artifact-upload failure
+is not treated as successful final output: the merge gate fails because the
+accepted shard artifact is missing. This protects correctness, although upload
+failure does not currently roll the completed queue entry back for automatic
+reassignment; that requires a post-upload queue-finalization phase.
+
 ## 5. Implementation audit baseline and current status
 
-The `config/langid32-debug.toml` profile is a bounded end-to-end validation configuration, not a different corpus scope: it keeps all 34 labels and all in-scope source rules while reducing every source quota to 200; final per-language selection remains deferred. The staged workflow selects the profile through `LANGID32_CONFIG`. The preflight manifest records the exact config path and SHA-256; downstream JQL retrieves and verifies that same file from the source run, so its profile cannot drift. For release, change `LANGID32_CONFIG` in `.github/workflows/langid32-pipeline.yml` to `config/langid32.toml`. The release configuration retains 20,000 per original source/language, as defined centrally, and no final per-language count.
+The `config/langid32-test.toml` profile is the smallest acquisition smoke-test profile: it keeps all 34 labels and all in-scope source rules, sets each source/language quota to 10, and lowers the waiting-source minimum-retained diagnostic threshold to 1 so sparse or empty source tasks are reported rather than mistaken for a quota failure. It retains the same JQL runtime and watchdog metrics as debug. The `config/langid32-debug.toml` profile is the bounded end-to-end validation configuration: it keeps all 34 labels and all in-scope source rules while reducing every source quota to 200; final per-language selection remains deferred. The staged workflow selects the profile through `LANGID32_CONFIG`. The preflight manifest records the exact config path and SHA-256; downstream JQL retrieves and verifies that same file from the source run, so its profile cannot drift. For release, change `LANGID32_CONFIG` in `.github/workflows/langid32-pipeline.yml` to `config/langid32.toml`. The release configuration retains 20,000 per original source/language, as defined centrally, and no final per-language count.
 
 The original audit baseline was `main` commit `1e6f8319b6cfd102c650c3b516cc4583d0d42730` on 2026-11-26. That baseline was not operational. The findings below record the corrections subsequently made on `main`; they do **not** claim a successful real-data end-to-end run.
 

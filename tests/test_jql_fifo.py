@@ -1,6 +1,16 @@
 from __future__ import annotations
 
 from scripts import jql_queue_worker as queue
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def configure_queue_globals(monkeypatch):
+    monkeypatch.setattr(queue, "BATCH_SIZE", 1, raising=False)
+    monkeypatch.setattr(queue, "LEASE_SECONDS", 3600, raising=False)
+    monkeypatch.setattr(queue, "CAS_RETRIES", 180, raising=False)
+    monkeypatch.setattr(queue, "MAX_ATTEMPTS", 3, raising=False)
+    monkeypatch.setattr(queue, "BATCH_WORK_BUDGET_SECONDS", 21000, raising=False)
 
 
 def _memory_mutate(state):
@@ -25,10 +35,10 @@ def test_jql_queue_claims_batches_in_fifo_order_without_overlap(monkeypatch):
     status2, batch2, _ = queue.claim_batch("repo", "main", "token", "run-1", "worker-b")
 
     assert status1 == status2 == "claimed"
-    assert [shard for shard, _ in batch1] == list(range(4))
-    assert [shard for shard, _ in batch2] == list(range(4, 8))
-    assert set(shard for shard, _ in batch1).isdisjoint(shard for shard, _ in batch2)
-    assert len(state["claims"]) == 8
+    assert [shard for shard, _, _ in batch1] == [0]
+    assert [shard for shard, _, _ in batch2] == [1]
+    assert set(shard for shard, _, _ in batch1).isdisjoint(shard for shard, _, _ in batch2)
+    assert len(state["claims"]) == 2
 
 
 def test_jql_queue_releases_failed_batch_for_fresh_runner(monkeypatch):
@@ -46,15 +56,15 @@ def test_jql_queue_releases_failed_batch_for_fresh_runner(monkeypatch):
     assert status == "claimed"
     queue.finish_batch(
         "repo", "main", "token", "run-2", "worker-a",
-        [{"shard": shard, "ok": False, "reason": "watchdog"} for shard, _ in batch],
+        [{"shard": shard, "ok": False, "claim_token": claim_token, "reason": "watchdog"} for shard, _, claim_token in batch],
     )
     assert not state["claims"]
     assert not state["failed"]
 
     status, retry, _ = queue.claim_batch("repo", "main", "token", "run-2", "worker-b")
     assert status == "claimed"
-    assert [shard for shard, _ in retry] == [0, 1]
-    assert all(attempt == 2 for _, attempt in retry)
+    assert [shard for shard, _, _ in retry] == [0]
+    assert all(attempt == 2 for _, attempt, _ in retry)
 
 
 def test_jql_queue_marks_third_failed_attempt_terminal(monkeypatch):
@@ -73,13 +83,51 @@ def test_jql_queue_marks_third_failed_attempt_terminal(monkeypatch):
         assert status == "claimed"
         queue.finish_batch(
             "repo", "main", "token", "run-3", worker,
-            [{"shard": 0, "ok": False, "reason": "test failure"}],
+            [{"shard": 0, "ok": False, "claim_token": batch[0][2], "reason": "test failure"}],
         )
 
     assert "0" in state["failed"]
     status, batch, _ = queue.claim_batch("repo", "main", "token", "run-3", "worker-d")
     assert status == "done"
     assert batch == []
+
+
+def test_stale_claim_token_cannot_renew_or_finish_reclaimed_shard(monkeypatch):
+    state = {
+        "run_id": "run-fence", "total_shards": 1,
+        "claims": {}, "completed": {}, "failed": {}, "attempts": {},
+    }
+    monkeypatch.setattr(queue, "mutate", _memory_mutate(state))
+    _, first, _ = queue.claim_batch("repo", "main", "token", "run-fence", "worker-a")
+    stale_token = first[0][2]
+    state["claims"]["0"]["expires_at"] = 0
+    _, second, _ = queue.claim_batch("repo", "main", "token", "run-fence", "worker-b")
+    fresh_token = second[0][2]
+    assert fresh_token != stale_token
+
+    with pytest.raises(RuntimeError, match="fencing token"):
+        queue.renew_claim("repo", "main", "token", "run-fence", "worker-a", 0, stale_token)
+    with pytest.raises(RuntimeError, match="fencing token"):
+        queue.finish_batch("repo", "main", "token", "run-fence", "worker-a", [
+            {"shard": 0, "ok": True, "claim_token": stale_token, "reason": "stale"}
+        ])
+    assert "0" not in state["completed"]
+    assert state["claims"]["0"]["claim_token"] == fresh_token
+
+
+def test_successful_queue_completion_records_the_accepted_fencing_token(monkeypatch):
+    state = {
+        "run_id": "run-accepted", "total_shards": 1,
+        "claims": {}, "completed": {}, "failed": {}, "attempts": {},
+    }
+    monkeypatch.setattr(queue, "mutate", _memory_mutate(state))
+    _, batch, _ = queue.claim_batch("repo", "main", "token", "run-accepted", "worker-a")
+    claim_token = batch[0][2]
+    queue.finish_batch("repo", "main", "token", "run-accepted", "worker-a", [
+        {"shard": 0, "ok": True, "claim_token": claim_token, "reason": ""},
+    ])
+    assert state["completed"]["0"]["claim_token"] == claim_token
+    assert "0" not in state["claims"]
 
 
 def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tmp_path, monkeypatch):
@@ -139,9 +187,10 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         "--output-dir", str(output_dir),
         "--config", str(tmp_path / "config.toml"),
         "--worker-tag", "3",
+        "--claim-token", "claim-test-0001",
         "--max-seconds", "3600",
         "--torch-threads", "4",
-        "--work-budget-seconds", "2700",
+        "--work-budget-seconds", "21000",
         "--watchdog-reference", "20",
         "--watchdog-fraction", "0.1",
         "--watchdog-window-seconds", "60",
@@ -158,6 +207,8 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         manifest = json.loads(manifest_path.read_text())
         input_path = shards_dir / f"shard-{shard_index:02d}.parquet"
         assert manifest["input_file"] == input_path.name
+        assert manifest["shard_index"] == shard_index
+        assert manifest["claim_token"] == "claim-test-0001"
         assert manifest["input_sha256"] == hashlib.sha256(input_path.read_bytes()).hexdigest()
         assert manifest["input_rows"] == manifest["scored_rows"] == 2
     assert not list((output_dir / "_work").rglob("batch-input.parquet"))

@@ -14,7 +14,7 @@ def test_central_acquisition_policy_is_six_hour_safe():
     validate_acquisition_policy(config)
     execution = config["execution"]
     assert execution["acquisition_files_per_batch"] == 1
-    assert execution["acquisition_max_parallel_source_tasks"] == 4
+    assert execution["acquisition_max_parallel_source_tasks"] == 20
     assert execution["acquisition_global_budget_minutes"] + execution["acquisition_safety_margin_minutes"] <= 360
 
 

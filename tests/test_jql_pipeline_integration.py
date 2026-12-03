@@ -95,6 +95,8 @@ def test_full_candidate_to_global_jql_pruning_contract(tmp_path):
             })
         manifest = {
             "schema_version": 1,
+            "shard_index": index,
+            "claim_token": f"test-claim-{index}",
             "pipeline_source_sha": "f" * 40,
             "pipeline_source_run_id": "123456",
             "input_file": shard["file"],

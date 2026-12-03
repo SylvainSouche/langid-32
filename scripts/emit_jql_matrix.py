@@ -38,14 +38,12 @@ def main() -> None:
         raise SystemExit("Invalid JQL matrix, concurrency or watchdog configuration")
     if shards < 1 or values["queue_batch_size"] < 1:
         raise SystemExit("JQL shard and queue batch sizes must be positive")
-    if values["queue_lease_minutes"]*60 <= values["batch_work_budget_minutes"]*60:
-        raise SystemExit("JQL queue lease must exceed the batch work budget")
     if values["queue_cas_retries"] < 1 or values["queue_max_attempts"] < 1:
         raise SystemExit("JQL queue retry limits must be positive")
     if values["batch_work_budget_minutes"] < 1 or values["batch_start_reserve_seconds"] < 0:
         raise SystemExit("Invalid JQL batch time budget")
-    if timeout <= upload_buffer or budget < values["batch_work_budget_minutes"]:
-        raise SystemExit("JQL worker budget cannot fit one complete batch")
+    if timeout <= upload_buffer or budget < 1:
+        raise SystemExit("JQL worker budget must leave time for result upload")
     if values["worker_torch_threads"] < 1 or values["max_seconds"] < 1:
         raise SystemExit("JQL inference thread count and scoring limit must be positive")
     values["matrix"] = {"include": [{"index": i} for i in range(cells)]}

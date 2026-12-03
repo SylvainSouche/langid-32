@@ -57,24 +57,35 @@ def test_cpu_bfloat16_regression_head_operations_are_supported():
 
 
 
-def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
+def test_jql_fifo_worker_pool_uses_configured_single_shard_leases():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/score-jql-assessment.yml").read_text(encoding="utf-8")
     matrix = (root / "scripts/emit_jql_matrix.py").read_text(encoding="utf-8")
     worker = (root / "scripts/jql_queue_worker.py").read_text(encoding="utf-8")
     batch = (root / "scripts/score_jql_batch.py").read_text(encoding="utf-8")
-    assert '"logical_shards": shards' in matrix
-    assert '"matrix_cells": cells' in matrix
-    assert '"reserved_watchdog_cells": watchdogs' in matrix
-    assert '"max_parallel_workers": parallel' in matrix
-    assert 'BATCH_SIZE = 4' in worker
-    assert 'LEASE_SECONDS = 60 * 60' in worker
-    assert 'MAX_ATTEMPTS = 3' in worker
+    from langid32.settings import load_config
+    config = load_config(root / "config/langid32.toml")["jql"]
+    assert config["logical_shards"] == 256
+    assert config["matrix_cells"] == 128
+    assert config["reserved_watchdog_cells"] == 4
+    assert config["max_parallel_workers"] == 20
+    assert config["queue_batch_size"] == 1
+    assert config["queue_lease_minutes"] == 60
+    assert config["queue_max_attempts"] == 3
+    assert 'int(jql["logical_shards"])' in matrix
+    assert 'int(jql["matrix_cells"])' in matrix
+    assert 'int(jql["max_parallel_workers"])' in matrix
+    assert 'BATCH_SIZE != 1' in worker
+    assert 'int(jql["queue_batch_size"])' in worker
     assert "JQL_QUEUE_ALL_DONE" in worker
+    assert '"claim_token": item["claim_token"]' in worker
+    assert '"_published"' in worker
     assert "score_jql_batch.py" in worker
+    assert "--work-budget-seconds" in worker
     assert "batch-input.parquet" in batch
     assert "score_jql_parquet.py" in batch
     assert "JQL_BATCH_COMPLETE" in batch
+    assert '"claim_token": args.claim_token' in batch
     assert "Verify the shared FIFO queue completed every logical shard exactly once" in workflow
     assert "always() && needs.prepare.result == 'success' && needs.initialize.result == 'success'" in workflow
     assert "continue-on-error: true" in workflow.split("\n  score:\n", 1)[1].split("\n  merge:\n", 1)[0]
@@ -83,7 +94,6 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     assert "Exclude EPYC 9V74 and preflight BF16 ISA" in workflow
     assert "Check whether an unleased JQL batch remains" in workflow
     assert "fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)" in workflow
-
 
 def test_jql_scorer_retains_resumable_invocation_and_watchdog_limits():
     root = Path(__file__).resolve().parents[1]
@@ -104,7 +114,7 @@ def test_jql_jobs_use_current_scoring_code_but_exact_source_run_config():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/score-jql-assessment.yml").read_text(encoding="utf-8")
     assert "code_sha: ${{ github.sha }}" in workflow
-    assert workflow.count("ref: ${{ needs.prepare.outputs.code_sha }}") == 3
+    assert workflow.count("ref: ${{ needs.prepare.outputs.code_sha }}") == 4
     assert "source_sha: ${{ steps.source.outputs.head_sha }}" in workflow
     assert workflow.count('git show "$SOURCE_SHA:$CONFIG_PATH" > "$CONFIG_PATH"') == 2
     assert 'git show "$SOURCE_SHA:$config_path" > "$config_path"' in workflow
@@ -126,7 +136,7 @@ def test_downstream_jql_jobs_delete_decrypted_text_after_upload():
 
 def test_slow_shard_watchdog_is_enabled_at_two_rows_per_second_in_both_profiles():
     root = Path(__file__).resolve().parents[1]
-    for name in ("langid32-debug.toml", "langid32.toml"):
+    for name in ("langid32-test.toml", "langid32-debug.toml", "langid32.toml"):
         config = (root / "config" / name).read_text(encoding="utf-8")
         assert "slow_shard_reference_rows_per_second = 20.0" in config
         assert "slow_shard_min_fraction = 0.10" in config
@@ -139,22 +149,22 @@ def test_slow_shard_watchdog_is_enabled_at_two_rows_per_second_in_both_profiles(
 
 
 
-def test_watchdog_limits_come_from_scoring_revision_and_are_passed_explicitly():
+def test_watchdog_limits_are_loaded_from_config_and_passed_explicitly():
     root = Path(__file__).resolve().parents[1]
-    workflow = (root / ".github/workflows/score-jql-assessment.yml").read_text(encoding="utf-8")
-    assert 'git show "$CODE_SHA:$CONFIG_PATH" > watchdog-config.toml' in workflow
-    assert 'watchdog_reference: ${{ steps.watchdog.outputs.reference }}' in workflow
     worker = (root / "scripts/jql_queue_worker.py").read_text(encoding="utf-8")
     batch = (root / "scripts/score_jql_batch.py").read_text(encoding="utf-8")
-    assert "JQL_SLOW_SHARD_REFERENCE" in worker
-    assert "JQL_SLOW_SHARD_FRACTION" in worker
-    assert "JQL_SLOW_SHARD_WINDOW_SECONDS" in worker
-    assert "JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS" in worker
+    assert 'jql["slow_shard_reference_rows_per_second"]' in worker
+    assert 'jql["slow_shard_min_fraction"]' in worker
+    assert 'jql["slow_shard_window_seconds"]' in worker
+    assert 'jql["slow_shard_consecutive_windows"]' in worker
+    assert "--watchdog-reference" in worker
+    assert "--watchdog-fraction" in worker
+    assert "--watchdog-window-seconds" in worker
+    assert "--watchdog-consecutive-windows" in worker
     assert '--slow-shard-reference-rows-per-second' in batch
     assert '--slow-shard-min-fraction' in batch
     assert '--slow-shard-window-seconds' in batch
     assert '--slow-shard-consecutive-windows' in batch
-
 
 def test_jql_scorer_emits_privacy_safe_batch_and_minute_resource_telemetry():
     root = Path(__file__).resolve().parents[1]

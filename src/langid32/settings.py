@@ -32,7 +32,7 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
         raise ValueError("Acquisition must apply quality and privacy filters before quota accounting")
     profile = config.get("profile", {})
     profile_name = profile.get("name", "release")
-    approved_profiles = {"debug": 200, "release": 20000}
+    approved_profiles = {"test": 10, "debug": 200, "release": 20000}
     if profile_name not in approved_profiles:
         raise ValueError(f"Unknown acquisition profile: {profile_name!r}")
     expected_target = approved_profiles[profile_name]
@@ -82,7 +82,7 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
 def validate_jql_policy(config: dict[str, Any]) -> None:
     """Lock the accepted full-pool JQL policy and deferred final-selection boundary."""
     profile_name = config.get("profile", {}).get("name", "release")
-    expected_target = {"debug": 200, "release": 20000}[profile_name]
+    expected_target = {"test": 10, "debug": 200, "release": 20000}[profile_name]
     jql = config["jql"]
     expected_judges = ["gemma", "mistral", "llama"]
     if jql.get("enabled") is not True or jql.get("judges") != expected_judges:
