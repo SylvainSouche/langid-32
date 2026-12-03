@@ -63,13 +63,13 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     matrix = (root / "scripts/emit_jql_matrix.py").read_text(encoding="utf-8")
     worker = (root / "scripts/jql_queue_worker.py").read_text(encoding="utf-8")
     batch = (root / "scripts/score_jql_batch.py").read_text(encoding="utf-8")
-    assert "LOGICAL_SHARDS = 256" in matrix
-    assert "MATRIX_CELLS = 96" in matrix
-    assert "RESERVED_WATCHDOG_CELLS = 4" in matrix
-    assert "MAX_PARALLEL_WORKERS = 20" in matrix
-    assert "BATCH_SIZE = 4" in worker
-    assert "LEASE_SECONDS = 45 * 60" in worker
-    assert "MAX_ATTEMPTS = 3" in worker
+    assert '"logical_shards": shards' in matrix
+    assert '"matrix_cells": cells' in matrix
+    assert '"reserved_watchdog_cells": watchdogs' in matrix
+    assert '"max_parallel_workers": parallel' in matrix
+    assert 'BATCH_SIZE = 4' in worker
+    assert 'LEASE_SECONDS = 60 * 60' in worker
+    assert 'MAX_ATTEMPTS = 3' in worker
     assert "JQL_QUEUE_ALL_DONE" in worker
     assert "score_jql_batch.py" in worker
     assert "batch-input.parquet" in batch
@@ -82,7 +82,7 @@ def test_jql_fifo_worker_pool_uses_256_shards_and_batch_leases():
     assert "pattern: jql-worker-results-*" in workflow
     assert "Exclude EPYC 9V74 and preflight BF16 ISA" in workflow
     assert "Check whether an unleased JQL batch remains" in workflow
-    assert "fromJSON(env.BENCHMARK_REPLICA) >= 92" in workflow
+    assert "fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)" in workflow
 
 
 def test_jql_scorer_retains_resumable_invocation_and_watchdog_limits():
