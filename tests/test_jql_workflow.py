@@ -95,6 +95,14 @@ def test_jql_fifo_worker_pool_uses_configured_single_shard_leases():
     assert "Check whether an unleased JQL batch remains" in workflow
     assert "fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)" in workflow
 
+def test_jql_merge_validation_preserves_completed_fencing_token_records():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/score-jql-assessment.yml").read_text(encoding="utf-8")
+    assert 'completed_records = state.get("completed", {})' in workflow
+    assert 'completed = set(completed_records)' in workflow
+    assert 'completed_records[shard].get("claim_token") != claim_token' in workflow
+    assert 'completed = set(state.get("completed", {}))' not in workflow
+
 def test_jql_scorer_retains_resumable_invocation_and_watchdog_limits():
     root = Path(__file__).resolve().parents[1]
     scorer = (root / "scripts/score_jql_parquet.py").read_text(encoding="utf-8")
