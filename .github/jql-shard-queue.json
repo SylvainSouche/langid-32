@@ -1,7 +1,8 @@
 {
   "attempts": {
     "0": 1,
-    "1": 1
+    "1": 1,
+    "2": 1
   },
   "batch_size": 1,
   "batch_work_budget_seconds": 21000,
@@ -21,6 +22,14 @@
       "expires_at": 1796338880.2076068,
       "heartbeat_at": 1796335280.2076068,
       "owner": "47211417154-12-6e98b3ab"
+    },
+    "2": {
+      "attempt": 1,
+      "claim_token": "97002c63bbf74cfb9f28103e82a76afe",
+      "claimed_at": 1796335282.3799615,
+      "expires_at": 1796338882.3799615,
+      "heartbeat_at": 1796335282.3799615,
+      "owner": "47211417154-13-d305f54a"
     }
   },
   "completed": {},
