@@ -172,6 +172,7 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         "--output-dir", str(output_dir),
         "--config", str(tmp_path / "config.toml"),
         "--worker-tag", "3",
+        "--claim-token", "claim-test-0001",
         "--max-seconds", "3600",
         "--torch-threads", "4",
         "--work-budget-seconds", "21000",
@@ -191,6 +192,8 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         manifest = json.loads(manifest_path.read_text())
         input_path = shards_dir / f"shard-{shard_index:02d}.parquet"
         assert manifest["input_file"] == input_path.name
+        assert manifest["shard_index"] == shard_index
+        assert manifest["claim_token"] == "claim-test-0001"
         assert manifest["input_sha256"] == hashlib.sha256(input_path.read_bytes()).hexdigest()
         assert manifest["input_rows"] == manifest["scored_rows"] == 2
     assert not list((output_dir / "_work").rglob("batch-input.parquet"))

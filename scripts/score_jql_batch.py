@@ -32,6 +32,7 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--worker-tag", required=True)
+    parser.add_argument("--claim-token", required=True)
     parser.add_argument("--max-seconds", type=int, required=True)
     parser.add_argument("--torch-threads", type=int, required=True)
     parser.add_argument("--work-budget-seconds", type=int, required=True)
@@ -142,6 +143,8 @@ def main() -> int:
             temporary.replace(output_csv)
             shard_manifest = dict(manifest)
             shard_manifest.update({
+                "shard_index": shard_id,
+                "claim_token": args.claim_token,
                 "input_file": shard_path.name,
                 "input_sha256": sha256(shard_path),
                 "input_rows": table.num_rows,

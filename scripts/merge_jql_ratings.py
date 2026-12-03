@@ -31,7 +31,7 @@ def sha256(path: Path, chunk_bytes: int) -> str:
 def read_rating_files(directory: Path) -> tuple[dict[str, dict], dict[str, int]]:
     merged: dict[str, dict] = {}
     file_rows: dict[str, int] = {}
-    files = sorted(directory.glob("*.csv"))
+    files = sorted(directory.rglob("*.csv"))
     if not files:
         raise SystemExit(f"No ratings CSV files found in {directory}")
     for path in files:
@@ -53,7 +53,7 @@ def read_rating_files(directory: Path) -> tuple[dict[str, dict], dict[str, int]]
                 except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                     raise SystemExit(f"Invalid rating row for {row_id} in {path}: {exc}") from exc
                 count += 1
-        file_rows[path.name] = count
+        file_rows[path.relative_to(directory).as_posix()] = count
     return merged, file_rows
 
 
@@ -100,7 +100,7 @@ def read_score_manifests(
     shards_dir: Path,
     expected_shards: int,
 ) -> tuple[dict, list[dict]]:
-    manifests = sorted(directory.glob("*.csv.manifest.json"))
+    manifests = sorted(directory.rglob("*.csv.manifest.json"))
     if len(manifests) != expected_shards or len(file_rows) != expected_shards:
         raise SystemExit(
             f"Expected {expected_shards} completed rating shards and manifests; "
@@ -110,11 +110,15 @@ def read_score_manifests(
     shard_records = []
     manifest_csv_names = set()
     for manifest_path in manifests:
-        csv_name = manifest_path.name.removesuffix(".manifest.json")
+        csv_name = manifest_path.relative_to(directory).as_posix().removesuffix(".manifest.json")
         manifest_csv_names.add(csv_name)
         if csv_name not in file_rows:
             raise SystemExit(f"Missing ratings CSV for manifest {manifest_path.name}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(manifest.get("claim_token"), str) or not manifest["claim_token"]:
+            raise SystemExit(f"Missing fenced claim token in {manifest_path.name}")
+        if int(manifest.get("shard_index", -1)) < 0:
+            raise SystemExit(f"Missing shard index in {manifest_path.name}")
         if int(manifest.get("scored_rows", -1)) != file_rows[csv_name]:
             raise SystemExit(f"Ratings row count does not match manifest {manifest_path.name}")
         if int(manifest.get("input_rows", -1)) != file_rows[csv_name]:
@@ -159,6 +163,8 @@ def read_score_manifests(
             raise SystemExit("JQL shards used different model revisions, checkpoint files or scoring settings")
         shard_records.append({
             "ratings_file": csv_name,
+            "shard_index": int(manifest["shard_index"]),
+            "claim_token": manifest["claim_token"],
             "input_file": input_name,
             "input_sha256": input_hash,
             "input_rows": int(manifest["input_rows"]),
@@ -384,7 +390,7 @@ def main() -> None:
     summary = {
         "rows": len(frame),
         "input_sha256": sha256(args.input, chunk_bytes),
-        "ratings_files": [p.name for p in sorted(args.ratings_dir.glob("*.csv"))],
+        "ratings_files": [p.relative_to(args.ratings_dir).as_posix() for p in sorted(args.ratings_dir.rglob("*.csv"))],
         "model_provenance": model_provenance,
         "split_manifest_sha256": sha256(args.shards_dir / "manifest.json", chunk_bytes),
         "shard_manifests": shard_manifests,

@@ -223,7 +223,7 @@ def finish_batch(repo, branch, token, run_id, owner, outcomes):
             key = str(item["shard"])
             claims.pop(key, None)
             if item["ok"]:
-                completed[key] = {"owner": owner, "completed_at": time.time()}
+                completed[key] = {"owner": owner, "claim_token": item["claim_token"], "completed_at": time.time()}
             elif int(attempts.get(key, 0)) >= MAX_ATTEMPTS:
                 failed[key] = {"reason": item["reason"], "failed_at": time.time()}
         return True, True
@@ -365,6 +365,7 @@ def main():
             "--output-dir", str(args.output_dir),
             "--config", str(args.config),
             "--worker-tag", f"{replica}-{claim_tokens[shard_ids[0]]}",
+            "--claim-token", claim_tokens[shard_ids[0]],
             "--max-seconds", str(args.max_seconds),
             "--torch-threads", str(args.torch_threads),
             "--work-budget-seconds", str(max(90, int(budget_deadline - time.time() - BATCH_START_RESERVE_SECONDS))),
@@ -396,16 +397,17 @@ def main():
         batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}-worker-{replica}-{claim_tokens[shard_ids[0]]}"
         staged = args.output_dir / "_staging" / batch_tag
         if success:
-            for path in staged.iterdir():
-                destination = args.output_dir / path.name
-                if destination.exists():
-                    raise RuntimeError(f"Refusing to overwrite an existing JQL output: {destination.name}")
-                shutil.move(str(path), str(destination))
-            staged.rmdir()
-            try:
-                staged.parent.rmdir()
-            except OSError:
-                pass
+            # Keep each attempt immutable. Merge accepts only the token recorded
+            # by the queue after finish_batch validates current lease ownership.
+            for shard in shard_ids:
+                token_dir = args.output_dir / "_published" / f"shard-{shard:02d}" / claim_tokens[shard]
+                token_dir.mkdir(parents=True, exist_ok=False)
+                for filename in (f"shard-{shard:02d}.csv", f"shard-{shard:02d}.csv.manifest.json"):
+                    source = staged / filename
+                    if not source.is_file():
+                        raise RuntimeError(f"Missing staged output for shard {shard}: {filename}")
+                    shutil.move(str(source), str(token_dir / filename))
+            shutil.rmtree(staged, ignore_errors=True)
             finish_batch(repo, branch, token, run_id, owner, outcomes)
             summary["successful_shards"].extend(shard_ids)
             print(f"JQL_BATCH_FINISHED owner={owner} shards={len(batch)} success=true", flush=True)
