@@ -17,6 +17,8 @@ def _write_manifest(directory, shards_dir, index, *, head_revision="b" * 40, sou
     csv_name = f"shard-{index}.csv"
     manifest = {
         "schema_version": 1,
+        "shard_index": index,
+        "claim_token": f"test-claim-{index}",
         "pipeline_source_sha": "f" * 40,
         "pipeline_source_run_id": source_run_id,
         "input_file": input_name,
