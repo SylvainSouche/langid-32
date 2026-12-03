@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lease FIFO batches of JQL shards; keep results local and upload once per runner."""
+"""Lease individual JQL shards; monitor progress and return slow work for reassignment."""
 from __future__ import annotations
 
 import argparse
@@ -187,6 +187,20 @@ def claim_batch(repo, branch, token, run_id, owner):
     return mutate(repo, branch, token, run_id, operation)
 
 
+def renew_claim(repo, branch, token, run_id, owner, shard):
+    now = time.time()
+
+    def operation(state):
+        lease = state.setdefault("claims", {}).get(str(shard))
+        if not lease or lease.get("owner") != owner:
+            raise RuntimeError(f"JQL shard {shard} lease ownership changed during execution")
+        lease["heartbeat_at"] = now
+        lease["expires_at"] = now + LEASE_SECONDS
+        return True, True
+
+    return mutate(repo, branch, token, run_id, operation)
+
+
 def finish_batch(repo, branch, token, run_id, owner, outcomes):
     def operation(state):
         claims = state.setdefault("claims", {})
@@ -323,7 +337,7 @@ def main():
     started = time.monotonic()
     budget_deadline = args.job_started_epoch + args.work_budget_minutes * 60
 
-    while time.time() + BATCH_WORK_BUDGET_SECONDS + BATCH_START_RESERVE_SECONDS < budget_deadline:
+    while time.time() + BATCH_START_RESERVE_SECONDS < budget_deadline:
         status, batch, wait_until = claim_batch(repo, branch, token, run_id, owner)
         if status == "done":
             summary["exit_reason"] = "queue_empty"
@@ -345,17 +359,30 @@ def main():
             "--worker-tag", str(replica),
             "--max-seconds", str(args.max_seconds),
             "--torch-threads", str(args.torch_threads),
-            "--work-budget-seconds", str(BATCH_WORK_BUDGET_SECONDS),
+            "--work-budget-seconds", str(max(90, int(budget_deadline - time.time() - BATCH_START_RESERVE_SECONDS))),
             "--watchdog-reference", str(args.watchdog_reference),
             "--watchdog-fraction", str(args.watchdog_fraction),
             "--watchdog-window-seconds", str(args.watchdog_window_seconds),
             "--watchdog-consecutive-windows", str(args.watchdog_consecutive_windows),
         ]
-        result = subprocess.run(command, check=False)
-        success = result.returncode == 0
+        # Renew this shard's lease while its scorer is alive. The scorer itself
+        # checks measured rows/second and exits 77 when sustained progress is too slow.
+        process = subprocess.Popen(command)
+        renew_every = max(30, LEASE_SECONDS // 3)
+        next_renewal = time.monotonic() + renew_every
+        while process.poll() is None:
+            time.sleep(min(10, max(1, next_renewal - time.monotonic())))
+            if process.poll() is not None:
+                break
+            if time.monotonic() >= next_renewal:
+                renew_claim(repo, branch, token, run_id, owner, shard_ids[0])
+                print(f"JQL_LEASE_RENEWED shard={shard_ids[0]} owner={owner}", flush=True)
+                next_renewal = time.monotonic() + renew_every
+        return_code = process.returncode
+        success = return_code == 0
         outcomes = [
             {"shard": shard, "ok": success,
-             "reason": f"batch scorer exit={result.returncode}; attempts={attempts[shard]}"}
+             "reason": f"shard scorer exit={return_code}; attempts={attempts[shard]}"}
             for shard in shard_ids
         ]
         finish_batch(repo, branch, token, run_id, owner, outcomes)
@@ -381,11 +408,16 @@ def main():
             shutil.rmtree(staged)
         summary["failed_batches"].append({
             "shards": shard_ids,
-            "exit_code": result.returncode,
+            "exit_code": return_code,
             "attempts": attempts,
         })
-        print(f"JQL_BATCH_FINISHED owner={owner} shards={len(batch)} success=false exit={result.returncode}", flush=True)
-        # Leave this runner immediately. A different matrix cell can take the released lease.
+        print(f"JQL_SHARD_RELEASED owner={owner} shard={shard_ids[0]} exit={return_code}", flush=True)
+        if return_code == 77:
+            summary["exit_reason"] = "retired_slow_progress_warning"
+            summary["warning"] = "Shard throughput stayed below the configured minimum; unfinished work was returned to the queue."
+            print("JQL_WORKER_RETIRED_WARNING: slow shard released for reassignment; exiting successfully", flush=True)
+            break
+        summary["exit_reason"] = "scoring_error"
         break
 
     if "exit_reason" not in summary:
@@ -395,7 +427,7 @@ def main():
     summary["failed_batch_count"] = len(summary["failed_batches"])
     (args.output_dir / f"worker-summary-{os.environ.get('BENCHMARK_REPLICA', 'unknown')}.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print("JQL_WORKER_SUMMARY " + json.dumps(summary, sort_keys=True), flush=True)
-    return 0
+    return 1 if summary.get("exit_reason") == "scoring_error" else 0
 
 
 if __name__ == "__main__":
