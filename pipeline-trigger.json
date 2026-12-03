@@ -1,11 +1,11 @@
 {
   "run_mode": "clean_full_pipeline",
-  "nonce": "debug-full-20261203-1620-jql21-retry1",
-  "config_sha256": "9b30b474ff2ce8346542e7e64818750fb2f31b460c1d72235439253463f7684e",
+  "nonce": "release-full-20261203-2043-b32f4916",
+  "config_sha256": "e2cd4cf57aa4bab66c9d8047e3d55de7c11c0276dc5009a8edc41526bc1e024f",
   "source_register_sha256": "d0ab6956e4a45a19fe690cb4dc48ddd70c3950e491673bada964744d1c5b233d",
   "pipeline_contract_sha256": "9861d9c50e9bd94bc64854a5f6c9666090e7afe871e3441671590e3c50f93199",
   "artifact_reuse": false,
   "final_selection": "deferred",
   "privacy_review_required": true,
-  "config_path": "config/langid32-debug.toml"
+  "config_path": "config/langid32.toml"
 }
