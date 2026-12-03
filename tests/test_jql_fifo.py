@@ -64,7 +64,7 @@ def test_jql_queue_releases_failed_batch_for_fresh_runner(monkeypatch):
     status, retry, _ = queue.claim_batch("repo", "main", "token", "run-2", "worker-b")
     assert status == "claimed"
     assert [shard for shard, _, _ in retry] == [0]
-    assert all(attempt == 2 for _, attempt in retry)
+    assert all(attempt == 2 for _, attempt, _ in retry)
 
 
 def test_jql_queue_marks_third_failed_attempt_terminal(monkeypatch):
