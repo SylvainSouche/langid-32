@@ -19,6 +19,7 @@ def _write_sources(root):
     (root / "out").mkdir()
     (root / "config/langid32.toml").write_text("[project]\nname='test'\n")
     (root / "config/langid32-debug.toml").write_text("[project]\nname='debug-test'\n")
+    (root / "config/langid32-test.toml").write_text("[project]\nname='test-test'\n")
     (root / "docs/source-register.md").write_text("# source register\n")
     (root / "docs/pipeline-contract.md").write_text("# contract\n")
     hashes = {
