@@ -121,3 +121,22 @@ def test_debug_profile_uses_small_source_and_language_targets():
     assert acquisition_target(debug, "gaois_irish_legislation", "ga") == 200
     with pytest.raises(RuntimeError, match="deferred"):
         language_target(debug, "is")
+
+
+def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    test = load_config(root / "config/langid32-test.toml")
+    debug = load_config(root / "config/langid32-debug.toml")
+    assert test["profile"]["name"] == "test"
+    assert test["acquisition"]["first_pass_target_per_source_language"] == 10
+    for source, rule in test["acquisition"]["source_rules"].items():
+        if not rule.get("exclude", False):
+            assert rule.get("target", 10) == 10, source
+    assert test["acquisition"]["source_rules"]["waiting_sources"]["minimum_retained_records"] == 1
+    assert test["jql"] == debug["jql"]
+    assert test["project"]["languages"] == debug["project"]["languages"]
+    assert acquisition_target(test, "gaois_irish_legislation", "ga") == 10
+    with pytest.raises(RuntimeError, match="deferred"):
+        language_target(test, "is")
