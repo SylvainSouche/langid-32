@@ -300,14 +300,6 @@
       "heartbeat_at": 1796318599.0901635,
       "owner": "47156893200-36-9a08211d"
     },
-    "232": {
-      "attempt": 1,
-      "claim_token": "d0126d07950f4a57a0cd6f25ac0c9a89",
-      "claimed_at": 1796318614.3270056,
-      "expires_at": 1796322214.3270056,
-      "heartbeat_at": 1796318614.3270056,
-      "owner": "47156893200-11-da5bc5ae"
-    },
     "234": {
       "attempt": 1,
       "claim_token": "d8040e695c894ca8b3f1e047ba5917a8",
@@ -1067,6 +1059,11 @@
       "claim_token": "78f6af70f6574031b5b698df08c680fc",
       "completed_at": 1796318630.7359586,
       "owner": "47156893200-67-e6da3213"
+    },
+    "232": {
+      "claim_token": "d0126d07950f4a57a0cd6f25ac0c9a89",
+      "completed_at": 1796318634.3344743,
+      "owner": "47156893200-11-da5bc5ae"
     },
     "233": {
       "claim_token": "8cc1e9eb0d794f7794673f6346d5b42b",
