@@ -90,7 +90,7 @@ def test_jql_fifo_worker_pool_uses_configured_single_shard_leases():
     assert "pattern: jql-worker-results-*" in workflow
     assert "Exclude EPYC 9V74 and preflight BF16 ISA" in workflow
     assert "Check whether an unleased JQL batch remains" in workflow
-    assert "fromJSON(env.BENCHMARK_REPLICA) >= 92" in workflow
+    assert "fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)" in workflow
 
 def test_jql_scorer_retains_resumable_invocation_and_watchdog_limits():
     root = Path(__file__).resolve().parents[1]
