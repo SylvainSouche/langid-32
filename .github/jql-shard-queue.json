@@ -1,8 +1,19 @@
 {
-  "attempts": {},
+  "attempts": {
+    "0": 1
+  },
   "batch_size": 1,
   "batch_work_budget_seconds": 21000,
-  "claims": {},
+  "claims": {
+    "0": {
+      "attempt": 1,
+      "claim_token": "30e5f8d6a0ab44bbb08dd3ac0eceeb2e",
+      "claimed_at": 1796335275.774591,
+      "expires_at": 1796338875.774591,
+      "heartbeat_at": 1796335275.774591,
+      "owner": "47211417154-19-6923e9b7"
+    }
+  },
   "completed": {},
   "failed": {},
   "lease_seconds": 3600,
