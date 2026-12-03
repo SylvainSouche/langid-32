@@ -478,7 +478,12 @@ jobs:
           from pathlib import Path
           state = json.loads(Path("jql-queue.json").read_text())
           expected = int(os.environ["EXPECTED_SHARDS"])
-          completed = set(state.get("completed", {}))
+          # Preserve the queue records: each completed shard maps to the
+          # accepted fencing-token record used to authenticate its artifact.
+          completed_records = state.get("completed", {})
+          if not isinstance(completed_records, dict):
+              raise SystemExit("JQL queue completed records must be an object")
+          completed = set(completed_records)
           failed = state.get("failed", {})
           claims = state.get("claims", {})
           missing = sorted(set(map(str, range(expected))) - completed)
