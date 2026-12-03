@@ -140,6 +140,8 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         "--config", str(tmp_path / "config.toml"),
         "--worker-tag", "3",
         "--max-seconds", "3600",
+        "--torch-threads", "4",
+        "--work-budget-seconds", "2700",
         "--watchdog-reference", "20",
         "--watchdog-fraction", "0.1",
         "--watchdog-window-seconds", "60",
