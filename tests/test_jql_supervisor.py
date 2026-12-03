@@ -33,6 +33,15 @@ def _http_error(status, message, headers=None):
     )
 
 
+def _sequence_urlopen(responses):
+    def open_next(*_args, **_kwargs):
+        response = responses.pop(0)
+        if isinstance(response, urllib.error.HTTPError):
+            raise response
+        return response
+    return open_next
+
+
 def test_supervisor_retries_secondary_rate_limit_403(monkeypatch):
     responses = [
         _http_error(
@@ -43,11 +52,15 @@ def test_supervisor_retries_secondary_rate_limit_403(monkeypatch):
         FakeResponse({"ok": True}),
     ]
     sleeps = []
-    monkeypatch.setattr(jql_supervisor.urllib.request, "urlopen", lambda *_a, **_k: responses.pop(0))
+    monkeypatch.setattr(jql_supervisor.urllib.request, "urlopen", _sequence_urlopen(responses))
     monkeypatch.setattr(jql_supervisor.time, "sleep", sleeps.append)
 
     assert jql_supervisor.get("/test", "token") == {"ok": True}
     assert sleeps == [7.0]
+
+
+def _raise_http_error():
+    raise _http_error(403, "Resource not accessible by integration")
 
 
 def test_supervisor_does_not_retry_permission_403(monkeypatch):
@@ -55,7 +68,7 @@ def test_supervisor_does_not_retry_permission_403(monkeypatch):
     monkeypatch.setattr(
         jql_supervisor.urllib.request,
         "urlopen",
-        lambda *_a, **_k: (calls.append(True), _http_error(403, "Resource not accessible by integration"))[1],
+        lambda *_a, **_k: (calls.append(True), _raise_http_error())[1],
     )
     monkeypatch.setattr(jql_supervisor.time, "sleep", lambda _delay: pytest.fail("must not retry"))
 
@@ -74,11 +87,15 @@ def test_supervisor_retries_transient_server_error(monkeypatch):
     assert sleeps == [5.0]
 
 
+def _raise_rate_limit():
+    raise _http_error(429, "Too many requests", {"Retry-After": "30"})
+
+
 def test_supervisor_retry_respects_deadline(monkeypatch):
     monkeypatch.setattr(
         jql_supervisor.urllib.request,
         "urlopen",
-        lambda *_a, **_k: _http_error(429, "Too many requests", {"Retry-After": "30"}),
+        lambda *_a, **_k: _raise_rate_limit(),
     )
     monkeypatch.setattr(jql_supervisor.time, "monotonic", lambda: 100.0)
     monkeypatch.setattr(jql_supervisor.time, "sleep", lambda _delay: pytest.fail("must not sleep past deadline"))
