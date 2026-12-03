@@ -364,7 +364,7 @@ def main():
             "--shard-ids", ",".join(map(str, shard_ids)),
             "--output-dir", str(args.output_dir),
             "--config", str(args.config),
-            "--worker-tag", str(replica),
+            "--worker-tag", f"{replica}-{claim_tokens[shard_ids[0]]}",
             "--max-seconds", str(args.max_seconds),
             "--torch-threads", str(args.torch_threads),
             "--work-budget-seconds", str(max(90, int(budget_deadline - time.time() - BATCH_START_RESERVE_SECONDS))),
