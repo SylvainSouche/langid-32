@@ -203,6 +203,17 @@ long_numeric_min_digits = 9
 
 [jql]
 enabled = true
+# All queue, matrix, concurrency and worker-time controls live here.
+logical_shards = 256
+matrix_cells = 128
+max_parallel_workers = 20
+reserved_watchdog_cells = 4
+queue_batch_size = 4
+queue_lease_minutes = 60
+queue_cas_retries = 180
+queue_max_attempts = 3
+batch_work_budget_minutes = 45
+batch_start_reserve_seconds = 60
 judges = ["gemma", "mistral", "llama"]
 # JQL heads were not trained on these target labels; score them but flag them as out-of-training-domain.
 out_of_training_languages = ["ar", "ja", "ko", "zh", "nb", "nn"]
