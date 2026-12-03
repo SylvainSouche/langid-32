@@ -10,9 +10,37 @@ import urllib.error
 import urllib.request
 
 API = "https://api.github.com"
+RETRYABLE_HTTP_STATUSES = {429, 500, 502, 503, 504}
+RATE_LIMIT_MARKERS = ("rate limit", "secondary rate limit", "abuse detection")
 
 
-def get(path: str, token: str):
+def _error_message(error: urllib.error.HTTPError) -> str:
+    body = error.read().decode("utf-8", errors="replace")
+    try:
+        payload = json.loads(body)
+    except (TypeError, ValueError):
+        return body.strip() or str(error.reason)
+    return str(payload.get("message", body)).strip()
+
+
+def _retry_delay(headers, attempt: int) -> float:
+    retry_after = headers.get("Retry-After")
+    if retry_after:
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            pass
+    reset = headers.get("X-RateLimit-Reset")
+    if reset:
+        try:
+            return max(0.0, float(reset) - time.time())
+        except ValueError:
+            pass
+    return float(min(5 * (2 ** min(attempt, 5)), 120))
+
+
+def get(path: str, token: str, *, deadline: float | None = None):
+    """GET GitHub API data, surviving transient and rate-limit responses."""
     request = urllib.request.Request(
         API + path,
         headers={
@@ -22,8 +50,40 @@ def get(path: str, token: str):
             "User-Agent": "langid32-jql-supervisor",
         },
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read())
+    attempt = 0
+    while True:
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            message = _error_message(error)
+            rate_limited = error.code == 403 and any(
+                marker in message.lower() for marker in RATE_LIMIT_MARKERS
+            )
+            if error.code not in RETRYABLE_HTTP_STATUSES and not rate_limited:
+                raise RuntimeError(
+                    f"GitHub API request failed with HTTP {error.code}: {message}"
+                ) from error
+            delay = _retry_delay(error.headers, attempt)
+            status = error.code
+        except (urllib.error.URLError, TimeoutError) as error:
+            message = str(getattr(error, "reason", error))
+            delay = float(min(5 * (2 ** min(attempt, 5)), 120))
+            status = "network"
+        if deadline is not None and time.monotonic() + delay >= deadline:
+            raise RuntimeError(
+                f"GitHub API remained unavailable (status {status}); "
+                "supervisor deadline would expire during retry"
+            )
+        print(json.dumps({
+            "event": "JQL_SUPERVISOR_API_RETRY",
+            "status": status,
+            "attempt": attempt + 1,
+            "delay_seconds": delay,
+            "message": message[:300],
+        }, sort_keys=True), flush=True)
+        time.sleep(delay)
+        attempt += 1
 
 
 def main() -> int:
@@ -36,7 +96,9 @@ def main() -> int:
 
     while time.monotonic() < deadline:
         queue_response = get(
-            f"/repos/{repo}/contents/.github/jql-shard-queue.json?ref=main", token
+            f"/repos/{repo}/contents/.github/jql-shard-queue.json?ref=main",
+            token,
+            deadline=deadline,
         )
         state = json.loads(base64.b64decode(queue_response["content"]).decode())
         if str(state.get("run_id")) != run_id:
@@ -55,7 +117,9 @@ def main() -> int:
         page = 1
         while True:
             payload = get(
-                f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&page={page}", token
+                f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&page={page}",
+                token,
+                deadline=deadline,
             )
             batch = payload.get("jobs", [])
             jobs.extend(batch)
