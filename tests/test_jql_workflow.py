@@ -87,7 +87,7 @@ def test_jql_fifo_worker_pool_uses_configured_single_shard_leases():
     assert "JQL_BATCH_COMPLETE" in batch
     assert '"claim_token": args.claim_token' in batch
     assert "Verify the shared FIFO queue completed every logical shard exactly once" in workflow
-    assert "always() && needs.prepare.result == 'success' && needs.initialize.result == 'success'" in workflow
+    assert "always() && needs.prepare.result == 'success' && needs.initialize.result == 'success' && needs.supervise.result == 'success'" in workflow
     assert "continue-on-error: true" in workflow.split("\n  score:\n", 1)[1].split("\n  merge:\n", 1)[0]
     assert "jql-worker-results-${{ matrix.index }}" in workflow
     assert "pattern: jql-worker-results-*" in workflow
