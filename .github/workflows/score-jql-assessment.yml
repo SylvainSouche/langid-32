@@ -289,6 +289,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
+          RESERVED_WATCHDOG_START: ${{ needs.prepare.outputs.reserved_watchdog_start }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/jql-shard-queue.json?ref=main" \
@@ -321,17 +322,17 @@ jobs:
               ),
               "unleased_shards": unleased,
               "has_work": has_work,
-              "reserved_watchdog_cell": int(os.environ.get("BENCHMARK_REPLICA", "-1")) >= 92,
+              "reserved_watchdog_cell": int(os.environ.get("BENCHMARK_REPLICA", "-1")) >= int(os.environ["RESERVED_WATCHDOG_START"]),
           }, sort_keys=True))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"has_work={'true' if has_work else 'false'}\n")
           PY
       - uses: actions/checkout@v4
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         with:
           ref: ${{ needs.prepare.outputs.code_sha }}
       - name: Restore and verify exact source-run configuration
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         env:
           SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
           CONFIG_PATH: ${{ needs.prepare.outputs.config_path }}
@@ -346,34 +347,34 @@ jobs:
           echo "Source policy revision: $SOURCE_SHA"
           echo "Source config SHA256 verified: $actual"
       - uses: actions/setup-python@v5
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         with:
           python-version: ${{ needs.prepare.outputs.python_version }}
           cache: pip
       - name: Restore Hugging Face model cache
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         uses: actions/cache@v4
         with:
           path: .cache/huggingface
           key: jql-hf-${{ runner.os }}-arctic-v2-heads-v1
       - name: Install CPU-only inference dependencies
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         run: |
           python -m pip install --upgrade pip
           python -m pip install torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e . -r requirements-jql.txt cryptography psutil
       - uses: actions/download-artifact@v4
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         with:
           name: jql-shards-encrypted
           path: encrypted
       - name: Restore encrypted 256-shard set
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: python scripts/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
       - name: Claim FIFO batches and score each batch with one model initialization
-        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= 92) }}
+        if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         env:
           JQL_JOB_STARTED_EPOCH: ${{ steps.job_clock.outputs.started_epoch }}
         run: |
