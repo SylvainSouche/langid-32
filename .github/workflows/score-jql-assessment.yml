@@ -492,12 +492,15 @@ jobs:
               manifest = json.loads(manifest_path.read_text())
               shard = str(manifest.get("shard_index", -1))
               claim_token = manifest.get("claim_token")
+              # Ignore immutable artifacts from expired/stale attempts. They
+              # are retained for diagnosis but removed from the merge input.
+              if shard not in completed or not claim_token or completed[shard].get("claim_token") != claim_token:
+                  manifest_path.parent.resolve().relative_to(Path("ratings").resolve())
+                  import shutil
+                  shutil.rmtree(manifest_path.parent)
+                  continue
               if shard in accepted:
-                  raise SystemExit(f"Duplicate uploaded output for shard {shard}")
-              if shard not in completed or not claim_token:
-                  raise SystemExit(f"Unaccepted uploaded shard output: {manifest_path}")
-              if completed[shard].get("claim_token") != claim_token:
-                  raise SystemExit(f"Stale fencing token for uploaded shard {shard}")
+                  raise SystemExit(f"Duplicate accepted uploaded output for shard {shard}")
               accepted[shard] = claim_token
           missing_artifacts = sorted(set(map(str, range(expected))) - set(accepted))
           report = {
