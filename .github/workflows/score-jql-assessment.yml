@@ -483,6 +483,23 @@ jobs:
           claims = state.get("claims", {})
           missing = sorted(set(map(str, range(expected))) - completed)
           extra = sorted(completed - set(map(str, range(expected))))
+          # The queue's accepted fencing token is authoritative. Uploaded
+          # outputs from expired/stale attempts are ignored; missing accepted
+          # artifacts fail the merge rather than silently using another try.
+          manifests = list(Path("ratings").rglob("*.csv.manifest.json"))
+          accepted = {}
+          for manifest_path in manifests:
+              manifest = json.loads(manifest_path.read_text())
+              shard = str(manifest.get("shard_index", -1))
+              claim_token = manifest.get("claim_token")
+              if shard in accepted:
+                  raise SystemExit(f"Duplicate uploaded output for shard {shard}")
+              if shard not in completed or not claim_token:
+                  raise SystemExit(f"Unaccepted uploaded shard output: {manifest_path}")
+              if completed[shard].get("claim_token") != claim_token:
+                  raise SystemExit(f"Stale fencing token for uploaded shard {shard}")
+              accepted[shard] = claim_token
+          missing_artifacts = sorted(set(map(str, range(expected))) - set(accepted))
           report = {
               "run_id": state.get("run_id"),
               "expected_shards": expected,
@@ -490,6 +507,8 @@ jobs:
               "completed_shards": len(completed),
               "failed_shards": len(failed),
               "active_leases": len(claims),
+              "accepted_artifacts": len(accepted),
+              "missing_artifacts": missing_artifacts,
               "missing": missing,
               "extra": sorted(extra),
           }
@@ -497,7 +516,7 @@ jobs:
           if str(state.get("run_id")) != os.environ["GITHUB_RUN_ID"]:
               raise SystemExit("JQL queue belongs to a different workflow run")
           if (int(state.get("total_shards", -1)) != expected or missing or extra
-                  or failed or claims or len(completed) != expected):
+                  or failed or claims or len(completed) != expected or missing_artifacts):
               raise SystemExit("JQL FIFO queue is incomplete or contains failed/leased shards")
           PY
       - name: Restore assessment and validate complete three-judge coverage

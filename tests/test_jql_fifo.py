@@ -115,6 +115,21 @@ def test_stale_claim_token_cannot_renew_or_finish_reclaimed_shard(monkeypatch):
     assert state["claims"]["0"]["claim_token"] == fresh_token
 
 
+def test_successful_queue_completion_records_the_accepted_fencing_token(monkeypatch):
+    state = {
+        "run_id": "run-accepted", "total_shards": 1,
+        "claims": {}, "completed": {}, "failed": {}, "attempts": {},
+    }
+    monkeypatch.setattr(queue, "mutate", _memory_mutate(state))
+    _, batch, _ = queue.claim_batch("repo", "main", "token", "run-accepted", "worker-a")
+    claim_token = batch[0][2]
+    queue.finish_batch("repo", "main", "token", "run-accepted", "worker-a", [
+        {"shard": 0, "ok": True, "claim_token": claim_token, "reason": ""},
+    ])
+    assert state["completed"]["0"]["claim_token"] == claim_token
+    assert "0" not in state["claims"]
+
+
 def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tmp_path, monkeypatch):
     import csv
     import hashlib

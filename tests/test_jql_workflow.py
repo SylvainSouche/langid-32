@@ -78,11 +78,14 @@ def test_jql_fifo_worker_pool_uses_configured_single_shard_leases():
     assert 'BATCH_SIZE != 1' in worker
     assert 'int(jql["queue_batch_size"])' in worker
     assert "JQL_QUEUE_ALL_DONE" in worker
+    assert '"claim_token": item["claim_token"]' in worker
+    assert '"_published"' in worker
     assert "score_jql_batch.py" in worker
     assert "--work-budget-seconds" in worker
     assert "batch-input.parquet" in batch
     assert "score_jql_parquet.py" in batch
     assert "JQL_BATCH_COMPLETE" in batch
+    assert '"claim_token": args.claim_token' in batch
     assert "Verify the shared FIFO queue completed every logical shard exactly once" in workflow
     assert "always() && needs.prepare.result == 'success' && needs.initialize.result == 'success'" in workflow
     assert "continue-on-error: true" in workflow.split("\n  score:\n", 1)[1].split("\n  merge:\n", 1)[0]
