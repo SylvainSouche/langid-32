@@ -385,7 +385,6 @@ def main():
              "reason": f"shard scorer exit={return_code}; attempts={attempts[shard]}"}
             for shard in shard_ids
         ]
-        finish_batch(repo, branch, token, run_id, owner, outcomes)
         batch_tag = f"batch-{min(shard_ids):03d}-{max(shard_ids):03d}-worker-{replica}"
         staged = args.output_dir / "_staging" / batch_tag
         if success:
