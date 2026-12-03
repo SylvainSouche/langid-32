@@ -133,7 +133,7 @@ def test_downstream_jql_jobs_delete_decrypted_text_after_upload():
 
 def test_slow_shard_watchdog_is_enabled_at_two_rows_per_second_in_both_profiles():
     root = Path(__file__).resolve().parents[1]
-    for name in ("langid32-debug.toml", "langid32.toml"):
+    for name in ("langid32-test.toml", "langid32-debug.toml", "langid32.toml"):
         config = (root / "config" / name).read_text(encoding="utf-8")
         assert "slow_shard_reference_rows_per_second = 20.0" in config
         assert "slow_shard_min_fraction = 0.10" in config
