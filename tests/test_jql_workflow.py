@@ -104,7 +104,7 @@ def test_jql_jobs_use_current_scoring_code_but_exact_source_run_config():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/score-jql-assessment.yml").read_text(encoding="utf-8")
     assert "code_sha: ${{ github.sha }}" in workflow
-    assert workflow.count("ref: ${{ needs.prepare.outputs.code_sha }}") == 3
+    assert workflow.count("ref: ${{ needs.prepare.outputs.code_sha }}") == 4
     assert "source_sha: ${{ steps.source.outputs.head_sha }}" in workflow
     assert workflow.count('git show "$SOURCE_SHA:$CONFIG_PATH" > "$CONFIG_PATH"') == 2
     assert 'git show "$SOURCE_SHA:$config_path" > "$config_path"' in workflow
