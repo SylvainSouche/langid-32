@@ -49,6 +49,9 @@ jobs:
       shard_batch_rows: ${{ steps.config.outputs.shard_batch_rows }}
       job_timeout_minutes: ${{ steps.config.outputs.job_timeout_minutes }}
       work_budget_minutes: ${{ steps.config.outputs.work_budget_minutes }}
+      reserved_watchdog_start: ${{ steps.config.outputs.reserved_watchdog_start }}
+      queue_batch_size: ${{ steps.config.outputs.queue_batch_size }}
+      queue_lease_minutes: ${{ steps.config.outputs.queue_lease_minutes }}
       python_version: ${{ steps.config.outputs.python_version }}
       short_retention_days: ${{ steps.config.outputs.short_retention_days }}
       retention_days: ${{ steps.config.outputs.retention_days }}
