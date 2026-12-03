@@ -222,12 +222,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.code_sha }}
-      - name: Initialize 256 logical shards in FIFO queue
+      - name: Initialize configured logical shards in FIFO queue
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
-        run: python scripts/jql_queue_worker.py --init --total-shards "${{ needs.prepare.outputs.logical_shards }}"
+          LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
+        run: python scripts/jql_queue_worker.py --init --config "$LANGID32_CONFIG"
 
   score:
     needs: [prepare, initialize]
@@ -266,8 +267,8 @@ jobs:
       - name: Record worker start
         run: |
           echo "JQL_WORKER_REPLICA=$BENCHMARK_REPLICA"
-          echo "JQL_QUEUE_BATCH_SIZE=16"
-          echo "JQL_QUEUE_LEASE_MINUTES=45"
+          echo "JQL_QUEUE_BATCH_SIZE=${{ needs.prepare.outputs.queue_batch_size }}"
+          echo "JQL_QUEUE_LEASE_MINUTES=${{ needs.prepare.outputs.queue_lease_minutes }}"
       - id: cpu
         name: Exclude EPYC 9V74 and preflight BF16 ISA
         run: |
@@ -368,7 +369,7 @@ jobs:
         with:
           name: jql-shards-encrypted
           path: encrypted
-      - name: Restore encrypted 256-shard set
+      - name: Restore configured encrypted shard set
         if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
