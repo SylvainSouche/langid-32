@@ -233,6 +233,24 @@ jobs:
           LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
         run: python scripts/jql_queue_worker.py --init --config "$LANGID32_CONFIG"
 
+  supervise:
+    needs: [prepare, initialize]
+    name: JQL queue supervisor
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.prepare.outputs.job_timeout_minutes) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.code_sha }}
+      - name: Monitor shard ownership, lease expiry and worker completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          EXPECTED_SHARDS: ${{ needs.prepare.outputs.logical_shards }}
+          SUPERVISOR_TIMEOUT_MINUTES: ${{ needs.prepare.outputs.work_budget_minutes }}
+        run: python scripts/jql_supervisor.py
+
   score:
     needs: [prepare, initialize]
     continue-on-error: true
@@ -402,7 +420,7 @@ jobs:
 
   merge:
     if: ${{ always() && needs.prepare.result == 'success' && needs.initialize.result == 'success' }}
-    needs: [prepare, initialize, score]
+    needs: [prepare, initialize, score, supervise]
     runs-on: ubuntu-latest
     env:
       LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
