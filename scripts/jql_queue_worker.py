@@ -284,8 +284,8 @@ def main():
     args.watchdog_consecutive_windows = args.watchdog_consecutive_windows if args.watchdog_consecutive_windows is not None else int(jql["slow_shard_consecutive_windows"])
     if args.total_shards < 1 or args.max_seconds < 1 or args.torch_threads < 1:
         raise SystemExit("Invalid JQL shard count, scoring limit or torch thread count")
-    if BATCH_SIZE < 1 or LEASE_SECONDS <= BATCH_WORK_BUDGET_SECONDS:
-        raise SystemExit("Invalid JQL queue batch size or lease/work-budget relationship")
+    if BATCH_SIZE != 1 or LEASE_SECONDS < 60:
+        raise SystemExit("JQL workers require single-shard claims and a lease of at least 60 seconds")
 
     repo = os.environ["GITHUB_REPOSITORY"]
     token = os.environ["GH_TOKEN"]
@@ -399,11 +399,13 @@ def main():
                 staged.parent.rmdir()
             except OSError:
                 pass
+            finish_batch(repo, branch, token, run_id, owner, outcomes)
             summary["successful_shards"].extend(shard_ids)
             print(f"JQL_BATCH_FINISHED owner={owner} shards={len(batch)} success=true", flush=True)
             continue
 
-        # A failed batch is never exposed as mergeable shard CSVs.
+        # A failed shard is never exposed as mergeable shard CSVs.
+        finish_batch(repo, branch, token, run_id, owner, outcomes)
         if staged.exists():
             shutil.rmtree(staged)
         summary["failed_batches"].append({
