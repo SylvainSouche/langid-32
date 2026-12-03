@@ -24,14 +24,15 @@ from langid32.settings import load_config
 
 API = "https://api.github.com"
 QUEUE = ".github/jql-shard-queue.json"
-BATCH_SIZE: int
-LEASE_SECONDS: int
-CAS_RETRIES: int
-MAX_ATTEMPTS: int
-BATCH_WORK_BUDGET_SECONDS: int
-BATCH_START_RESERVE_SECONDS: int
-QUEUE_CONTROL_TORCH_THREADS: int
-QUEUE_CONTROL_TORCH_INTEROP_THREADS: int
+# Defaults keep queue primitives directly testable; main() replaces these from TOML.
+BATCH_SIZE = 4
+LEASE_SECONDS = 60 * 60
+CAS_RETRIES = 180
+MAX_ATTEMPTS = 3
+BATCH_WORK_BUDGET_SECONDS = 45 * 60
+BATCH_START_RESERVE_SECONDS = 60
+QUEUE_CONTROL_TORCH_THREADS = 1
+QUEUE_CONTROL_TORCH_INTEROP_THREADS = 1
 
 
 def request(method, path, token, payload=None):
