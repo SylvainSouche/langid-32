@@ -80,7 +80,7 @@ def test_supervisor_does_not_retry_permission_403(monkeypatch):
 def test_supervisor_retries_transient_server_error(monkeypatch):
     responses = [_http_error(503, "Service Unavailable"), FakeResponse({"ok": True})]
     sleeps = []
-    monkeypatch.setattr(jql_supervisor.urllib.request, "urlopen", lambda *_a, **_k: responses.pop(0))
+    monkeypatch.setattr(jql_supervisor.urllib.request, "urlopen", _sequence_urlopen(responses))
     monkeypatch.setattr(jql_supervisor.time, "sleep", sleeps.append)
 
     assert jql_supervisor.get("/test", "token") == {"ok": True}
