@@ -24,12 +24,14 @@ from langid32.settings import load_config
 
 API = "https://api.github.com"
 QUEUE = ".github/jql-shard-queue.json"
-BATCH_SIZE = 4
-LEASE_SECONDS = 60 * 60
-CAS_RETRIES = 180
-MAX_ATTEMPTS = 3
-BATCH_WORK_BUDGET_SECONDS = 45 * 60
-BATCH_START_RESERVE_SECONDS = 60
+BATCH_SIZE: int
+LEASE_SECONDS: int
+CAS_RETRIES: int
+MAX_ATTEMPTS: int
+BATCH_WORK_BUDGET_SECONDS: int
+BATCH_START_RESERVE_SECONDS: int
+QUEUE_CONTROL_TORCH_THREADS: int
+QUEUE_CONTROL_TORCH_INTEROP_THREADS: int
 
 
 def request(method, path, token, payload=None):
@@ -240,25 +242,32 @@ def main():
     parser.add_argument("--torch-threads", type=int)
     parser.add_argument("--job-started-epoch", type=float, default=float(os.environ.get("JQL_JOB_STARTED_EPOCH", str(time.time()))))
     parser.add_argument("--work-budget-minutes", type=int)
-    parser.add_argument("--watchdog-reference", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_REFERENCE", "20")))
-    parser.add_argument("--watchdog-fraction", type=float, required=False, default=float(os.environ.get("JQL_SLOW_SHARD_FRACTION", "0.1")))
-    parser.add_argument("--watchdog-window-seconds", type=int, required=False, default=int(os.environ.get("JQL_SLOW_SHARD_WINDOW_SECONDS", "60")))
-    parser.add_argument("--watchdog-consecutive-windows", type=int, required=False, default=int(os.environ.get("JQL_SLOW_SHARD_CONSECUTIVE_WINDOWS", "2")))
+    parser.add_argument("--watchdog-reference", type=float, required=False, default=None)
+    parser.add_argument("--watchdog-fraction", type=float, required=False, default=None)
+    parser.add_argument("--watchdog-window-seconds", type=int, required=False, default=None)
+    parser.add_argument("--watchdog-consecutive-windows", type=int, required=False, default=None)
     args = parser.parse_args()
     config = load_config(args.config)
     jql = config["jql"]
     global BATCH_SIZE, LEASE_SECONDS, CAS_RETRIES, MAX_ATTEMPTS
     global BATCH_WORK_BUDGET_SECONDS, BATCH_START_RESERVE_SECONDS
+    global QUEUE_CONTROL_TORCH_THREADS, QUEUE_CONTROL_TORCH_INTEROP_THREADS
     BATCH_SIZE = int(jql["queue_batch_size"])
     LEASE_SECONDS = int(jql["queue_lease_minutes"]) * 60
     CAS_RETRIES = int(jql["queue_cas_retries"])
     MAX_ATTEMPTS = int(jql["queue_max_attempts"])
     BATCH_WORK_BUDGET_SECONDS = int(jql["batch_work_budget_minutes"]) * 60
     BATCH_START_RESERVE_SECONDS = int(jql["batch_start_reserve_seconds"])
+    QUEUE_CONTROL_TORCH_THREADS = int(jql["queue_control_torch_threads"])
+    QUEUE_CONTROL_TORCH_INTEROP_THREADS = int(jql["queue_control_torch_interop_threads"])
     args.total_shards = args.total_shards if args.total_shards is not None else int(jql["logical_shards"])
     args.max_seconds = args.max_seconds if args.max_seconds is not None else int(jql["max_seconds"])
     args.torch_threads = args.torch_threads if args.torch_threads is not None else int(jql["cpu_torch_threads"])
     args.work_budget_minutes = args.work_budget_minutes if args.work_budget_minutes is not None else int(jql["job_timeout_minutes"]) - int(jql["upload_buffer_minutes"])
+    args.watchdog_reference = args.watchdog_reference if args.watchdog_reference is not None else float(jql["slow_shard_reference_rows_per_second"])
+    args.watchdog_fraction = args.watchdog_fraction if args.watchdog_fraction is not None else float(jql["slow_shard_min_fraction"])
+    args.watchdog_window_seconds = args.watchdog_window_seconds if args.watchdog_window_seconds is not None else int(jql["slow_shard_window_seconds"])
+    args.watchdog_consecutive_windows = args.watchdog_consecutive_windows if args.watchdog_consecutive_windows is not None else int(jql["slow_shard_consecutive_windows"])
     if args.total_shards < 1 or args.max_seconds < 1 or args.torch_threads < 1:
         raise SystemExit("Invalid JQL shard count, scoring limit or torch thread count")
     if BATCH_SIZE < 1 or LEASE_SECONDS <= BATCH_WORK_BUDGET_SECONDS:
@@ -293,8 +302,8 @@ def main():
         return 0
 
     import torch
-    torch.set_num_threads(1)
-    torch.set_num_interop_threads(1)
+    torch.set_num_threads(QUEUE_CONTROL_TORCH_THREADS)
+    torch.set_num_interop_threads(QUEUE_CONTROL_TORCH_INTEROP_THREADS)
     try:
         probe = torch.mm(
             torch.ones((64, 64), dtype=torch.bfloat16),
