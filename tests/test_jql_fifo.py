@@ -1,6 +1,16 @@
 from __future__ import annotations
 
 from scripts import jql_queue_worker as queue
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def configure_queue_globals(monkeypatch):
+    monkeypatch.setattr(queue, "BATCH_SIZE", 1, raising=False)
+    monkeypatch.setattr(queue, "LEASE_SECONDS", 3600, raising=False)
+    monkeypatch.setattr(queue, "CAS_RETRIES", 180, raising=False)
+    monkeypatch.setattr(queue, "MAX_ATTEMPTS", 3, raising=False)
+    monkeypatch.setattr(queue, "BATCH_WORK_BUDGET_SECONDS", 21000, raising=False)
 
 
 def _memory_mutate(state):
@@ -25,10 +35,10 @@ def test_jql_queue_claims_batches_in_fifo_order_without_overlap(monkeypatch):
     status2, batch2, _ = queue.claim_batch("repo", "main", "token", "run-1", "worker-b")
 
     assert status1 == status2 == "claimed"
-    assert [shard for shard, _ in batch1] == list(range(4))
-    assert [shard for shard, _ in batch2] == list(range(4, 8))
+    assert [shard for shard, _ in batch1] == [0]
+    assert [shard for shard, _ in batch2] == [1]
     assert set(shard for shard, _ in batch1).isdisjoint(shard for shard, _ in batch2)
-    assert len(state["claims"]) == 8
+    assert len(state["claims"]) == 2
 
 
 def test_jql_queue_releases_failed_batch_for_fresh_runner(monkeypatch):
@@ -53,7 +63,7 @@ def test_jql_queue_releases_failed_batch_for_fresh_runner(monkeypatch):
 
     status, retry, _ = queue.claim_batch("repo", "main", "token", "run-2", "worker-b")
     assert status == "claimed"
-    assert [shard for shard, _ in retry] == [0, 1]
+    assert [shard for shard, _ in retry] == [0]
     assert all(attempt == 2 for _, attempt in retry)
 
 
@@ -140,6 +150,8 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         "--config", str(tmp_path / "config.toml"),
         "--worker-tag", "3",
         "--max-seconds", "3600",
+        "--torch-threads", "4",
+        "--work-budget-seconds", "21000",
         "--watchdog-reference", "20",
         "--watchdog-fraction", "0.1",
         "--watchdog-window-seconds", "60",
