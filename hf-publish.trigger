@@ -5,3 +5,4 @@ review-build-encrypted-20261204-1
 encrypted-review-retry-20261204-2
 publish-treated-corpus-20261204-1
 publish-treated-corpus-retry-20261204-2
+public release requested 2026-12-04
