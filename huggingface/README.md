@@ -60,11 +60,11 @@ Both pools are sampled uniformly at random without replacement. Selection does n
 
 ## Data layout
 
-Each release is stored under `releases/<GitHub-selection-run-id>/`:
-- `<language>.parquet` — selected records for one language;
-- `selection-manifest.json` — counts, allocations, provenance and hashes.
+The latest selected corpus is stored in the standard Hugging Face `data/` directory:
+- `data/<language>.parquet` — selected records for one language;
+- `data/selection-manifest.json` — counts, allocations, provenance and hashes.
 
-The manifest records the source scoring run and selection run. Do not mix files from different release IDs.
+Each publication is a separate Hub commit; the manifest records the source scoring run and selection run. Earlier versions remain available through the repository's commit history.
 
 ## Sources, rights and attribution
 
