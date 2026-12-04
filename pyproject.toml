@@ -14,7 +14,7 @@ dependencies = ["sexpdata>=1.0.2,<2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "cryptography>=42,<47"]
-train = ["torch>=2.2"]
+train = ["torch>=2.2", "pyarrow>=19,<20"]
 
 [project.scripts]
 langid32-prepare = "langid32.corpus:main"
@@ -25,7 +25,7 @@ langid32-maalfrid-inventory = "langid32.maalfrid_inventory:main"
 langid32-dgt-inventory = "langid32.dgt_tmx_inventory:main"
 langid32-fineweb2-inventory = "langid32.fineweb2_inventory:main"
 langid32-fineweb2-shards = "langid32.fineweb2_shards:main"
-langid32-train = "langid32.train:main"
+langid32-train = "langid32.train:main"\nlangid32-prepare-training = "langid32.training_data:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
