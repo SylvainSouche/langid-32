@@ -1,4 +1,4 @@
-name: Rebuild privacy-treated language Parquets for review
+name: Publish privacy-treated language Parquets to private Hugging Face dataset
 
 on:
   push:
@@ -28,8 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Parquet and encryption dependencies
-        run: python -m pip install --upgrade pip pyarrow pandas cryptography
+      - name: Install Parquet and publishing dependencies
+        run: python -m pip install --upgrade pip pyarrow pandas cryptography huggingface_hub
       - name: Validate source run and locate its encrypted selection artifact
         id: source
         env:
@@ -84,28 +84,68 @@ jobs:
               assert hashlib.sha256(path.read_bytes()).hexdigest()==item["output_sha256"]
           print(json.dumps({"languages":len(m["languages"]),"input_rows":m["input_rows"],"removed_rows":m["removed_rows"],"output_rows":m["output_rows"],"manual_ids_verified":len(exclusions)},indent=2))
           PY
-      - name: Encrypt the complete review corpus
+      - name: Publish the rebuilt Parquets to the configured private Hugging Face dataset
         env:
-          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+          SOURCE_RUN_ID: "47317088836"
         run: |
           set -euo pipefail
-          python scripts/checkpoint.py pack --root stage --archive review-output/privacy-treated-review.bin --include out --key-env EXPORT_LANGID32_LEY
-          test -s review-output/privacy-treated-review.bin
-          test "$(head -c 7 review-output/privacy-treated-review.bin)" = "L32CP02"
-      - name: Upload encrypted Parquets for user review only
-        uses: actions/upload-artifact@v4
-        with:
-          name: langid-32-privacy-treated-parquets-encrypted-for-review
-          path: review-output/privacy-treated-review.bin
-          if-no-files-found: error
-          retention-days: 7
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN secret"; exit 1; }
+          test -n "$HF_DATASET_REPO" || { echo "::error::Missing HF_DATASET_REPO repository variable"; exit 1; }
+          mkdir -p hf-publish/data
+          cp stage/out/languages/*.parquet hf-publish/data/
+          cp stage/out/languages/post-treatment-manifest.json hf-publish/data/
+          cp stage/out/languages/selection-manifest.json hf-publish/data/
+          cp huggingface/README.md huggingface/ATTRIBUTION.md huggingface/CITATION.cff hf-publish/
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+          api=HfApi(token=os.environ["HF_TOKEN"])
+          repo=os.environ["HF_DATASET_REPO"]
+          info=api.repo_info(repo_id=repo, repo_type="dataset")
+          if not getattr(info, "private", False):
+              raise SystemExit(f"Refusing publication: {repo} is not private")
+          data=Path("hf-publish/data")
+          parquets=sorted(data.glob("*.parquet"))
+          if len(parquets)!=34:
+              raise SystemExit(f"Expected 34 Parquets, found {len(parquets)}")
+          api.upload_folder(
+              repo_id=repo, repo_type="dataset", folder_path="hf-publish",
+              path_in_repo=".", commit_message="Publish privacy-treated langid-32 language corpus",
+              allow_patterns=["data/*.parquet","data/*manifest.json","README.md","ATTRIBUTION.md","CITATION.cff"],
+          )
+          print(f"Published {len(parquets)} Parquets to private dataset {repo}")
+          PY
+      - name: Verify the Hugging Face deposit
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api=HfApi(token=os.environ["HF_TOKEN"])
+          repo=os.environ["HF_DATASET_REPO"]
+          info=api.repo_info(repo_id=repo, repo_type="dataset")
+          assert getattr(info, "private", False), f"{repo} is not private"
+          files=set(api.list_repo_files(repo_id=repo, repo_type="dataset"))
+          parquets=[p for p in files if p.startswith("data/") and p.endswith(".parquet")]
+          assert len(parquets)==34, (len(parquets),parquets)
+          for name in ("data/post-treatment-manifest.json","data/selection-manifest.json","README.md","ATTRIBUTION.md","CITATION.cff"):
+              assert name in files, f"Missing {name}"
+          print(f"Verified private deposit: {len(parquets)} Parquets, both manifests and documentation")
+          PY
+      - name: Remove plaintext and encrypted workspaces
+        if: always()
+        run: rm -rf encrypted stage hf-publish
       - name: Record review artifact details
         if: success()
         run: |
           {
-            echo "## Privacy-treated Parquets rebuilt for review"
-            echo "No Hugging Face publication was performed."
-            echo "Artifact: langid-32-privacy-treated-parquets-encrypted-for-review (AES-256-GCM)"
+            echo "## Privacy-treated corpus publication"
+            echo "Hugging Face upload and remote verification completed."
             python - <<'PY'
           import json
           from pathlib import Path
