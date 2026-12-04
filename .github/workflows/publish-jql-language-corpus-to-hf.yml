@@ -64,13 +64,13 @@ jobs:
           merge-multiple: true
       - name: Decrypt and validate exact selection output
         env:
-          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+          EXPORT_LANGID32_KEY: ${{ secrets.EXPORT_LANGID32_KEY }}
         run: |
           set -euo pipefail
           test -s encrypted/selected-corpus.bin
           python -m pip install --upgrade pip
           python -m pip install -e . pandas pyarrow cryptography huggingface_hub
-          python scripts/checkpoint.py unpack --root stage --archive encrypted/selected-corpus.bin
+          python scripts/checkpoint.py unpack --root stage --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_KEY
           python - <<'PY'
           import json
           from pathlib import Path
