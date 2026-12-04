@@ -87,13 +87,26 @@ def main() -> None:
     args = ap.parse_args()
 
     before = summarize(args.full, "before_global_pruning").sort_values(["language", "source"])
-    after = summarize(args.retained, "retained_after_global_bottom_quartile_pruning")
+    retained_details = summarize(
+        args.retained, "retained_after_global_bottom_quartile_pruning"
+    )
     keys = ["language", "source"]
-    before_counts = before[keys + ["sentences"]].rename(columns={"sentences": "before_sentences"})
-    after_counts = after[keys + ["sentences"]].rename(columns={"sentences": "retained_sentences"})
-    after = after_counts.merge(before_counts, on=keys, how="left", validate="one_to_one")
-    details = summarize(args.retained, "retained_after_global_bottom_quartile_pruning")
-    after = after.merge(details.drop(columns=["population", "sentences"]), on=keys, how="left", validate="one_to_one")
+    before_counts = before[
+        keys + ["sentences", "source_description", "training_domain_status"]
+    ].rename(columns={"sentences": "before_sentences"})
+    retained_counts = retained_details[
+        keys + ["sentences"]
+    ].rename(columns={"sentences": "retained_sentences"})
+    # Start from every pre-pruning group so a source that loses all rows is still
+    # visible with retained_sentences=0 and no fabricated rating statistics.
+    after = before_counts.merge(retained_counts, on=keys, how="left", validate="one_to_one")
+    after = after.merge(
+        retained_details.drop(columns=[
+            "population", "sentences", "source_description", "training_domain_status"
+        ]),
+        on=keys, how="left", validate="one_to_one"
+    )
+    after["retained_sentences"] = after["retained_sentences"].fillna(0).astype(int)
     after["pruned_sentences"] = after["before_sentences"] - after["retained_sentences"]
     after["retained_share"] = after["retained_sentences"] / after["before_sentences"]
     after = after.sort_values(keys).reset_index(drop=True)
