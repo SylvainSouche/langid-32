@@ -1,6 +1,8 @@
 name: Select two-pool JQL language corpus
 
 on:
+  pull_request:
+    paths: ["scripts/select_jql_consensus.py", "config/**", "tests/test_jql_selection.py", ".github/workflows/select-jql-language-corpus.yml"]
   push:
     branches: [feature/two-pool-random-language-selection]
     paths: ["selection.trigger"]
