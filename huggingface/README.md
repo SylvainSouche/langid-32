@@ -1,3 +1,49 @@
+---
+pretty_name: langid-32 multilingual language-identification corpus
+task_categories:
+  - text-classification
+language:
+  - ar
+  - bg
+  - ca
+  - cs
+  - da
+  - de
+  - el
+  - en
+  - es
+  - et
+  - fi
+  - fr
+  - ga
+  - hr
+  - hu
+  - is
+  - it
+  - ja
+  - ko
+  - lt
+  - lv
+  - mt
+  - nb
+  - nl
+  - nn
+  - pl
+  - pt
+  - ro
+  - ru
+  - sk
+  - sl
+  - sv
+  - tr
+  - zh
+tags:
+  - language-identification
+  - multilingual
+  - text-classification
+  - corpus
+---
+
 # langid-32
 
 **Pre-release multilingual language-identification corpus project covering 34 language labels.**
