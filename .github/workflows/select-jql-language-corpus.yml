@@ -127,8 +127,8 @@ jobs:
           PY
       - name: Encrypt export corpus with the independently managed export key
         env:
-          EXPORT_LANGID32_KEY: ${{ secrets.EXPORT_LANGID32_KEY }}
-        run: python scripts/checkpoint.py pack --root selection-work --archive selected-corpus.bin --key-env EXPORT_LANGID32_KEY
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python scripts/checkpoint.py pack --root selection-work --archive selected-corpus.bin --key-env EXPORT_LANGID32_LEY
       - name: Upload encrypted per-language corpus
         uses: actions/upload-artifact@v4
         with:
