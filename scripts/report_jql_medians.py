@@ -145,6 +145,10 @@ def main() -> None:
         "languages": int(after["language"].nunique()),
         "original_sources": int(after["source"].nunique()),
     }
+    def json_records(frame: pd.DataFrame) -> list[dict]:
+        safe = frame.astype(object).where(pd.notna(frame), None)
+        return safe.to_dict(orient="records")
+
     payload = {
         "source_scoring_run": "47211417154",
         "description": "Per-language × original-source retained sentence counts and descriptive JQL rating distributions.",
@@ -154,8 +158,8 @@ def main() -> None:
         "consensus_definition": "mean(gemma_z,mistral_z,llama_z) - 0.5 × population_std(gemma_z,mistral_z,llama_z) per sentence.",
         "pruning": "The global bottom 25% of consensus scores was removed across all languages; this was not a per-language or per-source quota.",
         "final_selection": "Not performed. The final per-language corpus target and source mix remain pending user approval.",
-        "groups": after.to_dict(orient="records"),
-        "full_assessment_group_statistics": before.to_dict(orient="records"),
+        "groups": json_records(after),
+        "full_assessment_group_statistics": json_records(before),
     }
     args.output_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -171,7 +175,7 @@ def main() -> None:
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for row in after.to_dict(orient="records"):
-        fmt = lambda col: f"{row[col + '_mean']:.4f} ± {row[col + '_std_population']:.4f}"
+        fmt = lambda col: ("—" if pd.isna(row[col + "_mean"]) else f"{row[col + '_mean']:.4f} ± {row[col + '_std_population']:.4f}")
         md.append(
             f"| {row['language']} | **{row['source']}** — {row['source_description']} "
             f"| {int(row['retained_sentences']):,} | {int(row['before_sentences']):,} "
