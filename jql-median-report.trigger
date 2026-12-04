@@ -1,2 +1,2 @@
 47211417154
-# rerun with all active source-family descriptions
+# rerun with strict JSON for fully pruned groups
