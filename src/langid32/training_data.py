@@ -7,6 +7,13 @@ from pathlib import Path
 import pyarrow.parquet as pq
 from langid32.settings import load_config
 
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 def split_for(key: str, seed: str, validation: float, test: float) -> str:
     digest = hashlib.sha256(f"{seed}\0{key}".encode("utf-8")).digest()[:8]
     value = int.from_bytes(digest, "big") / 2**64
@@ -22,6 +29,8 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
     if not privacy_path.is_file():
         raise ValueError("Missing post-treatment-manifest.json; training requires the privacy-treated export")
     privacy = json.loads(privacy_path.read_text(encoding="utf-8"))
+    if privacy.get("language_count") != len(languages) or not privacy.get("policy", {}).get("action"):
+        raise ValueError("Privacy manifest is missing its language count or row-removal policy")
     privacy_languages = privacy.get("languages", {})
     if set(privacy_languages) != set(languages):
         raise ValueError("Privacy manifest language inventory does not match configured languages")
@@ -43,6 +52,8 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
             parquet = pq.ParquetFile(path)
             if parquet.metadata.num_rows != int(entry.get("output_rows", -1)):
                 raise ValueError(f"{language}: Parquet row count does not match privacy manifest")
+            if file_sha256(path) != entry.get("output_sha256"):
+                raise ValueError(f"{language}: Parquet checksum does not match privacy manifest")
             names = set(parquet.schema_arrow.names)
             if not {"sentence", "id", "lang"} <= names:
                 raise ValueError(f"{language}: Parquet must contain sentence, id and lang")
