@@ -1,8 +1,8 @@
 # Attribution and source notices
 
-**Private pre-release deposit. This file is not a licence for the combined corpus.**
+**Public-access deposit by project-owner direction. This file is not a licence for the combined corpus.**
 
-Each release must be accompanied by its own manifest. The exact source inventory and immutable source revisions for a release are determined by that manifest, not by this general list. This repository's private status is intentional: source inclusion and technical processing do not establish permission for public redistribution.
+Each release must be accompanied by its own manifest. The exact source inventory and immutable source revisions for a release are determined by that manifest, not by this general list. The repository is publicly accessible by project-owner direction. That publication decision does not itself establish permission for every underlying work or create a blanket redistribution licence. Source-specific terms and third-party rights remain applicable.
 
 ## Attribution rules
 
@@ -58,15 +58,15 @@ Source: [CLARIN-IS](https://repository.clarin.is/). The repository item declares
 
 See [CITATION.cff](CITATION.cff). A project citation acknowledges the compilation and methods; it does not replace source-specific notices or the release manifest.
 
-## Public-release gate
+## Rights and downstream-use limitations
 
-Before any public release:
+Public availability does not waive source-specific conditions or establish blanket rights. Before downstream reuse or redistribution, and before treating any future revision as rights-cleared:
 1. identify exact included sources and immutable revisions from the release manifest;
 2. verify terms for the intended redistribution;
 3. confirm all consolidated and record-level attribution can be supplied;
 4. complete privacy and provenance checks; and
 5. publish a release-specific attribution manifest and licence decision alongside the data.
 
-Do not apply a blanket CC0, MIT or other permissive licence to this mixed-source compilation for convenience.
+Do not apply a blanket CC0, MIT or other permissive licence to this mixed-source compilation for convenience. This public deposit should not be represented as having completed a comprehensive underlying-work rights clearance.
 
 Full source assessment: [project source-attribution register](https://github.com/SylvainSouche/langid-32/blob/main/docs/source-attribution-register.md).
