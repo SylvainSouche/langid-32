@@ -229,13 +229,17 @@ def validate_training_policy(config: dict[str, Any]) -> None:
         raise ValueError("training.prediction_threshold must be between zero and one")
     builder = training.get("multilingual_builder", {})
     for key in ("seed", "min_sentence_characters", "max_sentence_characters",
-                "mixtures_per_language_per_split"):
+                "max_sentence_utf8_bytes", "mixtures_per_language_per_split"):
         if key not in builder:
             raise ValueError("training.multilingual_builder." + key + " is required")
     if int(builder["seed"]) < 0 or int(builder["min_sentence_characters"]) < 1:
         raise ValueError("Multilingual builder seed and minimum sentence length are invalid")
     if int(builder["max_sentence_characters"]) < int(builder["min_sentence_characters"]):
         raise ValueError("Multilingual builder maximum sentence length is below its minimum")
+    if int(builder["max_sentence_utf8_bytes"]) < 1:
+        raise ValueError("Multilingual builder UTF-8 sentence byte limit must be positive")
+    if int(training["max_bytes"]) < 1:
+        raise ValueError("training.max_bytes must be positive")
     if int(builder["mixtures_per_language_per_split"]) < 1:
         raise ValueError("Multilingual mixture target must be positive")
     shares = {int(k): float(v) for k, v in builder.get("language_count_shares", {}).items()}

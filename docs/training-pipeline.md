@@ -12,7 +12,7 @@ Input: exactly one Parquet per configured language plus the matching post-treatm
 The builder first assigns source-document groups to train, validation or test using the configured deterministic split. It then extracts short sentences from each split and writes exactly five Parquets:
 
 - `monolingual.parquet`: original single-language examples with one-hot presence labels.
-- `multilingual_2.parquet` through `multilingual_5.parquet`: synthetic excerpts made by concatenating one complete short sentence from each included language, with randomized sentence order.
+- `multilingual_2.parquet` through `multilingual_5.parquet`: synthetic excerpts made by concatenating one complete short sentence from each included language, with randomized sentence order. Sentences are bounded by both character and UTF-8 byte limits so all five components fit inside the byte Transformer context without silently truncating an included language.
 
 The four multilingual files contain excerpts with exactly 2, 3, 4 or 5 languages. The configured mixture shares are 50%, 30%, 15% and 5%, respectively. Mixtures are generated independently inside each split; source rows never cross train/validation/test boundaries. Each language is used as an anchor to balance representation. Source IDs are retained for auditability. The manifest records row counts, split counts and SHA-256 hashes.
 

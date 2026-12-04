@@ -328,9 +328,9 @@ curl_retry_count = 3
 [training]
 torch_version = "2.6.0"
 epochs = 10
-batch_size = 64
+batch_size = 16
 seed = 42
-max_bytes = 256
+max_bytes = 512
 device = "auto"
 
 prediction_threshold = 0.5
@@ -339,6 +339,7 @@ prediction_threshold = 0.5
 seed = 20261204
 min_sentence_characters = 20
 max_sentence_characters = 180
+max_sentence_utf8_bytes = 80
 mixtures_per_language_per_split = 1000
 language_count_shares = { "2" = 0.50, "3" = 0.30, "4" = 0.15, "5" = 0.05 }
 

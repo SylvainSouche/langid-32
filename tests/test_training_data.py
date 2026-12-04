@@ -47,6 +47,8 @@ def test_builder_writes_monolingual_and_four_multilingual_parquets(tmp_path):
         table = pq.read_table(output / f"multilingual_{cardinality}.parquet")
         assert table.num_rows > 0
         assert set(table.column("language_count").to_pylist()) == {cardinality}
+        assert all(len(text.encode("utf-8")) <= 5 * 80 + 4
+                   for text in table.column("text").to_pylist())
         for labels in table.column("labels").to_pylist():
             assert sum(labels) == cardinality
     monolingual = pq.read_table(output / "monolingual.parquet")

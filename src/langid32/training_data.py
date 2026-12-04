@@ -69,7 +69,8 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
         raise ValueError("Training split fractions must be positive and sum to less than one")
     min_chars = int(builder["min_sentence_characters"])
     max_chars = int(builder["max_sentence_characters"])
-    if min_chars < 1 or max_chars < min_chars:
+    max_sentence_bytes = int(builder["max_sentence_utf8_bytes"])
+    if min_chars < 1 or max_chars < min_chars or max_sentence_bytes < 1:
         raise ValueError("Invalid multilingual sentence length bounds")
 
     by_split: dict[str, dict[str, list[dict]]] = {
@@ -103,7 +104,9 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
                     raise ValueError(language + ": mismatched language label " + repr(row_lang))
                 if not isinstance(sentence, str) or not sentence.strip() or row_id is None:
                     raise ValueError(language + ": empty sentence or missing stable row ID")
-                if not min_chars <= len(sentence.strip()) <= max_chars:
+                sentence = sentence.strip()
+                if (not min_chars <= len(sentence) <= max_chars
+                        or len(sentence.encode("utf-8")) > max_sentence_bytes):
                     continue
                 group = values[group_col][i] if group_col else None
                 key = str(group) if group is not None else language + ":" + str(row_id)
@@ -202,6 +205,8 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
         "builder": {
             "seed": seed, "minimum_sentence_characters": min_chars,
             "maximum_sentence_characters": max_chars,
+            "maximum_sentence_utf8_bytes": max_sentence_bytes,
+            "maximum_excerpt_utf8_bytes": int(cfg["training"]["max_bytes"]) - 1,
             "mixtures_per_language_per_split": target_per_language,
             "language_count_shares": {str(k): v for k, v in shares.items()},
             "mixing": "one complete short sentence per included language; randomized order",

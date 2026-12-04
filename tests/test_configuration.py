@@ -159,6 +159,8 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
     assert debug["training"]["epochs"] == 3
     assert test["training"]["epochs"] == 1
     assert release["training"]["prediction_threshold"] == 0.5
+    assert release["training"]["max_bytes"] == 512
+    assert release["training"]["multilingual_builder"]["max_sentence_utf8_bytes"] == 80
     assert release["training"]["multilingual_builder"]["language_count_shares"] == {
         "2": 0.50, "3": 0.30, "4": 0.15, "5": 0.05
     }
