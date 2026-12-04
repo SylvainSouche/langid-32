@@ -326,6 +326,7 @@ curl_retry_count = 3
 
 
 [training]
+torch_version = "2.6.0"
 epochs = 10
 batch_size = 64
 seed = 42
