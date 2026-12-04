@@ -78,7 +78,7 @@ jobs:
       - name: Remove complete rows matching privacy exclusion rules
         run: |
           set -euo pipefail
-          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated-languages --exclude-ids-file config/privacy-manual-exclusions.json
+          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated-languages --exclude-ids-file config/privacy-manual-exclusions.json --suppressed-output-dir stage/suppressed
           cp stage/out/languages/selection-manifest.json stage/out/treated-languages/
           rm -rf stage/out/languages
           mv stage/out/treated-languages stage/out/languages
@@ -96,6 +96,17 @@ jobs:
               assert item["output_rows"] < 30000, (lang,item["output_rows"])
           print(json.dumps({k:m[k] for k in ("language_count","input_rows","removed_rows","output_rows")}, indent=2))
           PY
+      - name: Encrypt suppressed rows separately for curator review
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python scripts/checkpoint.py pack --root stage --archive suppressed-rows.bin --key-env EXPORT_LANGID32_LEY --include suppressed
+      - name: Upload encrypted suppressed-row Parquets for manual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: langid-32-suppressed-rows-encrypted
+          path: suppressed-rows.bin
+          if-no-files-found: error
+          retention-days: 30
       - name: Re-encrypt filtered Parquets with export key
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
@@ -152,4 +163,4 @@ jobs:
           PY
       - name: Remove plaintext and encrypted workspaces
         if: always()
-        run: rm -rf encrypted stage privacy-reviewed-corpus.bin
+        run: rm -rf encrypted stage privacy-reviewed-corpus.bin suppressed-rows.bin
