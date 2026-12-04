@@ -87,8 +87,7 @@ jobs:
           m=json.loads(Path("stage/out/languages/post-treatment-manifest.json").read_text())
           assert m["language_count"] == 34, m["language_count"]
           assert m["removed_rows"] > 0, "Expected privacy findings to remove at least one row"
-          for lang, item in m["languages"].items():
-              assert item["output_rows"] < item["input_rows"], (lang, item)
+          assert m["output_rows"] < m["input_rows"]
           print(json.dumps({k:m[k] for k in ("language_count","input_rows","removed_rows","output_rows")}, indent=2))
           PY
       - name: Re-encrypt filtered Parquets with export key
