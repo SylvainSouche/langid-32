@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Find full names and phone numbers in the langid-32 parquet files.
 
+This scanner is also executed by the dedicated full-corpus GitHub Actions audit.
+
 Only the standard library and pyarrow. First names alone are not reported.
 
 Full names (Latin, Greek, Cyrillic scripts):
