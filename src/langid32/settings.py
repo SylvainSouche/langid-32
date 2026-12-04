@@ -212,6 +212,8 @@ def source_quota_key(config: dict[str, Any], source: str) -> str:
 def validate_training_policy(config: dict[str, Any]) -> None:
     """Validate the shared trainer and all three centrally configured routes."""
     training = config["training"]
+    if training.get("torch_version") != "2.6.0":
+        raise ValueError("training.torch_version must remain pinned to 2.6.0")
     profile = config.get("profile", {}).get("name")
     expected_epochs = {"test": 1, "debug": 3, "release": 10}
     if profile not in expected_epochs or int(training.get("epochs", 0)) != expected_epochs[profile]:
