@@ -1,2 +1,2 @@
 47211417154
-# profile=release; retry after fixing validation indentation
+# profile=release; trigger HF publication after publisher workflow merge
