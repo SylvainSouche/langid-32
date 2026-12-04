@@ -13,17 +13,17 @@ import pyarrow.parquet as pq
 
 # A handle/email-like token: @ followed by at least two permitted characters.
 AT_ID = re.compile(r"@[A-Za-z0-9_-]{2,}")
-FOUR_DIGITS = re.compile(r"\\d{4,}")
+FOUR_DIGITS = re.compile(r"\d{4,}")
 # Phone-like runs, allowing common international and domestic separators.
-PHONE = re.compile(r"(?<![A-Za-z0-9])\\+?\\d[\\d\\s()./-]{5,}\\d(?![A-Za-z0-9])")
+PHONE = re.compile(r"(?<![A-Za-z0-9])\+?\d[\d\s()./-]{5,}\d(?![A-Za-z0-9])")
 # Postal formats not necessarily containing four consecutive digits (e.g. UK postcodes).
 POSTAL = re.compile(
     r"(?i)(?<![A-Z0-9])(?:"
-    r"[A-Z]{1,2}\\d[A-Z\\d]?\\s*\\d[A-Z]{2}|"
-    r"\\d{5}(?:-\\d{4})?|"
-    r"[A-Z]\\d[A-Z]\\s*\\d[A-Z]\\d|"
-    r"\\d{3}-\\d{4}|"
-    r"[A-Z]{1,2}\\d{1,2}\\s*\\d{1,2}[A-Z]{1,2}"
+    r"[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|"
+    r"\d{5}(?:-\d{4})?|"
+    r"[A-Z]\d[A-Z]\s*\d[A-Z]\d|"
+    r"\d{3}-\d{4}|"
+    r"[A-Z]{1,2}\d{1,2}\s*\d{1,2}[A-Z]{1,2}"
     r")(?![A-Z0-9])"
 )
 
@@ -36,7 +36,7 @@ def reasons(text: str) -> tuple[str, ...]:
     if FOUR_DIGITS.search(value):
         found.append("four_or_more_consecutive_digits")
     if PHONE.search(value):
-        digits = re.sub(r"\\D", "", PHONE.search(value).group())
+        digits = re.sub(r"\D", "", PHONE.search(value).group())
         if len(digits) >= 7:
             found.append("phone_number")
     if POSTAL.search(value):
@@ -108,7 +108,7 @@ def process(input_dir: Path, output_dir: Path) -> dict:
         "languages": languages,
     }
     (output_dir / "post-treatment-manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     )
     return manifest
 
