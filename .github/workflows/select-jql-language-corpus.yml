@@ -66,6 +66,12 @@ jobs:
             SOURCE_RUN_ID="${SOURCE_RUN_ID//[^0-9]/}"
           fi
           [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          source_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          echo "Source run: $(jq -r '.name' <<< "$source_run") / $(jq -r '.status' <<< "$source_run") / $(jq -r '.conclusion' <<< "$source_run")"
+          [[ "$(jq -r '.status' <<< "$source_run")" == completed ]]
+          [[ "$(jq -r '.conclusion' <<< "$source_run")" == success ]]
+          [[ "$(jq -r '.name' <<< "$source_run")" == "Parallel JQL full-pool scoring and global pruning" ]]
+          [[ "$(jq -r '.head_branch' <<< "$source_run")" == "main" ]]
           artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100")"
           artifact_id="$(jq -er --argjson run "$SOURCE_RUN_ID" '
             [.artifacts[] | select(
