@@ -11,7 +11,8 @@ import torch
 from torch.nn import functional as F
 
 from .features import byte_ids, char_ngram_ids, embedding_bag_batch, sparse_rows
-from .models import ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, parameter_count\nfrom .settings import load_config
+from .models import ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, parameter_count
+from .settings import load_config
 
 
 def read_jsonl(path: Path):
