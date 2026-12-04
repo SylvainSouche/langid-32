@@ -10,7 +10,7 @@
 
 Build a private, reproducible, multi-source candidate pool for all 34 configured language labels. Acquire every active approved source afresh in the current run, normalize and screen records, apply source/language quotas, assess the entire resulting candidate pool with the three JQL judges, globally prune the bottom 25% by the agreed consensus score, and produce complete audit reports.
 
-**Stop after the JQL-pruned pool and reports.** Final per-language selection remains deferred; no final count is currently authorized. Do not run it, publish it, upload it to a public dataset, or treat a technical candidate as rights-cleared without explicit user approval.
+**The JQL-pruned pool is the input to a separate approved selection stage.** The selection workflow is separate from acquisition/scoring and writes one Parquet file per language using the two-pool policy in [jql-language-selection.md](jql-language-selection.md). This remains a private encrypted preparation artifact, not a public release. Manual privacy review and source-rights checks remain mandatory before external publication.
 
 ## 2. Stage contract
 
@@ -39,7 +39,7 @@ Build a private, reproducible, multi-source candidate pool for all 34 configured
 - Apply normalization, source quality checks, privacy screening and within-source deduplication before the **first-pass acquisition intake cap**: up to 20,000 eligible unique records per original source × language, as defined centrally in `config/langid32.toml`. No source-specific cap or exception may be hardcoded elsewhere.
 - There are no source-specific quota exceptions. Every source/language cell uses the central configuration target of 20,000; preserve each source editor’s declared licence and attribution.
 - Source-local normalization, validation and deduplication happen during acquisition; replenish from additional eligible material from that source/language as needed to meet its first-pass intake target, subject to actual source exhaustion and the six-hour batch ceiling. The candidate merge then removes cross-source global duplicates and cross-language collisions. No post-global-dedup replenishment stage has been specified or approved. Expected overlap between independent sources is minimal; measure and report actual global-deduplication losses by language and source, without inventing a second replenishment phase.
-- The 30% preferred / 50% hard source-share limits apply only to the later final selection, after JQL pruning and explicit user approval; they are not applied in acquisition or candidate construction. Source/language acquisition shortfalls are addressed during source-local replenishment; global-deduplication losses are measured and reported, not automatically replenished.
+- The legacy 30% preferred / 50% hard source-share limits are disabled for final selection. After JQL pruning, Pool 1 allocates equally across source families and variants; Pool 2 is proportional to actual post-Pool-1 remaining candidate counts. Neither pool is applied during acquisition or candidate construction.
 - Preserve each dataset editor’s declared licence and exact attribution requirements in source records and reports. Do not add independent upstream-rights reviews, speculative holds or source exclusions. Confirmed publisher restrictions (for example research-only or non-commercial-only terms incompatible with the project target) remain blocked and are not recurring review tasks.
 
 ### Stage 2 — candidate construction and global exclusions
@@ -72,8 +72,8 @@ Build a private, reproducible, multi-source candidate pool for all 34 configured
 ### Stage 4 — review hand-off
 
 - Produce the complete private candidate/assessment artefacts and machine-readable manifests/reports, including per-language × original-source counts before and after every exclusion/pruning stage.
-- Stop. Do not perform final per-language selection, publish, push text to Hugging Face, or release provenance until the user has reviewed privacy, source rights and source balance and explicitly approved the next step.
-- The final selection count remains undecided. The agreed source-mix rule for any later approved selection is 30% preferred and 50% hard maximum per original source within each language; document any underfill or single-source exception. Do not apply this balancing before global JQL pruning.
+- After JQL pruning, run the separate approved two-pool selection action. It writes one Parquet per language and an encrypted corpus artifact plus a metadata-only manifest.
+- Do not publish, push sentence text to Hugging Face, or release provenance externally. Manual privacy review remains a hard stop before external release.
 
 ## 3. Privacy and rights constraints
 
@@ -94,8 +94,8 @@ Operational values currently recorded in `config/langid32.toml`:
 |---|---:|
 | Configured language labels | 34 |
 | First-pass target (release) | 20,000 per original source × language |
-| Debug profile | 200 per original source × language; final per-language selection deferred; same 34 labels, source adapters, filters, deduplication, privacy, JQL and pruning stages |
-| Release profile | 20,000 per original source × language, centrally configured; final per-language selection deferred |
+| Debug profile | 200 per original source × language; selection 1,000 + 1,000 per language; same scripts and workflow as other profiles |
+| Release profile | 20,000 per original source × language; selection 15,000 + 15,000 per language, centrally configured |
 | Acquisition concurrent source tasks | 4 maximum |
 | Acquisition job timeout | 300 minutes |
 | Shared acquisition workflow budget | 330 minutes |
@@ -113,7 +113,7 @@ Operational values currently recorded in `config/langid32.toml`:
 | JQL scoring batch ceiling | 3,600 seconds |
 | JQL job timeout / work budget / upload reserve | 360 / 350 / 10 minutes |
 | Global JQL pruning | bottom 25% |
-| Final selection | deferred; requires explicit user approval |
+| Final selection | separate approved action: test 10 + 10, debug 1,000 + 1,000, release 15,000 + 15,000 |
 
 The shared acquisition budget plus reserve must remain within six hours. The JQL six-hour ceiling is also binding; do not reinterpret it as permission for a single six-hour uninterruptible job. Use small batches and resumable outputs.
 
@@ -141,25 +141,25 @@ reassignment; that requires a post-upload queue-finalization phase.
 
 ## 5. Implementation audit baseline and current status
 
-The `config/langid32-test.toml` profile is the smallest acquisition smoke-test profile: it keeps all 34 labels and all in-scope source rules, sets each source/language quota to 10, and lowers the waiting-source minimum-retained diagnostic threshold to 1 so sparse or empty source tasks are reported rather than mistaken for a quota failure. It retains the same JQL runtime and watchdog metrics as debug. The `config/langid32-debug.toml` profile is the bounded end-to-end validation configuration: it keeps all 34 labels and all in-scope source rules while reducing every source quota to 200; final per-language selection remains deferred. The staged workflow selects the profile through `LANGID32_CONFIG`. The preflight manifest records the exact config path and SHA-256; downstream JQL retrieves and verifies that same file from the source run, so its profile cannot drift. For release, change `LANGID32_CONFIG` in `.github/workflows/langid32-pipeline.yml` to `config/langid32.toml`. The release configuration retains 20,000 per original source/language, as defined centrally, and no final per-language count.
+The test profile retains all 34 labels and source rules with source/language acquisition targets of 10 and selection targets of 10 + 10 per language. The debug profile uses source/language targets of 200 and selection targets of 1,000 + 1,000. Release uses 20,000 per original source/language and selection targets of 15,000 + 15,000. These profiles share the same selection script and workflow; only centrally configured TOML values differ. The selection workflow uses the selected profile through LANGID32_CONFIG and is documented in [jql-language-selection.md](jql-language-selection.md).
 
 The original audit baseline was `main` commit `1e6f8319b6cfd102c650c3b516cc4583d0d42730` on 2026-11-26. That baseline was not operational. The findings below record the corrections subsequently made on `main`; they do **not** claim a successful real-data end-to-end run.
 
 | Contract item | Current implementation on main | Status |
 |---|---|---|
-| Central configuration and fail-closed policy validation | `config/langid32.toml`, `src/langid32/settings.py`; locks 34 language labels, source-local first-pass targets, all-row JQL, consensus/pruning, runtime versions, out-of-training flags and deferred final selection | Implemented; tests added |
+| Central configuration and fail-closed policy validation | `config/langid32.toml`, `src/langid32/settings.py`; locks 34 language labels, source-local first-pass targets, all-row JQL, consensus/pruning, runtime versions, out-of-training flags and all three two-pool selection targets | Implemented; tests added |
 | Preflight evidence | `scripts/emit_runtime_config.py`, `scripts/validate_pipeline_trigger.py`; machine-readable manifest records commit/config/source-register/contract/trigger hashes, fresh-source plan, expected inputs/outputs and policy | Implemented; workflow uploads the evidence before acquisition |
 | Fresh acquisition checkpoints | Source-specific adapters acquire upstream data afresh, record provenance and hashes, and persist successful outputs only as encrypted same-run checkpoints | Fresh Leipzig, Tatoeba and DGT adapters are now integrated; end-to-end acquisition and artifact validation remain to be run |
 | Fresh acquisition | Common Voice, waiting-source and Gaois adapters; immutable upstream revisions are resolved and recorded in source manifests; bounded batches, encrypted resumable checkpoints and retry handling | Implemented; no new full acquisition run yet |
 | Privacy | `src/langid32/privacy.py`, invoked at acquisition and candidate boundaries; provenance sanitization and multilingual pattern screening | Accepted implementation; manual review of the resulting pool remains required |
 | Candidate construction | `scripts/build_multisource_candidate.py`, `src/langid32/merge.py`; original-source identity, first-pass intake caps, global within-language deduplication, all-occurrence cross-language collision removal, provenance and count reports | Implemented; tests added; real full-pool output not yet produced |
-| Premature selection guard | Candidate merge rejects nonzero per-language final caps; `scripts/select_jql_consensus.py` fails closed pending user approval | Implemented; guard tests added |
+| Separate final selection | `scripts/select_jql_consensus.py`; equal source-family/variant first pool, proportional post-first-pool second pool, uniform sampling without replacement and one Parquet per language | Implemented; deterministic unit tests and test-profile Action passed |
 | Full-pool JQL assessment | `scripts/sample_jql_assessment.py --all`; records candidate input hash, assessment Parquet hash, row count and out-of-training-domain language flags | Implemented; no sampling path in the staged workflow |
 | Deterministic JQL sharding | `scripts/split_jql_parquet.py`; streaming Parquet batches, SQLite global ID uniqueness, balanced eight-shard plan, per-shard hashes and manifest | Implemented; unit and synthetic integration coverage added |
 | Three-judge scoring | `scripts/score_jql_parquet.py`; three balanced heads, bfloat16, pinned runtime, source pipeline SHA/run ID, immutable model revisions and checkpoint hashes in each shard manifest | Implemented; actual model inference on the full pool not yet verified |
 | Global normalization, consensus and pruning | `scripts/merge_jql_ratings.py`; validates exact split manifest, all candidate IDs, all three judge ratings, source run/commit, model/runtime provenance, global quantile normalization, consensus and exact global bottom-25% pruning | Implemented; synthetic end-to-end JQL integration test added |
 | JQL workflow integration and resumption | `.github/workflows/score-jql-assessment.yml`; automatic `workflow_run` after staged pipeline success, exact source-run SHA checkout, optional resume from previous scoring-run artifacts with provenance checks | Implemented; workflow syntax and repository CI passed in run `45798217209`; real downstream scoring run not yet exercised |
-| Manual review hand-off | Text-bearing candidate/JQL outputs are encrypted before Actions artifact upload; final per-language selection is deferred | Implemented; no review artifact from a new full run yet |
+| Manual review hand-off | Text-bearing candidate/JQL and selected outputs are encrypted before Actions artifact upload; metadata-only manifest is separate | Implemented; test-profile encrypted artifacts uploaded; manual review remains required |
 | Full real-data end-to-end proof | Staged acquisition → candidate → full-pool JQL scoring → merge/prune → encrypted hand-off | **Not yet verified**; do not describe the pipeline as production-verified until a complete run succeeds |
 
 ### Source adapter coverage audit
@@ -188,7 +188,7 @@ All three approved source families now have extraction adapters, acquisition bra
 3. Run #178 (ID `45780510056`) remains a failed partial acquisition attempt: candidate and JQL were skipped, and Croatian FineWeb2 received HTTP 429. Its artifacts are not inputs to a clean run.
 4. The downstream JQL workflow now performs sharding, three-head scoring, merge, normalization, consensus and global pruning; it no longer stops after building the assessment Parquet.
 5. Manual JQL resume is bound to the original successful staged run ID and commit. Shard manifests reject ratings from a different run, commit, shard hash, model revision, checkpoint hash or runtime.
-6. Stale 34k-sample documentation is marked historical; README and corpus policy now describe the full-pool staged pipeline and deferred final selection.
+6. Stale 34k-sample documentation is marked historical; README, corpus policy and the two-pool selection contract describe the full-pool JQL stage followed by private per-language selection.
 7. The recovery branch was not merged wholesale. It diverged from `main` by 450 commits ahead and 6 behind; required implementation was reconciled into `main` in reviewed changes.
 
 ### Remaining verification gates
