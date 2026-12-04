@@ -1,2 +1,2 @@
 47211417154
-# profile=release; trigger HF publication after publisher workflow merge
+# profile=release; rerun after merging export-key separation PR #27
