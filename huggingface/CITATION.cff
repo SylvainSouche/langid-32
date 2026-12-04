@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: >-
+  Cite the langid-32 project and follow all source-specific attribution notices
+  shipped with the exact dataset release you used.
+title: langid-32
+type: dataset
+authors:
+  - family-names: Souche
+    given-names: Sylvain
+repository-code: https://github.com/SylvainSouche/langid-32
+url: https://huggingface.co/datasets/SylvainSouche/langid-32
+abstract: >-
+  A reproducible multilingual text corpus project for language identification
+  across 34 language labels. This is a private pre-release deposit with no
+  blanket licence for the combined corpus.
+keywords:
+  - language identification
+  - multilingual corpus
+  - text classification
