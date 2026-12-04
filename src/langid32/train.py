@@ -11,7 +11,7 @@ import torch
 from torch.nn import functional as F
 
 from .features import byte_ids, char_ngram_ids, embedding_bag_batch, sparse_rows
-from .models import ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, parameter_count
+from .models import ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, parameter_count\nfrom .settings import load_config
 
 
 def read_jsonl(path: Path):
@@ -19,14 +19,14 @@ def read_jsonl(path: Path):
         return [json.loads(line) for line in stream if line.strip()]
 
 
-def batch_inputs(records, route, device, max_bytes):
+def batch_inputs(records, route, device, max_bytes, ngram_buckets=65536, embedding_dimension=32):
     texts = [record["text"] for record in records]
     if route == "a1":
-        rows = [char_ngram_ids(text, buckets=65536) for text in texts]
+        rows = [char_ngram_ids(text, buckets=ngram_buckets) for text in texts]
         # Dense mini-batches keep this route portable to CPU, CUDA and MPS.
-        return sparse_rows(rows, 65536).to_dense().to(device)
+        return sparse_rows(rows, ngram_buckets).to_dense().to(device)
     if route == "a2":
-        rows = [char_ngram_ids(text, buckets=32768) for text in texts]
+        rows = [char_ngram_ids(text, buckets=ngram_buckets) for text in texts]
         return embedding_bag_batch(rows, device=device)
     sequences = [byte_ids(text, max_bytes=max_bytes) for text in texts]
     width = max(map(len, sequences))
@@ -58,13 +58,13 @@ def classification_metrics(y_true, y_pred, classes):
 
 
 @torch.no_grad()
-def evaluate(model, records, route, labels, device, batch_size, max_bytes):
+def evaluate(model, records, route, labels, device, batch_size, max_bytes, ngram_buckets, embedding_dimension):
     model.eval()
     truths, predictions = [], []
     total_loss, count = 0.0, 0
     for start in range(0, len(records), batch_size):
         batch = records[start:start + batch_size]
-        x = batch_inputs(batch, route, device, max_bytes)
+        x = batch_inputs(batch, route, device, max_bytes, ngram_buckets, embedding_dimension)
         y = torch.tensor([labels[r["language"]] for r in batch],
                          dtype=torch.long, device=device)
         logits = model(*x) if isinstance(x, tuple) else model(x)
@@ -97,11 +97,11 @@ def train(args):
         raise ValueError("train and validation splits must both be non-empty")
 
     if args.route == "a1":
-        model = SparseNgramLogReg(classes=len(classes))
+        model = SparseNgramLogReg(buckets=args.ngram_buckets, classes=len(classes))
     elif args.route == "a2":
-        model = CharEmbeddingBag(classes=len(classes))
+        model = CharEmbeddingBag(buckets=args.ngram_buckets, dimension=args.embedding_dimension, classes=len(classes))
     else:
-        model = ByteTransformer(max_bytes=args.max_bytes, classes=len(classes))
+        model = ByteTransformer(max_bytes=args.max_bytes, dimension=args.dimension, layers=args.layers, heads=args.heads, ff_dimension=args.feedforward_dimension, classes=len(classes), dropout=args.dropout)
     model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     best_loss = float("inf")
@@ -115,7 +115,7 @@ def train(args):
         started = time.perf_counter()
         for offset in range(0, len(order), args.batch_size):
             batch = [train_rows[i] for i in order[offset:offset + args.batch_size]]
-            x = batch_inputs(batch, args.route, device, args.max_bytes)
+            x = batch_inputs(batch, args.route, device, args.max_bytes, args.ngram_buckets, args.embedding_dimension)
             y = torch.tensor([labels[r["language"]] for r in batch],
                              dtype=torch.long, device=device)
             optimizer.zero_grad(set_to_none=True)
@@ -124,7 +124,7 @@ def train(args):
             loss.backward()
             optimizer.step()
         validation = evaluate(model, valid_rows, args.route, labels, device,
-                              args.batch_size, args.max_bytes)
+                              args.batch_size, args.max_bytes, args.ngram_buckets, args.embedding_dimension)
         row = {"epoch": epoch, "validation": validation,
                "epoch_seconds": time.perf_counter() - started}
         history.append(row)
@@ -148,20 +148,36 @@ def train(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--route", choices=("a1", "a2", "b"), required=True)
-    parser.add_argument("--data", required=True, help="Directory containing split JSONL files")
+    parser.add_argument("--data", required=True, help="Directory containing prepared train/validation JSONL files")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--config", help="Central TOML profile; defaults to config/langid32.toml")
     parser.add_argument("--languages", default="config/languages.txt")
-    parser.add_argument("--epochs", type=int, default=10)
-    parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--learning-rate", type=float, default=0.001)
-    parser.add_argument("--max-bytes", type=int, default=256)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--device", help="cpu, cuda, mps, or auto-detect")
+    parser.add_argument("--epochs", type=int)
+    parser.add_argument("--batch-size", type=int)
+    parser.add_argument("--learning-rate", type=float)
+    parser.add_argument("--max-bytes", type=int)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--device", help="cpu, cuda, mps, or auto")
     args = parser.parse_args()
-    if args.epochs < 1 or args.batch_size < 1 or args.max_bytes < 1:
-        parser.error("epochs, batch-size and max-bytes must be positive")
+    config = load_config(args.config)
+    training = config["training"]
+    route = training["routes"][args.route]
+    args.epochs = args.epochs if args.epochs is not None else int(training["epochs"])
+    args.batch_size = args.batch_size if args.batch_size is not None else int(training["batch_size"])
+    args.learning_rate = args.learning_rate if args.learning_rate is not None else float(route["learning_rate"])
+    args.max_bytes = args.max_bytes if args.max_bytes is not None else int(training["max_bytes"])
+    args.seed = args.seed if args.seed is not None else int(training["seed"])
+    args.device = args.device if args.device is not None else str(training["device"])
+    args.ngram_buckets = int(route.get("ngram_buckets", 65536))
+    args.embedding_dimension = int(route.get("embedding_dimension", 32))
+    args.dimension = int(route.get("dimension", 128))
+    args.layers = int(route.get("layers", 4))
+    args.heads = int(route.get("heads", 4))
+    args.feedforward_dimension = int(route.get("feedforward_dimension", 384))
+    args.dropout = float(route.get("dropout", 0.1))
+    if args.device == "auto":
+        args.device = None
+    if args.epochs < 1 or args.batch_size < 1 or args.max_bytes < 1 or args.learning_rate <= 0:
+        parser.error("epochs, batch-size, max-bytes and learning-rate must be positive")
     train(args)
 
-
-if __name__ == "__main__":
-    main()
