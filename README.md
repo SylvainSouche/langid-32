@@ -15,7 +15,7 @@ Build a balanced, reproducible text corpus for 34 language labels:
 
 Maintain a candidate intake floor of **35,000 candidates per language**. After full-pool JQL scoring and global bottom-25% pruning, the approved separate selection action targets **30,000 sentences per language**: 15,000 allocated equally across source families and variants, followed by 15,000 allocated proportionally to actual post-first-pool remaining candidates. Both pools are sampled uniformly at random without replacement.
 
-Source mix target: **30% preferred, 50% hard ceiling per source and language**. Any exception must be explicit, justified and reported; a single-source class is not considered balanced.
+Final selection uses the two-pool source-family allocation described below; the legacy 30% preferred / 50% hard per-source cap is disabled.
 
 The binding stage order, acquisition/privacy/JQL rules, execution limits, acceptance checks and workflow invocation procedure are in the [pipeline contract](docs/pipeline-contract.md). The separate [two-pool JQL language selection contract](docs/jql-language-selection.md) documents the approved 30,000-per-language selection, its profile targets and encrypted outputs.
 
@@ -130,7 +130,7 @@ For project questions and rights notices: [abuse@souche.fr](mailto:abuse@souche.
 
 ## Legacy local reproducible pipeline (historical pilots only)
 
-The Makefile targets below orchestrate earlier Leipzig experiments. They are **not** the current staged corpus pipeline and must not be used to create the current candidate pool or final 35,000-per-language selection.
+The Makefile targets below orchestrate earlier Leipzig experiments. They are **not** the current staged corpus pipeline and must not be used to create the current candidate pool or final 30,000-per-language selection.
 
 The current pipeline runs through GitHub Actions: `.github/workflows/langid32-pipeline.yml` performs preflight, fresh acquisition, candidate construction and full-pool assessment; `.github/workflows/score-jql-assessment.yml` scores all three JQL heads, performs global normalization and bottom-25% pruning; and `.github/workflows/select-jql-language-corpus.yml` runs the separate configured two-pool selection and uploads an encrypted per-language corpus plus a metadata-only manifest. No public corpus release is performed. See the [pipeline contract](docs/pipeline-contract.md) and [selection contract](docs/jql-language-selection.md).
 
