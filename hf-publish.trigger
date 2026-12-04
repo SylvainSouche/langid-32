@@ -6,3 +6,4 @@ encrypted-review-retry-20261204-2
 publish-treated-corpus-20261204-1
 publish-treated-corpus-retry-20261204-2
 public release requested 2026-12-04
+public rebuild including corrected Bulgarian exclusion 2026-12-04
