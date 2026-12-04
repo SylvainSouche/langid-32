@@ -13,15 +13,15 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 AT_ID = re.compile(r"@[A-Za-z0-9_-]{2,}")
-FOUR_DIGITS = re.compile(r"\\d{4,}")
-PHONE = re.compile(r"(?<![A-Za-z0-9])\\+?\\d[\\d\\s()./-]{5,}\\d(?![A-Za-z0-9])")
+FOUR_DIGITS = re.compile(r"\d{4,}")
+PHONE = re.compile(r"(?<![A-Za-z0-9])\+?\d[\d\s()./-]{5,}\d(?![A-Za-z0-9])")
 POSTAL = re.compile(
     r"(?i)(?<![A-Z0-9])(?:"
-    r"[A-Z]{1,2}\\d[A-Z\\d]?\\s*\\d[A-Z]{2}|"
-    r"\\d{5}(?:-\\d{4})?|"
-    r"[A-Z]\\d[A-Z]\\s*\\d[A-Z]\\d|"
-    r"\\d{3}-\\d{4}|"
-    r"[A-Z]{1,2}\\d{1,2}\\s*\\d{1,2}[A-Z]{1,2}"
+    r"[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|"
+    r"\d{5}(?:-\d{4})?|"
+    r"[A-Z]\d[A-Z]\s*\d[A-Z]\d|"
+    r"\d{3}-\d{4}|"
+    r"[A-Z]{1,2}\d{1,2}\s*\d{1,2}[A-Z]{1,2}"
     r")(?![A-Z0-9])"
 )
 
@@ -34,7 +34,7 @@ def reasons(text: str) -> tuple[str, ...]:
     if FOUR_DIGITS.search(value):
         found.append("four_or_more_consecutive_digits")
     phone = PHONE.search(value)
-    if phone and len(re.sub(r"\\D", "", phone.group())) >= 7:
+    if phone and len(re.sub(r"\D", "", phone.group())) >= 7:
         found.append("phone_number")
     if POSTAL.search(value):
         found.append("postal_code")
@@ -141,7 +141,7 @@ def process(
         "languages": languages,
     }
     (output_dir / "post-treatment-manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     )
     if suppressed_output_dir is not None:
         suppressed_manifest = {
@@ -152,7 +152,7 @@ def process(
             "languages": suppressed_languages,
         }
         (suppressed_output_dir / "suppressed-rows-manifest.json").write_text(
-            json.dumps(suppressed_manifest, ensure_ascii=False, indent=2) + "\\n"
+            json.dumps(suppressed_manifest, ensure_ascii=False, indent=2) + "\n"
         )
     return manifest
 
