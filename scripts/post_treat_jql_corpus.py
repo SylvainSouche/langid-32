@@ -80,7 +80,8 @@ def process(input_dir: Path, output_dir: Path) -> dict:
         target = output_dir / source.name
         pq.write_table(filtered, target, compression="zstd")
         ids = table["id"].to_pylist()
-        removed_ids = [str(ids[i]) for i in range(len(ids)) if i not in set(keep)]
+        keep_set = set(keep)
+        removed_ids = [str(ids[i]) for i in range(len(ids)) if i not in keep_set]
         entry = {
             "file": source.name,
             "input_rows": table.num_rows,
