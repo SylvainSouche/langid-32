@@ -110,7 +110,7 @@ jobs:
           shutil.copy2(root/"selection-manifest.json", target/"selection-manifest.json")
           for p in root.glob("*.parquet"):
               shutil.copy2(p, target/p.name)
-          prefix=f"releases/{os.environ['SELECTION_RUN_ID']}"
+          prefix="data"
           api.upload_folder(
               repo_id=repo_id, repo_type="dataset", folder_path=str(target),
               path_in_repo=prefix,
@@ -137,7 +137,7 @@ jobs:
           from huggingface_hub import HfApi
           api=HfApi(token=os.environ["HF_TOKEN"])
           repo=os.environ["HF_DATASET_REPO"]
-          prefix=f"releases/{os.environ['SELECTION_RUN_ID']}"
+          prefix="data"
           files=api.list_repo_files(repo_id=repo, repo_type="dataset")
           parquet=[p for p in files if p.startswith(prefix+"/") and p.endswith(".parquet")]
           assert len(parquet)==34, (len(parquet),parquet)
