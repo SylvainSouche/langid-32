@@ -1,2 +1,2 @@
 47317088836
-# apply mandatory privacy row exclusion to reviewed export; corrected regexes; do not publish
+# run one-off privacy post-treatment on the successful export; do not publish
