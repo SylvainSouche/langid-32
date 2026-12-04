@@ -27,6 +27,7 @@ def test_requested_line_exclusion_rules():
 def test_post_treatment_removes_whole_rows_and_keeps_ids(tmp_path):
     source = tmp_path / "source"
     target = tmp_path / "target"
+    suppressed = tmp_path / "suppressed"
     source.mkdir()
     pd.DataFrame([
         {"id": "clean", "sentence": "Une phrase sans donnée numérique."},
@@ -36,11 +37,15 @@ def test_post_treatment_removes_whole_rows_and_keeps_ids(tmp_path):
         {"id": "phone", "sentence": "Appelez le 0800123456"},
     ]).to_parquet(source / "fr.parquet", index=False)
 
-    manifest = POST.process(source, target)
+    manifest = POST.process(source, target, suppressed_output_dir=suppressed)
     result = pd.read_parquet(target / "fr.parquet")
+    review = pd.read_parquet(suppressed / "fr.parquet")
     assert result["id"].tolist() == ["clean"]
     assert manifest["input_rows"] == 5
     assert manifest["removed_rows"] == 4
     assert manifest["output_rows"] == 1
+    assert set(review["id"]) == {"email", "handle", "year", "phone"}
+    assert review["suppression_reasons"].str.len().gt(2).all()
+    assert "suppressed-rows-manifest.json" in {p.name for p in suppressed.iterdir()}
     removed = manifest["languages"]["fr"]["removed_ids"]
     assert set(removed) == {"email", "handle", "year", "phone"}
