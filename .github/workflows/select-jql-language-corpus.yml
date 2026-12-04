@@ -124,10 +124,10 @@ jobs:
               assert Path("selection-work/out/languages",item["file"]).is_file()
           print(json.dumps({"languages":len(m["languages"]),"total_rows":sum(x["selected_rows"] for x in m["languages"].values()),"source_scoring_run_id":m["source_scoring_run_id"]},indent=2))
           PY
-      - name: Encrypt all per-language Parquet files and selection manifest
+      - name: Encrypt export corpus with the independently managed export key
         env:
-          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
-        run: python scripts/checkpoint.py pack --root selection-work --archive selected-corpus.bin
+          EXPORT_LANGID32_KEY: ${{ secrets.EXPORT_LANGID32_KEY }}
+        run: python scripts/checkpoint.py pack --root selection-work --archive selected-corpus.bin --key-env EXPORT_LANGID32_KEY
       - name: Upload encrypted per-language corpus
         uses: actions/upload-artifact@v4
         with:
