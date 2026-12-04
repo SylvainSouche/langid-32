@@ -51,9 +51,9 @@ Workflow: [Select two-pool JQL language corpus](../.github/workflows/select-jql-
 The workflow validates that the source artifact belongs to the requested successful scoring run, downloads that exact artifact, decrypts it with the LANGID32_CHECKPOINT_KEY secret, runs the configured selection, verifies all 34 per-language row counts, encrypts the outputs and uploads the encrypted corpus plus metadata-only manifest.
 
 The first end-to-end test-profile execution succeeded on 2026-12-04:
-- Selection workflow run [47297787978](https://github.com/SylvainSouche/langid-32/actions/runs/47297787978).
-- CI run [47297787908](https://github.com/SylvainSouche/langid-32/actions/runs/47297787908).
-- Commit 7949123073f3f57f2684cc967a7f032e7300a91f.
+- Selection workflow run [47298560611](https://github.com/SylvainSouche/langid-32/actions/runs/47297787978).
+- CI run [47298560622](https://github.com/SylvainSouche/langid-32/actions/runs/47297787908).
+- Commit 599e55a5cc23fd65b0a25aac3f9c3fae8450b36f.
 - 34 Parquet files represented in the manifest; 20 selected rows per language (680 total), split 10 + 10.
 - Encrypted corpus and metadata-only manifest artifacts uploaded successfully.
 
