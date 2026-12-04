@@ -122,7 +122,7 @@ The original `langid32-prepare` command remains a single-source CSV/TSV helper. 
 - **A2:** hashed character n-gram EmbeddingBag with a compact linear head.
 - **B:** byte-level Transformer trained from scratch.
 
-Model benchmarking is deferred until corpus source diversity, quality, privacy and rights gates have been met. See [model design](docs/model-design.md).
+Model benchmarking is deferred until corpus source diversity, quality, privacy and rights gates have been met. See [model design](docs/model-design.md) and the [training pipeline](docs/training-pipeline.md), which separates privacy-gated dataset preparation from the three shared-split training routes.
 
 ## Contact
 

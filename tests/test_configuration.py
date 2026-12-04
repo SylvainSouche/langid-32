@@ -144,3 +144,32 @@ def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
     assert test["project"]["languages"] == debug["project"]["languages"]
     assert acquisition_target(test, "gaois_irish_legislation", "ga") == 10
     assert language_target(test, "is") == 20
+
+
+def test_training_routes_are_centrally_configured_and_profile_consistent():
+    from pathlib import Path
+    from langid32.settings import load_config, validate_training_policy
+
+    root = Path(__file__).resolve().parents[1]
+    release = load_config(root / "config/langid32.toml")
+    debug = load_config(root / "config/langid32-debug.toml")
+    test = load_config(root / "config/langid32-test.toml")
+    assert set(release["training"]["routes"]) == {"a1", "a2", "b"}
+    assert release["training"]["epochs"] == 10
+    assert debug["training"]["epochs"] == 3
+    assert test["training"]["epochs"] == 1
+    assert release["training"]["prediction_threshold"] == 0.5
+    assert release["training"]["max_bytes"] == 512
+    assert release["training"]["multilingual_builder"]["max_sentence_utf8_bytes"] == 80
+    assert release["training"]["multilingual_builder"]["language_count_shares"] == {
+        "2": 0.50, "3": 0.30, "4": 0.15, "5": 0.05
+    }
+    assert release["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 1000
+    assert debug["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 100
+    assert test["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 10
+    assert release["training"]["routes"] == debug["training"]["routes"] == test["training"]["routes"]
+    invalid = dict(release)
+    invalid["training"] = dict(release["training"])
+    invalid["training"]["routes"] = {"a1": {}, "a2": {}}
+    with pytest.raises(ValueError, match="exactly the A1, A2 and B"):
+        validate_training_policy(invalid)
