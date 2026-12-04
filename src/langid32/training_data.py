@@ -8,7 +8,7 @@ import pyarrow.parquet as pq
 from langid32.settings import load_config
 
 def split_for(key: str, seed: str, validation: float, test: float) -> str:
-    digest = hashlib.sha256(f"{seed}\\0{key}".encode("utf-8")).digest()[:8]
+    digest = hashlib.sha256(f"{seed}\0{key}".encode("utf-8")).digest()[:8]
     value = int.from_bytes(digest, "big") / 2**64
     if value < test: return "test"
     if value < test + validation: return "validation"
@@ -33,7 +33,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
     output_dir.mkdir(parents=True, exist_ok=True)
     counts = Counter()
     language_counts = {lang: Counter() for lang in languages}
-    streams = {name: (output_dir / f"{name}.jsonl").open("w", encoding="utf-8", newline="\\n") for name in ("train", "validation", "test")}
+    streams = {name: (output_dir / f"{name}.jsonl").open("w", encoding="utf-8", newline="\n") for name in ("train", "validation", "test")}
     try:
         for language in languages:
             path = paths[language]
@@ -59,7 +59,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
                     key = str(group) if group is not None else f"{language}:{row_id}"
                     split = split_for(key, str(split_cfg["seed"]), float(split_cfg["validation_fraction"]), float(split_cfg["test_fraction"]))
                     record = {"text": sentence, "language": language, "id": str(row_id)}
-                    streams[split].write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\\n")
+                    streams[split].write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
                     counts[split] += 1
                     language_counts[language][split] += 1
     finally:
@@ -82,7 +82,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
         "language_counts": {lang: dict(c) for lang, c in language_counts.items()},
         "output_sha256": hashes,
     }
-    (output_dir / "dataset-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    (output_dir / "dataset-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 def main():
