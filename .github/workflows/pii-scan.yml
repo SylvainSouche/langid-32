@@ -1,0 +1,82 @@
+name: PII scan published language corpus
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pii-scan.yml"
+      - "scripts/pii_scan.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pii-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout scanner
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install scanner dependency
+        run: python -m pip install --upgrade pip pyarrow huggingface_hub
+
+      - name: Download all 34 public language Parquets
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+
+          out = Path("scan-input")
+          out.mkdir()
+          languages = [
+              "ar", "bg", "ca", "cs", "da", "de", "el", "en", "es", "et",
+              "fi", "fr", "ga", "hr", "hu", "is", "it", "ja", "ko", "lt",
+              "lv", "mt", "nb", "nl", "nn", "pl", "pt", "ro", "ru", "sk",
+              "sl", "sv", "tr", "zh",
+          ]
+          for lang in languages:
+              path = hf_hub_download(
+                  repo_id="SylvainSouche/langid-32",
+                  repo_type="dataset",
+                  filename=f"data/{lang}.parquet",
+              )
+              target = out / f"{lang}.parquet"
+              target.write_bytes(Path(path).read_bytes())
+              print(f"Downloaded {lang}: {target.stat().st_size} bytes")
+          print(f"Downloaded {len(languages)} language files")
+          PY
+
+      - name: Run full-corpus PII scanner
+        run: |
+          python scripts/pii_scan.py scan-input --out pii_hits.csv
+          python - <<'PY'
+          import csv
+          from collections import Counter
+          rows = list(csv.DictReader(open("pii_hits.csv", encoding="utf-8")))
+          counts = Counter((r["lang"], r["kind"]) for r in rows)
+          print(f"Total findings: {len(rows)}")
+          for (lang, kind), count in sorted(counts.items()):
+              print(f"{lang} {kind}: {count}")
+          print("Raw matches and row identifiers are kept only in the restricted artifact.")
+          PY
+
+      - name: Upload restricted findings report
+        if: always() && hashFiles('pii_hits.csv') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pii-scan-findings-${{ github.run_id }}
+          path: pii_hits.csv
+          if-no-files-found: error
+          retention-days: 3
