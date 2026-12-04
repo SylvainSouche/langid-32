@@ -2,10 +2,16 @@ name: Select two-pool JQL language corpus
 
 on:
   push:
-    branches: [main]
+    branches: [feature/two-pool-random-language-selection]
     paths: ["selection.trigger"]
   workflow_dispatch:
     inputs:
+      profile:
+        description: "Selection profile"
+        required: true
+        type: choice
+        options: [test, debug, release]
+        default: test
       scoring_run_id:
         description: "Successful JQL scoring run containing langid-32-jql-pruned-pool-encrypted"
         required: true
@@ -21,11 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      LANGID32_CONFIG: config/langid32.toml
+      LANGID32_CONFIG: ${{ inputs.profile == 'release' && 'config/langid32.toml' || inputs.profile == 'debug' && 'config/langid32-debug.toml' || 'config/langid32-test.toml' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -83,7 +89,8 @@ jobs:
           m=json.loads(Path("selection-work/out/languages/selection-manifest.json").read_text())
           assert len(m["languages"])==34, len(m["languages"])
           for lang,item in m["languages"].items():
-              assert item["selected_rows"]==30000, (lang,item["selected_rows"])
+              expected=20 if "${{ inputs.profile || 'test' }}"=="test" else 2000 if "${{ inputs.profile }}"=="debug" else 30000
+              assert item["selected_rows"]==expected, (lang,item["selected_rows"])
               assert Path("selection-work/out/languages",item["file"]).is_file()
           print(json.dumps({"languages":len(m["languages"]),"total_rows":sum(x["selected_rows"] for x in m["languages"].values()),"source_scoring_run_id":m["source_scoring_run_id"]},indent=2))
           PY
