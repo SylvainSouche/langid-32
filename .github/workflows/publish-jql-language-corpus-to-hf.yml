@@ -21,9 +21,7 @@ concurrency:
 
 jobs:
   publish:
-    if: >-
-      (github.event_name == 'workflow_dispatch') ||
-      (github.event.workflow_run.conclusion == 'success')
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -51,10 +49,7 @@ jobs:
           BRANCH="$(jq -r '.head_branch' <<< "$run")"
           [[ "$BRANCH" == "main" || "$BRANCH" == "feature/two-pool-random-language-selection" ]]
           artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100")"
-          artifact_id="$(jq -er '
-            [.artifacts[] | select(.name == "langid-32-selected-corpus-encrypted" and .expired == false)]
-            | if length == 1 then .[0].id else error("Expected exactly one unexpired encrypted selected-corpus artifact") end
-          ' <<< "$artifacts")"
+          artifact_id="$(jq -er '[.artifacts[] | select(.name == "langid-32-selected-corpus-encrypted" and .expired == false)] | if length == 1 then .[0].id else error("Expected exactly one unexpired encrypted selected-corpus artifact") end' <<< "$artifacts")"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
           echo "Publishing selection run $RUN_ID from $BRANCH (artifact $artifact_id)"
@@ -67,7 +62,7 @@ jobs:
           repository: ${{ github.repository }}
           path: encrypted
           merge-multiple: true
-      - name: Decrypt and validate the exact selection output
+      - name: Decrypt and validate exact selection output
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: |
@@ -89,7 +84,7 @@ jobs:
               assert path.is_file() and path.stat().st_size > 0, path
               total += item["selected_rows"]
           assert total == 1_020_000, total
-          print(f"Validated {len(manifest['languages'])} Parquet files / {total:,} rows")
+          print(f"Validated 34 Parquet files / {total:,} rows")
           PY
       - name: Push Parquet files and deposit documentation to Hugging Face
         env:
@@ -104,36 +99,30 @@ jobs:
           import os, shutil
           from pathlib import Path
           from huggingface_hub import HfApi
-          repo_id=os.environ["HF_DATASET_REPO"]
           api=HfApi(token=os.environ["HF_TOKEN"])
+          repo_id=os.environ["HF_DATASET_REPO"]
           info=api.repo_info(repo_id=repo_id, repo_type="dataset")
           if not getattr(info, "private", False):
-              raise SystemExit(f"Refusing to publish corpus: {repo_id} is not private")
+              raise SystemExit(f"Refusing corpus publication: {repo_id} is not private")
           root=Path("stage/out/languages")
           target=Path("hf-publish")
           target.mkdir()
           shutil.copy2(root/"selection-manifest.json", target/"selection-manifest.json")
           for p in root.glob("*.parquet"):
               shutil.copy2(p, target/p.name)
-          for name in ("README.md","ATTRIBUTION.md","CITATION.cff"):
-              shutil.copy2(Path("huggingface")/name, target/name)
           prefix=f"releases/{os.environ['SELECTION_RUN_ID']}"
           api.upload_folder(
-              repo_id=repo_id,
-              repo_type="dataset",
-              folder_path=str(target),
+              repo_id=repo_id, repo_type="dataset", folder_path=str(target),
               path_in_repo=prefix,
-              commit_message=f"Add langid-32 30k/language release from Actions run {os.environ['SELECTION_RUN_ID']}",
+              commit_message=f"Add langid-32 release from Actions run {os.environ['SELECTION_RUN_ID']}",
               allow_patterns=["*.parquet","selection-manifest.json"],
           )
-          # Keep the dataset card and attribution/citation notices at repository root.
           for name in ("README.md","ATTRIBUTION.md","CITATION.cff"):
               api.upload_file(
-                  repo_id=repo_id,
-                  repo_type="dataset",
-                  path_or_fileobj=str(target/name),
+                  repo_id=repo_id, repo_type="dataset",
+                  path_or_fileobj=str(Path("huggingface")/name),
                   path_in_repo=name,
-                  commit_message=f"Update {name} for langid-32 private deposit",
+                  commit_message=f"Update langid-32 deposit: {name}",
               )
           print(f"Uploaded 34 Parquet files and manifest under {prefix} to private dataset {repo_id}")
           PY
@@ -154,7 +143,7 @@ jobs:
           assert len(parquet)==34, (len(parquet),parquet)
           for name in ("README.md","ATTRIBUTION.md","CITATION.cff",prefix+"/selection-manifest.json"):
               assert name in files, f"Missing uploaded file: {name}"
-          print(f"Verified private HF deposit: {len(parquet)} Parquet files, manifest and attribution files")
+          print(f"Verified private deposit: {len(parquet)} Parquet files, manifest and attribution files")
           PY
       - name: Remove plaintext and encrypted workspaces
         if: always()
