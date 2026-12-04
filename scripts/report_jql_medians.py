@@ -18,6 +18,16 @@ SOURCE_DESCRIPTIONS = {
     "fineweb2": "FineWeb2 v2.1.1 web-crawl text for the language-specific subset; broad contemporary web prose with crawl/source provenance.",
     "fineweb": "FineWeb v1.4.0 English web-crawl text, retaining dataset revision and source/crawl provenance.",
     "dgt_tm_2021": "European Commission JRC DGT-TM 2021 translation-memory segments from EU institutional material; multilingual and translation-oriented.",
+    "dgt-tm-2021": "European Commission JRC DGT-TM 2021 translation-memory segments from EU institutional material; multilingual and translation-oriented.",
+    "tatoeba-cc0": "Tatoeba dedicated CC0 sentence export: community-contributed example sentences, often translation-linked.",
+    "macocu_mt_2": "MaCoCu Maltese 2.0 web-crawled corpus, with paragraph-level language/quality flags and document provenance.",
+    "macocu_sl_2": "MaCoCu Slovenian 2.0 web-crawled corpus, with paragraph-level language/quality flags and document provenance.",
+    "parlamint_is": "ParlaMint Icelandic parliamentary proceedings: structured debate/speech transcripts with session provenance.",
+    "parlamint_sl": "ParlaMint Slovenian parliamentary proceedings: structured debate/speech transcripts with session provenance.",
+    "parlamint_tr": "ParlaMint Turkish parliamentary proceedings: structured debate/speech transcripts with session provenance.",
+    "temu_cc0": "Catalan CC0 text collection (Temu): a mixture of public-sector, conversational, literary, intent/template and Wikidata sentence sources; filename identifies the component.",
+    "bsc_legal": "Barcelona Supercomputing Center legal parallel-text collection; component files include Catalan/Spanish administrative and legal documents.",
+    "un_arabic_english_filtered": "Filtered UN Arabic-English parallel-corpus derivative, retaining the dataset editor's attribution and provenance requirements.",
     "leipzig_news": "Leipzig Corpora Collection news sentences collected from online news sources, with archive/source provenance.",
     "leipzig_wikipedia": "Leipzig Corpora Collection Wikipedia sentences: encyclopedic prose with article/archive provenance.",
     "tatoeba_cc0": "Tatoeba's dedicated CC0 sentence export: community-contributed example sentences, often translation-linked.",
@@ -38,8 +48,22 @@ def describe_source(source: str) -> str:
     key = str(source).strip().lower()
     if key in SOURCE_DESCRIPTIONS:
         return SOURCE_DESCRIPTIONS[key]
+    prefix = key.split(":", 1)[0]
+    if prefix in SOURCE_DESCRIPTIONS:
+        base = SOURCE_DESCRIPTIONS[prefix]
+        if prefix == "temu_cc0" and ":" in key:
+            return base + " Component: " + key.split(":", 1)[1] + "."
+        if prefix == "bsc_legal" and ":" in key:
+            component = key.split(":", 1)[1]
+            details = {
+                "apdcat_ca-es.docs.jsonl": "APDCat administrative/public-sector documents in Catalan and Spanish.",
+                "dogc_ca-es.tsv": "Official Gazette of Catalonia (DOGC) Catalan/Spanish legal texts.",
+                "legal_ca-es_dataset_clean.tsv": "Cleaned Catalan-Spanish legal parallel-text dataset.",
+            }
+            return details.get(component, base)
+        return base
     for token, description in SOURCE_DESCRIPTIONS.items():
-        if token.replace(" ", "_") in key or key.startswith(token):
+        if key.startswith(token):
             return description
     return "Source-specific corpus adapter; see docs/source-register.md for the registered upstream source and licence/attribution notes."
 
