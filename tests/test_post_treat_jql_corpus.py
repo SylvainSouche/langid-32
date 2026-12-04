@@ -30,7 +30,7 @@ def test_post_treatment_removes_whole_rows_and_keeps_ids(tmp_path):
     source.mkdir()
     pd.DataFrame([
         {"id": "clean", "sentence": "Une phrase sans donnée numérique."},
-        {"id": "email", "sentence": "Contact x@y.example"},
+        {"id": "email", "sentence": "Contact x@yy.example"},
         {"id": "handle", "sentence": "Compte @handle"},
         {"id": "year", "sentence": "Créé en 2025"},
         {"id": "phone", "sentence": "Appelez le 0800123456"},
