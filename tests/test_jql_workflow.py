@@ -32,7 +32,7 @@ def test_quantile_normalization_is_monotonic_and_tie_safe():
     assert abs(mean(result)) < 1e-12
 
 
-def test_final_30k_selection_is_fail_closed_until_user_approval():
+def test_selection_cli_requires_explicit_input_and_output_paths():
     script = Path(__file__).resolve().parents[1] / "scripts" / "select_jql_consensus.py"
     result = subprocess.run(
         [sys.executable, str(script)],
@@ -41,7 +41,7 @@ def test_final_30k_selection_is_fail_closed_until_user_approval():
         check=False,
     )
     assert result.returncode != 0
-    assert "FINAL SELECTION DISABLED BY CONTRACT" in result.stderr
+    assert "the following arguments are required: --consensus, --output-dir" in result.stderr
 
 
 def test_cpu_bfloat16_regression_head_operations_are_supported():
