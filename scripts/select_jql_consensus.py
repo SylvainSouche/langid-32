@@ -122,7 +122,7 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
     meta=chosen.get(offset+i)
     if meta: by_lang.setdefault(meta[0],[]).append((i,meta))
    for lang,items in by_lang.items():
-    table=b.take(pa.array([x[0] for x in items],type=pa.int64()))
+    table=pa.Table.from_batches([b.take(pa.array([x[0] for x in items],type=pa.int64()))])
     for name,vals in [("selection_pool",[x[1][1] for x in items]),("selection_family",[x[1][2] for x in items]),("selection_variant",[x[1][3] for x in items])]: table=table.append_column(name,pa.array(vals))
     path=output_dir/f"{lang}.parquet"
     if lang not in writers: writers[lang]=pq.ParquetWriter(path,table.schema,compression="zstd")
