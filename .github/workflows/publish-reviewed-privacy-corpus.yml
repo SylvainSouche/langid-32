@@ -1,4 +1,4 @@
-name: Publish privacy-treated language Parquets to private Hugging Face dataset
+name: Publish privacy-treated language Parquets to public Hugging Face dataset
 
 on:
   push:
@@ -10,11 +10,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: privacy-corpus-review-build
+  group: privacy-corpus-publication
   cancel-in-progress: false
 
 jobs:
-  rebuild-for-review:
+  publish-public-corpus:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -84,15 +84,15 @@ jobs:
               assert hashlib.sha256(path.read_bytes()).hexdigest()==item["output_sha256"]
           print(json.dumps({"languages":len(m["languages"]),"input_rows":m["input_rows"],"removed_rows":m["removed_rows"],"output_rows":m["output_rows"],"manual_ids_verified":len(exclusions)},indent=2))
           PY
-      - name: Publish the rebuilt Parquets to the configured private Hugging Face dataset
+      - name: Publish the rebuilt Parquets to the public Hugging Face dataset
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
           SOURCE_RUN_ID: "47317088836"
         run: |
           set -euo pipefail
           test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN secret"; exit 1; }
-          test -n "$HF_DATASET_REPO" || { echo "::error::Missing HF_DATASET_REPO repository variable"; exit 1; }
+          test -n "$HF_DATASET_REPO" || { echo "::error::Missing HF_DATASET_REPO target"; exit 1; }
           mkdir -p hf-publish/data
           cp stage/out/languages/*.parquet hf-publish/data/
           cp stage/out/languages/post-treatment-manifest.json hf-publish/data/
@@ -105,8 +105,8 @@ jobs:
           api=HfApi(token=os.environ["HF_TOKEN"])
           repo=os.environ["HF_DATASET_REPO"]
           info=api.repo_info(repo_id=repo, repo_type="dataset")
-          if not getattr(info, "private", False):
-              raise SystemExit(f"Refusing publication: {repo} is not private")
+          if getattr(info, "private", False):
+              raise SystemExit(f"Refusing publication: {repo} is private; public target required")
           data=Path("hf-publish/data")
           parquets=sorted(data.glob("*.parquet"))
           if len(parquets)!=34:
@@ -116,7 +116,7 @@ jobs:
               path_in_repo=".", commit_message="Publish privacy-treated langid-32 language corpus",
               allow_patterns=["data/*.parquet","data/*manifest.json","README.md","ATTRIBUTION.md","CITATION.cff"],
           )
-          print(f"Published {len(parquets)} Parquets to private dataset {repo}")
+          print(f"Published {len(parquets)} Parquets to public dataset {repo}")
           PY
       - name: Verify the Hugging Face deposit
         env:
@@ -129,33 +129,17 @@ jobs:
           api=HfApi(token=os.environ["HF_TOKEN"])
           repo=os.environ["HF_DATASET_REPO"]
           info=api.repo_info(repo_id=repo, repo_type="dataset")
-          assert getattr(info, "private", False), f"{repo} is not private"
+          assert not getattr(info, "private", False), f"{repo} is private; expected public visibility"
           files=set(api.list_repo_files(repo_id=repo, repo_type="dataset"))
           parquets=[p for p in files if p.startswith("data/") and p.endswith(".parquet")]
           assert len(parquets)==34, (len(parquets),parquets)
           for name in ("data/post-treatment-manifest.json","data/selection-manifest.json","README.md","ATTRIBUTION.md","CITATION.cff"):
               assert name in files, f"Missing {name}"
-          print(f"Verified private deposit: {len(parquets)} Parquets, both manifests and documentation")
+          print(f"Verified public deposit: {len(parquets)} Parquets, both manifests and documentation")
           PY
       - name: Remove plaintext and encrypted workspaces
         if: always()
         run: rm -rf encrypted stage hf-publish
-      - name: Record review artifact details
-        if: success()
-        run: |
-          {
-            echo "## Privacy-treated corpus publication"
-            echo "Hugging Face upload and remote verification completed."
-            python - <<'PY'
-          import json
-          from pathlib import Path
-          m=json.loads(Path("stage/out/languages/post-treatment-manifest.json").read_text())
-          print(f"- Languages: {len(m['languages'])}")
-          print(f"- Input rows: {m['input_rows']:,}")
-          print(f"- Suppressed rows: {m['removed_rows']:,}")
-          print(f"- Retained rows: {m['output_rows']:,}")
-          PY
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Remove plaintext and encrypted workspaces
         if: always()
         run: rm -rf encrypted stage
