@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["scripts/post_treat_jql_corpus.py", "tests/test_post_treat_jql_corpus.py", ".github/workflows/privacy-post-treatment.yml"]
   push:
-    branches: [feature/privacy-post-treatment]
+    branches: [feature/privacy-post-treatment, run/privacy-post-treatment]
     paths: ["post-treatment.trigger"]
   workflow_dispatch:
     inputs:
