@@ -1,0 +1,55 @@
+from __future__ import annotations
+import importlib.util,json
+from pathlib import Path
+import pandas as pd
+ROOT=Path(__file__).resolve().parents[1]
+SPEC=importlib.util.spec_from_file_location("select_jql_consensus",ROOT/"scripts/select_jql_consensus.py")
+assert SPEC and SPEC.loader
+SELECT=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(SELECT)
+
+def test_equal_allocation_redistributes_shortfalls():
+ assert SELECT.allocate_equal({"a":1,"b":10,"c":10},9)=={"a":1,"b":4,"c":4}
+
+def test_second_pool_is_proportional_to_remaining_candidates():
+ first,second=SELECT.allocate_language({("A","a1"):6,("A","a2"):6,("B","b1"):12},6,6)
+ assert first=={("A","a1"):2,("A","a2"):1,("B","b1"):3}
+ assert second=={("A","a1"):1,("A","a2"):2,("B","b1"):3}
+
+def _config():
+ from langid32.settings import load_config
+ c=load_config(ROOT/"config/langid32.toml"); c["project"]["languages"]=["fr"]
+ c["candidate"]["selection"]["first_pool_per_language"]=6
+ c["candidate"]["selection"]["second_pool_per_language"]=6
+ return c
+
+def _input(path,n=24):
+ rows=[]; i=0
+ for fam,var,count in [("family_a","news",6),("family_a","wiki",6),("family_b","main",12)]:
+  for _ in range(count):
+   rows.append({"id":f"fr-{i}","lang":"fr","sentence":f"Phrase française {i}.","source":fam,"source-variant":var,"jql_consensus":float(i)}); i+=1
+ pd.DataFrame(rows[:n]).to_parquet(path,index=False)
+
+def test_two_pools_write_balanced_and_proportional_parquet(tmp_path):
+ src=tmp_path/"pool.parquet"; _input(src); out=tmp_path/"out"
+ m=SELECT.run_selection(src,out,_config(),"12345"); df=pd.read_parquet(out/"fr.parquet")
+ assert len(df)==12 and df.id.is_unique
+ first=df[df.selection_pool=="first_balanced"]
+ assert first.groupby("source").size().to_dict()=={"family_a":3,"family_b":3}
+ assert sorted(first[first.source=="family_a"].groupby("source-variant").size().tolist())==[1,2]
+ second=df[df.selection_pool=="second_proportional"]
+ assert second.groupby(["source","source-variant"]).size().to_dict()=={("family_a","news"):1,("family_a","wiki"):2,("family_b","main"):3}
+ assert m["languages"]["fr"]["selected_rows"]==12
+ assert json.loads((out/"selection-manifest.json").read_text())["source_scoring_run_id"]=="12345"
+
+def test_selection_reproducible_with_same_seed(tmp_path):
+ src=tmp_path/"pool.parquet"; _input(src); a=tmp_path/"a"; b=tmp_path/"b"
+ SELECT.run_selection(src,a,_config(),"12345"); SELECT.run_selection(src,b,_config(),"12345")
+ x=pd.read_parquet(a/"fr.parquet").sort_values("id").reset_index(drop=True)
+ y=pd.read_parquet(b/"fr.parquet").sort_values("id").reset_index(drop=True)
+ pd.testing.assert_frame_equal(x,y)
+
+def test_selection_fails_if_second_pool_cannot_be_filled(tmp_path):
+ src=tmp_path/"short.parquet"; _input(src,11)
+ try: SELECT.run_selection(src,tmp_path/"out",_config())
+ except SystemExit as exc: assert "cannot fill both pools" in str(exc)
+ else: raise AssertionError("selection must fail rather than underfill")

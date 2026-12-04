@@ -29,17 +29,30 @@ source rule; it does not replace the per-language source target.
 ## Candidate and final corpus
 
 - Candidate intake floor: **35,000 candidates per language**. Underfilled
-  languages trigger additional acquisition; do not lower the final target.
-- Final production target: **exactly 25,000 sentences per language**, with
-  explicit per-language overrides only in the TOML table.
-- Candidate-stage source balancing: preferred maximum **30%** and hard maximum
-  **50%** per source, language and split. These are candidate-stage constraints,
-  not acquisition quotas.
-- Final source proportions preserve the existing baseline core proportions
-  independently within each language.
-- Split ratios are train **80%**, validation **10%**, test **10%**.
-- There is no second source-family cap after acquisition; the acquisition
-  limits already apply to individual sources. Do not reintroduce a family cap.
+  languages trigger additional acquisition; do not lower the final selection
+  target.
+- After full-pool JQL scoring and global bottom-quartile pruning, a separate
+  approved selection action produces **30,000 sentences per language**:
+  15,000 in an equal source-family/variant pool, then 15,000 allocated
+  proportionally to the actual candidates remaining after the first pool.
+- The first pool is allocated equally across source families and equally across
+  categories/variants within each family. Capacity shortfalls are redistributed
+  equally. The second pool uses post-first-pool remaining counts and
+  largest-remainder rounding.
+- Both pools use uniform random sampling without replacement. JQL scores and
+  quality rankings do not influence selection. The configured seed makes the
+  result reproducible.
+- The profile-specific pool targets are centralized in TOML: test 10 + 10,
+  debug 1,000 + 1,000, release 15,000 + 15,000. The same selection script and
+  workflow are used for all profiles.
+- Legacy 30% preferred / 50% hard source-share balancing is disabled; it is
+  not an additional constraint on these two pools.
+- The selection action writes one Parquet file per language and an encrypted
+  corpus artifact. Only a metadata-only manifest is uploaded separately.
+  Manual privacy review remains mandatory before external publication.
+
+See the [two-pool JQL language selection contract](jql-language-selection.md)
+for allocation, failure and artifact details.
 
 ## JQL
 

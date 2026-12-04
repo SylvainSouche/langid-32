@@ -124,10 +124,30 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
 
     candidate = config["candidate"]
     balance = candidate["source_balance"]
-    if candidate.get("final_selection_status") != "deferred_pending_user_review":
-        raise ValueError("Final per-language selection must remain deferred pending user review")
+    if candidate.get("final_selection_status") != "approved_two_pool_random_selection":
+        raise ValueError("Final selection must use the explicitly approved two-pool random policy")
+    selection = candidate.get("selection", {})
+    if selection.get("enabled") is not True:
+        raise ValueError("The approved final-selection stage must be enabled")
+    if int(selection.get("first_pool_per_language", 0)) <= 0 or int(selection.get("second_pool_per_language", 0)) <= 0:
+        raise ValueError("Both final-selection pools must have positive targets")
+    expected_pools = {"test": (10, 10), "debug": (1000, 1000), "release": (15000, 15000)}
+    actual_pools = (
+        int(selection["first_pool_per_language"]),
+        int(selection["second_pool_per_language"]),
+    )
+    if actual_pools != expected_pools[profile_name]:
+        raise ValueError(f"{profile_name} selection pools must be {expected_pools[profile_name]}")
+    if selection.get("family_column") != "source" or selection.get("variant_column") != "source-variant":
+        raise ValueError("Selection must aggregate source families while retaining source categories")
+    if selection.get("first_pool_allocation") != "equal_source_family_then_equal_variant":
+        raise ValueError("The first pool must be equally allocated across source families and variants")
+    if selection.get("second_pool_allocation") != "proportional_to_remaining_candidates":
+        raise ValueError("The second pool must be proportional to candidates remaining after the first pool")
+    if selection.get("sampling") != "uniform_without_replacement" or not selection.get("seed"):
+        raise ValueError("Selection must use seeded uniform sampling without replacement")
     if jql.get("final_selection_requires_user_approval") is not True or balance.get("enabled") is not False:
-        raise ValueError("Final selection and source balancing must remain disabled pending user approval")
+        raise ValueError("Selection remains a separate approved action; legacy source-share balancing stays disabled")
     if float(balance.get("preferred_share", -1)) != 0.30 or float(balance.get("hard_max_share", -1)) != 0.50:
         raise ValueError("Deferred final selection must retain the 30% preferred / 50% hard source mix")
     gaoi = config["acquisition"]["source_rules"].get("gaois_irish_legislation", {})
@@ -137,10 +157,12 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
 
 def language_target(config: dict[str, Any], language: str) -> int:
     candidate = config.get("candidate", {})
-    if candidate.get("final_selection_status") == "deferred_pending_user_review":
-        raise RuntimeError("Final per-language selection is deferred pending explicit user approval")
+    selection = candidate.get("selection", {})
+    if candidate.get("final_selection_status") != "approved_two_pool_random_selection" or not selection.get("enabled"):
+        raise RuntimeError("Final per-language selection is not approved and configured")
     overrides = candidate.get("language_target_overrides", {})
-    return int(overrides.get(language, candidate["final_sentences_per_language"]))
+    default_target = int(selection["first_pool_per_language"]) + int(selection["second_pool_per_language"])
+    return int(overrides.get(language, default_target))
 
 
 def acquisition_target(config: dict[str, Any], source: str, language: str) -> int:

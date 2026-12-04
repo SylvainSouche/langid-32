@@ -1,8 +1,8 @@
 # Corpus v6 acquisition and selection policy
 
-Status: approved project policy, 2026-11-16. Current execution boundary: the automated pipeline stops after full-pool JQL scoring and global bottom-25% pruning. The 30,000-per-language selection below is a later, user-approved-only phase; it is **not** performed by the current pipeline.
+Status: approved project policy, updated 2026-12-04. The automated pipeline performs full-pool JQL scoring and global bottom-25% pruning, then a separate approved selection workflow produces the private 30,000-per-language output. This does not publish a public dataset; manual privacy review remains mandatory before external release.
 
-The current first-pass acquisition target is a separate control: up to 20,000 eligible unique records per original source × language after source-local normalization, quality and privacy screening. This is an intake cap, not the final 30,000-per-language selection and not a guarantee that 20,000 remain after global deduplication and cross-language collision removal.
+The first-pass acquisition target is a separate control: up to 20,000 eligible unique records per original source × language after source-local normalization, quality and privacy screening. This is an intake cap, not the final 30,000-per-language selection and not a guarantee that 20,000 remain after global deduplication and cross-language collision removal.
 
 ## Target and retention
 
@@ -11,13 +11,14 @@ The current first-pass acquisition target is a separate control: up to 20,000 el
 - Keep any accepted records above 20,000, up to 30,000, as **reserve material**. Do not discard it or silently mix it into the first 20k core set.
 - If a language has fewer than 30,000 usable records after all available sources are exhausted, retain the shortfall explicitly; do not pad with low-quality or mislabeled records.
 
-## Source concentration
+## Source-family allocation
 
-- Aim for no single source to exceed **30%** of a language's 30,000-record pool (9,000 records).
-- **Hard ceiling: 50%** per source (15,000 records) for every language where sufficient alternatives exist.
-- Exceed 50% only for a documented low-resource exception: the language cannot reach the target from available eligible alternatives. Record the language, source, actual share, alternatives attempted, and remaining deficit.
-- For the **final selection only**, apply source-share quotas after all source adapters have run, after normalization, privacy exclusion, within-language global deduplication and cross-language collision removal. Do not let the first source ingested automatically win a quota.
-- Source means the original dataset/release identity carried in `provenance.source_original_name`. A normalized family label is for display/grouping only and never merges quotas. Archive shards and workflow artifacts are not separate sources.
+The final selection does not enforce the legacy 30% preferred / 50% hard source-share caps. It uses two distinct random pools after global JQL pruning:
+
+- Pool 1 allocates 15,000 records per language equally across available source families, then equally across categories/variants within each family. Capacity shortfalls are redistributed equally.
+- Pool 2 allocates another 15,000 records per language in proportion to the actual candidate counts remaining after Pool 1, using largest-remainder rounding.
+
+The family key is the normalized source column; the variant key is source-variant. Do not treat categories/variants as independent source families. The second pool must use the post-first-pool residual population, not the original candidate counts.
 
 ## Mandatory exclusions
 
@@ -34,13 +35,13 @@ These exclusions are applied globally across all staged sources before **final s
 1. Acquire and stage eligible sources with immutable release identifiers and file hashes. During this first pass, each original source × language may contribute up to 20,000 eligible unique rows after source-local quality/privacy screening.
 2. Apply shared NFC and whitespace normalization and common length/script sanity checks at the candidate boundary.
 3. Remove PII/identifier matches, within-language exact duplicates and every occurrence of cross-language collision strings across the complete combined candidate pool.
-4. Preserve stable document/group IDs and source provenance. Actual split assignment is deferred until the final selection phase.
+4. Preserve stable document/group IDs and source provenance. Actual split assignment remains a later stage after selection.
 5. Score every post-filter candidate row with Gemma, Mistral and Llama JQL heads; independently quantile-normalize each judge over the complete combined assessment corpus; calculate the agreed consensus; remove the global bottom 25%.
-6. **After manual privacy and source-rights review and explicit user approval only**, select up to 30,000 per language from the JQL-pruned pool using deterministic sampling and original-source quotas. Prefer source diversity up to 30% per source × language; never exceed 50% absent a documented low-resource exception.
-7. Label records 1–20,000 per language as core and 20,001–30,000 as reserve. Keep reserve separate from train/validation/test until explicitly promoted.
-8. Produce per-language/original-source counts, exclusions, group counts, domain mix, licence/provenance manifest, hashes and a validation report.
+6. Run the separate approved selection action on the JQL-pruned pool. For Pool 1, allocate 15,000 per language equally across source families and then equally across categories/variants within each family, redistributing capacity shortfalls equally.
+7. For Pool 2, allocate 15,000 per language proportionally to actual remaining candidate counts after Pool 1, using largest-remainder rounding. Sample both pools uniformly at random without replacement; do not rank or filter by JQL score or any other quality distinction.
+8. Write one Parquet file per language and a metadata manifest with pool/family/variant counts and hashes. Encrypt the corpus artifact and remove plaintext workspaces. Manual privacy review remains required before external release.
 
-The current automated workflow stops after step 5 and its reports. Steps 6–8 require the separate human approval described in the pipeline contract.
+Steps 6–8 are implemented in the separate two-pool selection workflow and are configured centrally for test, debug and release profiles. The selection workflow is not a public release step.
 
 ## Source priority and acquisition status
 

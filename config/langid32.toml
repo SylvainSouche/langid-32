@@ -172,10 +172,21 @@ exclude_personal_addresses = true
 privacy_uncertain_action = "quarantine"
 
 [candidate]
-# Final corpus size and source mix remain undecided until the post-JQL pool is reported.
-final_selection_status = "deferred_pending_user_review"
+# User-approved two-pool random selection, run only as a separate downstream action.
+final_selection_status = "approved_two_pool_random_selection"
 [candidate.language_target_overrides]
-# Set overrides only after reviewing post-pruning per-language/source availability.
+# All configured languages share the configured target; no per-language overrides are approved.
+
+[candidate.selection]
+enabled = true
+first_pool_per_language = 15000
+second_pool_per_language = 15000
+family_column = "source"
+variant_column = "source-variant"
+first_pool_allocation = "equal_source_family_then_equal_variant"
+second_pool_allocation = "proportional_to_remaining_candidates"
+sampling = "uniform_without_replacement"
+seed = "langid-32-two-pool-random-v1"
 
 [candidate.source_balance]
 # Applied only in the later, user-approved final selection; never before JQL pruning.

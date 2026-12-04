@@ -29,15 +29,17 @@ def test_source_and_language_overrides_are_explicit_and_inherit_defaults():
         acquisition_target(config, "unregistered_source", "hr")
     config["acquisition"]["source_language_overrides"]["leipzig_news.hr"] = 12345
     assert acquisition_target(config, "leipzig_news", "hr") == 12345
-    with pytest.raises(RuntimeError, match="deferred"):
-        language_target(config, "is")
+    assert language_target(config, "is") == 30000
 
 
-def test_approved_source_scopes_and_deferred_final_selection_policy():
+def test_approved_source_scopes_and_two_pool_final_selection_policy():
     config = load_config()
     assert all("languages" not in rule for rule in config["acquisition"]["source_rules"].values())
     assert config["acquisition"]["first_pass_target_per_source_language"] == 20000
-    assert config["candidate"]["final_selection_status"] == "deferred_pending_user_review"
+    assert config["candidate"]["final_selection_status"] == "approved_two_pool_random_selection"
+    assert config["candidate"]["selection"]["first_pool_per_language"] == 15000
+    assert config["candidate"]["selection"]["second_pool_per_language"] == 15000
+    assert language_target(config, "fr") == 30000
     assert config["candidate"]["source_balance"]["enabled"] is False
     assert config["jql"]["consensus_disagreement_penalty"] == 0.5
     assert config["jql"]["embedder_model"] == "Snowflake/snowflake-arctic-embed-m-v2.0"
@@ -50,7 +52,7 @@ def test_approved_source_scopes_and_deferred_final_selection_policy():
     assert config["quality"]["initial_capitalization"] == "record_flag_only"
     assert config["quality"]["terminal_punctuation"] == "record_flag_only"
 
-def test_jql_contract_is_locked_to_full_pool_global_quartile_and_deferred_selection():
+def test_jql_contract_is_locked_to_full_pool_global_quartile_and_separate_selection():
     config = load_config()
     assert config["jql"]["assessment_all_candidate_rows"] is True
     assert config["jql"]["assessment_sample_per_language"] == 0
@@ -89,7 +91,7 @@ def test_jql_policy_rejects_sampling_and_per_language_pruning():
 def test_jql_policy_rejects_automatic_final_selection():
     config = load_config()
     config["candidate"]["source_balance"]["enabled"] = True
-    with pytest.raises(ValueError, match="must remain disabled"):
+    with pytest.raises(ValueError, match="stays disabled"):
         validate_jql_policy(config)
 
 
@@ -114,13 +116,14 @@ def test_debug_profile_uses_small_source_and_language_targets():
     debug_path = Path(__file__).resolve().parents[1] / "config/langid32-debug.toml"
     debug = load_config(debug_path)
     assert debug["profile"]["name"] == "debug"
+    assert debug["candidate"]["selection"]["first_pool_per_language"] == 1000
+    assert debug["candidate"]["selection"]["second_pool_per_language"] == 1000
     assert debug["acquisition"]["first_pass_target_per_source_language"] == 200
     for source, rule in debug["acquisition"]["source_rules"].items():
         if not rule.get("exclude", False):
             assert rule.get("target", 200) == 200, source
     assert acquisition_target(debug, "gaois_irish_legislation", "ga") == 200
-    with pytest.raises(RuntimeError, match="deferred"):
-        language_target(debug, "is")
+    assert language_target(debug, "is") == 2000
 
 
 def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
@@ -130,6 +133,8 @@ def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
     test = load_config(root / "config/langid32-test.toml")
     debug = load_config(root / "config/langid32-debug.toml")
     assert test["profile"]["name"] == "test"
+    assert test["candidate"]["selection"]["first_pool_per_language"] == 10
+    assert test["candidate"]["selection"]["second_pool_per_language"] == 10
     assert test["acquisition"]["first_pass_target_per_source_language"] == 10
     for source, rule in test["acquisition"]["source_rules"].items():
         if not rule.get("exclude", False):
@@ -138,5 +143,4 @@ def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
     assert test["jql"] == debug["jql"]
     assert test["project"]["languages"] == debug["project"]["languages"]
     assert acquisition_target(test, "gaois_irish_legislation", "ga") == 10
-    with pytest.raises(RuntimeError, match="deferred"):
-        language_target(test, "is")
+    assert language_target(test, "is") == 20

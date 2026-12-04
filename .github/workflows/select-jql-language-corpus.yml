@@ -1,0 +1,147 @@
+name: Select two-pool JQL language corpus
+
+on:
+  pull_request:
+    paths: ["scripts/select_jql_consensus.py", "config/**", "tests/test_jql_selection.py", ".github/workflows/select-jql-language-corpus.yml"]
+  push:
+    branches: [feature/two-pool-random-language-selection]
+    paths: ["selection.trigger"]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Selection profile"
+        required: true
+        type: choice
+        options: [test, debug, release]
+        default: test
+      scoring_run_id:
+        description: "Successful JQL scoring run containing langid-32-jql-pruned-pool-encrypted"
+        required: true
+        type: string
+        default: "47211417154"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LANGID32_CONFIG: ${{ inputs.profile == 'release' && 'config/langid32.toml' || inputs.profile == 'debug' && 'config/langid32-debug.toml' || 'config/langid32-test.toml' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Load configured selection policy and retention
+        id: config
+        env:
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          import os
+          from langid32.settings import load_config
+          config=load_config()
+          if not config["candidate"]["selection"].get("enabled"):
+              raise SystemExit("Selection is disabled")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write(f"artifact_retention_days={config['execution']['artifact_retention_days']}\n")
+          PY
+      - name: Install selection and checkpoint dependencies
+        run: python -m pip install --upgrade pip -e . pandas pyarrow cryptography
+      - name: Locate encrypted artifact from the exact source scoring run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN_ID: ${{ inputs.scoring_run_id || '' }}
+        run: |
+          set -euo pipefail
+          SOURCE_RUN_ID="$INPUT_RUN_ID"
+          if [[ -z "$SOURCE_RUN_ID" ]]; then
+            IFS= read -r SOURCE_RUN_ID < selection.trigger
+            SOURCE_RUN_ID="${SOURCE_RUN_ID//[^0-9]/}"
+          fi
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          source_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          echo "Source run: $(jq -r '.name' <<< "$source_run") / $(jq -r '.status' <<< "$source_run") / $(jq -r '.conclusion' <<< "$source_run")"
+          [[ "$(jq -r '.status' <<< "$source_run")" == completed ]]
+          [[ "$(jq -r '.conclusion' <<< "$source_run")" == success ]]
+          [[ "$(jq -r '.name' <<< "$source_run")" == "Parallel JQL full-pool scoring and global pruning" ]]
+          [[ "$(jq -r '.head_branch' <<< "$source_run")" == "main" ]]
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100")"
+          artifact_id="$(jq -er --argjson run "$SOURCE_RUN_ID" '
+            [.artifacts[] | select(
+              .name == "langid-32-jql-pruned-pool-encrypted"
+              and .workflow_run.id == $run
+              and .workflow_run.head_branch == "main"
+              and .expired == false
+            )]
+            | if length == 1 then .[0].id else error("Expected exactly one unexpired encrypted JQL pool artifact for source run") end
+          ' <<< "$artifacts")"
+          echo "Found encrypted source artifact $artifact_id for scoring run $SOURCE_RUN_ID"
+          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
+          echo "source_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_RUN_ID=$SOURCE_RUN_ID" >> "$GITHUB_ENV"
+          mkdir -p encrypted stage
+      - name: Download exact encrypted JQL pool artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: langid-32-jql-pruned-pool-encrypted
+          run-id: ${{ steps.source.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: encrypted
+          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Verify downloaded encrypted artifact
+        run: test -s encrypted/jql-pruned-pool.bin
+      - name: Decrypt exact successful JQL scoring artifact
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python scripts/checkpoint.py unpack --root stage --archive encrypted/jql-pruned-pool.bin
+      - name: Randomly select two pools and write one Parquet per language
+        run: |
+          set -euo pipefail
+          mkdir -p selection-work/out
+          python scripts/select_jql_consensus.py \
+            --consensus stage/out/jql-consensus-pruned.parquet \
+            --output-dir selection-work/out/languages \
+            --config "$LANGID32_CONFIG" \
+            --source-run-id "$SOURCE_RUN_ID"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path("selection-work/out/languages/selection-manifest.json").read_text())
+          assert len(m["languages"])==34, len(m["languages"])
+          for lang,item in m["languages"].items():
+              expected=20 if "${{ inputs.profile || 'test' }}"=="test" else 2000 if "${{ inputs.profile }}"=="debug" else 30000
+              assert item["selected_rows"]==expected, (lang,item["selected_rows"])
+              assert Path("selection-work/out/languages",item["file"]).is_file()
+          print(json.dumps({"languages":len(m["languages"]),"total_rows":sum(x["selected_rows"] for x in m["languages"].values()),"source_scoring_run_id":m["source_scoring_run_id"]},indent=2))
+          PY
+      - name: Encrypt all per-language Parquet files and selection manifest
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python scripts/checkpoint.py pack --root selection-work --archive selected-corpus.bin
+      - name: Upload encrypted per-language corpus
+        uses: actions/upload-artifact@v4
+        with:
+          name: langid-32-selected-corpus-encrypted
+          path: selected-corpus.bin
+          if-no-files-found: error
+          retention-days: ${{ steps.config.outputs.artifact_retention_days }}
+      - name: Upload metadata-only selection manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: langid-32-selection-manifest
+          path: selection-work/out/languages/selection-manifest.json
+          if-no-files-found: error
+          retention-days: ${{ steps.config.outputs.artifact_retention_days }}
+      - name: Remove plaintext selection workspaces
+        if: always()
+        run: rm -rf encrypted stage selection-work selected-corpus.bin

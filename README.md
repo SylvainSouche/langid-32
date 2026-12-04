@@ -13,11 +13,11 @@ Build a balanced, reproducible text corpus for 34 language labels:
 - Norwegian Bokmål (`nb`) and Nynorsk (`nn`) as separate labels.
 - Chinese (`zh`), combining the intended Simplified and Traditional source varieties.
 
-Target **35,000 usable records per language**. A language must have at least 20,000 usable records to meet the minimum. This target is evaluated only after normalization, privacy filtering, language/content checks, global exact deduplication and full-pool JQL pruning; final source-share selection remains deferred pending explicit approval.
+Maintain a candidate intake floor of **35,000 candidates per language**. After full-pool JQL scoring and global bottom-25% pruning, the approved separate selection action targets **30,000 sentences per language**: 15,000 allocated equally across source families and variants, followed by 15,000 allocated proportionally to actual post-first-pool remaining candidates. Both pools are sampled uniformly at random without replacement.
 
-Source mix target: **30% preferred, 50% hard ceiling per source and language**. Any exception must be explicit, justified and reported; a single-source class is not considered balanced.
+Final selection uses the two-pool source-family allocation described below; the legacy 30% preferred / 50% hard per-source cap is disabled.
 
-The binding stage order, acquisition/privacy/JQL rules, execution limits, acceptance checks and workflow invocation procedure are in the [pipeline contract](docs/pipeline-contract.md). The 35,000-per-language target is a later human-approved selection target: the automated pipeline stops after full-pool JQL scoring and global bottom-25% pruning.
+The binding stage order, acquisition/privacy/JQL rules, execution limits, acceptance checks and workflow invocation procedure are in the [pipeline contract](docs/pipeline-contract.md). The separate [two-pool JQL language selection contract](docs/jql-language-selection.md) documents the approved 30,000-per-language selection, its profile targets and encrypted outputs.
 
 ## Voluntary source-selection decision
 
@@ -56,7 +56,7 @@ The table above is the **18 November candidate-staging snapshot**. These separat
 - **Korean:** cleaned 2026-07-01 Wikipedia release: 593,006 articles and 17.77M heuristic sentence segments. Its CC BY-SA 4.0/GFDL terms remain a compatibility decision, not a CC BY/CC0 source.
 - **Arabic:** the official UN download route currently redirects to the landing page rather than returning the archive. A full audit of all 19.28M train rows plus dev/test in the CC BY 4.0 HF derivative is now running; its schema still lacks source document IDs/URLs and row-level provenance.
 
-These are **upstream audit measures**, not final usable-record counts. They must still pass the active acquisition adapter, normalization, accepted privacy screen, language/content and candidate-boundary deduplication gates before they can enter the current JQL assessment. The final 35k-per-language source-balanced selection remains deferred until after JQL pruning, manual privacy review and explicit approval.
+These are **upstream audit measures**, not final usable-record counts. They must still pass the active acquisition adapter, normalization, accepted privacy screen, language/content and candidate-boundary deduplication gates before they can enter the current JQL assessment. The approved two-pool selection runs only after JQL pruning; manual privacy review remains mandatory before any external release.
 
 The waiting-source artifact is historical and not reused by the clean pipeline. Current source decisions follow dataset-editor declarations; sources explicitly limited to research-only/non-commercial use incompatible with the project target are blocked and retired. In particular:
 
@@ -80,7 +80,7 @@ The binding stage order and acceptance criteria are in the [pipeline contract](d
 6. Produce full per-language × original-source counts and encrypted review artifacts. Preserve document/group IDs for later split integrity.
 7. Stop for manual privacy review before any external release.
 
-The final 35,000-per-language selection and 30% preferred / 50% hard per-source mix are deferred human decisions. The automated pipeline does not perform them. The accepted privacy implementation is heuristic; its output is held for manual review before any external release.
+The approved final selection targets 30,000 records per language using the two-pool rule documented in [docs/jql-language-selection.md](docs/jql-language-selection.md). The legacy 30% preferred / 50% hard per-source balancing rule is disabled. The accepted privacy implementation is heuristic; its output is held for manual review before any external release.
 The staged acquisition workflow does not yet cover every audited/registered source: Greynir Copper/Silver, MaCoCu, ParlaMint and Soranoha still require production extraction verification. IGC2024 Filtered-1 is acquired through the Icelandic waiting-source adapter. Their status is recorded in the [source adapter coverage audit](docs/pipeline-contract.md#source-adapter-coverage-audit); do not assume they are present in the current candidate pool.
 
 Raw downloads and private provenance sidecars are not committed to Git. GitHub Actions artifacts are temporary preparation outputs, not public releases.
@@ -130,9 +130,9 @@ For project questions and rights notices: [abuse@souche.fr](mailto:abuse@souche.
 
 ## Legacy local reproducible pipeline (historical pilots only)
 
-The Makefile targets below orchestrate earlier Leipzig experiments. They are **not** the current staged corpus pipeline and must not be used to create the current candidate pool or final 35,000-per-language selection.
+The Makefile targets below orchestrate earlier Leipzig experiments. They are **not** the current staged corpus pipeline and must not be used to create the current candidate pool or final 30,000-per-language selection.
 
-The current pipeline runs through GitHub Actions: `.github/workflows/langid32-pipeline.yml` performs preflight, fresh acquisition, candidate construction and full-pool assessment; `.github/workflows/score-jql-assessment.yml` then scores all three JQL heads, performs global normalization and bottom-25% pruning, and uploads encrypted review artifacts. It stops before final selection. Its exact push trigger and resume procedure are in the [pipeline contract](docs/pipeline-contract.md).
+The current pipeline runs through GitHub Actions: `.github/workflows/langid32-pipeline.yml` performs preflight, fresh acquisition, candidate construction and full-pool assessment; `.github/workflows/score-jql-assessment.yml` scores all three JQL heads, performs global normalization and bottom-25% pruning; and `.github/workflows/select-jql-language-corpus.yml` runs the separate configured two-pool selection and uploads an encrypted per-language corpus plus a metadata-only manifest. No public corpus release is performed. See the [pipeline contract](docs/pipeline-contract.md) and [selection contract](docs/jql-language-selection.md).
 
 For historical local experiments only:
 
