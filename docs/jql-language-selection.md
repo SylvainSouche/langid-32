@@ -48,7 +48,7 @@ The Parquet files and manifest are packaged into the encrypted corpus checkpoint
 
 Workflow: [Select two-pool JQL language corpus](../.github/workflows/select-jql-language-corpus.yml).
 
-The workflow validates that the source artifact belongs to the requested successful scoring run, downloads that exact artifact, decrypts it with the LANGID32_CHECKPOINT_KEY secret, runs the configured selection, verifies all 34 per-language row counts, encrypts the outputs and uploads the encrypted corpus plus metadata-only manifest.
+The workflow validates that the source artifact belongs to the requested successful scoring run, downloads that exact artifact, decrypts the upstream scoring checkpoint with the LANGID32_CHECKPOINT_KEY secret, then encrypts the selected export with the separately managed EXPORT_LANGID32_LEY secret. The Hugging Face publisher decrypts only with EXPORT_LANGID32_LEY. This separation lets the export key be shared with the reviewer without rotating or exposing the upstream checkpoint key., runs the configured selection, verifies all 34 per-language row counts, encrypts the outputs and uploads the encrypted corpus plus metadata-only manifest.
 
 The first end-to-end test-profile execution succeeded on 2026-12-04:
 - Selection workflow run [47298560611](https://github.com/SylvainSouche/langid-32/actions/runs/47297787978).

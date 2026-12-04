@@ -13,7 +13,7 @@ authors = [{ name = "langid-32 contributors" }]
 dependencies = ["sexpdata>=1.0.2,<2"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "cryptography>=42,<47"]
 train = ["torch>=2.2"]
 
 [project.scripts]
