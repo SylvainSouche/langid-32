@@ -106,7 +106,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None) 
                 if not min_chars <= len(sentence.strip()) <= max_chars:
                     continue
                 group = values[group_col][i] if group_col else None
-                key = language + ":" + str(group if group is not None else row_id)
+                key = str(group) if group is not None else language + ":" + str(row_id)
                 split = split_for(key, str(split_cfg["seed"]), validation, test_fraction)
                 by_split[split][language].append({
                     "text": sentence.strip(), "language": language, "id": str(row_id)

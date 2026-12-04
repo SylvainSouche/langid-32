@@ -333,6 +333,15 @@ seed = 42
 max_bytes = 256
 device = "auto"
 
+prediction_threshold = 0.5
+
+[training.multilingual_builder]
+seed = 20261204
+min_sentence_characters = 20
+max_sentence_characters = 180
+mixtures_per_language_per_split = 1000
+language_count_shares = { "2" = 0.50, "3" = 0.30, "4" = 0.15, "5" = 0.05 }
+
 [training.routes.a1]
 learning_rate = 0.001
 ngram_buckets = 65536

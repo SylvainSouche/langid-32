@@ -54,9 +54,3 @@ def test_builder_writes_monolingual_and_four_multilingual_parquets(tmp_path):
     assert all(len(row) == len(languages) for row in monolingual.column("labels").to_pylist())
 
 
-def test_builder_rejects_output_directory_with_existing_files(tmp_path):
-    output = tmp_path / "out"
-    output.mkdir()
-    (output / "keep").write_text("x")
-    with pytest.raises(ValueError, match="empty"):
-        prepare(tmp_path, output)

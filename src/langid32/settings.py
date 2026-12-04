@@ -225,6 +225,24 @@ def validate_training_policy(config: dict[str, Any]) -> None:
         raise ValueError("training.seed must be non-negative")
     if training.get("device") not in {"auto", "cpu", "cuda", "mps"}:
         raise ValueError("training.device must be auto, cpu, cuda or mps")
+    if not 0.0 < float(training.get("prediction_threshold", 0)) < 1.0:
+        raise ValueError("training.prediction_threshold must be between zero and one")
+    builder = training.get("multilingual_builder", {})
+    for key in ("seed", "min_sentence_characters", "max_sentence_characters",
+                "mixtures_per_language_per_split"):
+        if key not in builder:
+            raise ValueError("training.multilingual_builder." + key + " is required")
+    if int(builder["seed"]) < 0 or int(builder["min_sentence_characters"]) < 1:
+        raise ValueError("Multilingual builder seed and minimum sentence length are invalid")
+    if int(builder["max_sentence_characters"]) < int(builder["min_sentence_characters"]):
+        raise ValueError("Multilingual builder maximum sentence length is below its minimum")
+    if int(builder["mixtures_per_language_per_split"]) < 1:
+        raise ValueError("Multilingual mixture target must be positive")
+    shares = {int(k): float(v) for k, v in builder.get("language_count_shares", {}).items()}
+    if set(shares) != {2, 3, 4, 5} or any(v <= 0 for v in shares.values()):
+        raise ValueError("Multilingual builder must configure positive 2–5 language shares")
+    if abs(sum(shares.values()) - 1.0) > 1e-9:
+        raise ValueError("Multilingual language-count shares must sum to one")
     routes = training.get("routes", {})
     if set(routes) != {"a1", "a2", "b"}:
         raise ValueError("training must configure exactly the A1, A2 and B routes")

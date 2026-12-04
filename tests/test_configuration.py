@@ -158,6 +158,13 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
     assert release["training"]["epochs"] == 10
     assert debug["training"]["epochs"] == 3
     assert test["training"]["epochs"] == 1
+    assert release["training"]["prediction_threshold"] == 0.5
+    assert release["training"]["multilingual_builder"]["language_count_shares"] == {
+        "2": 0.50, "3": 0.30, "4": 0.15, "5": 0.05
+    }
+    assert release["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 1000
+    assert debug["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 100
+    assert test["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 10
     assert release["training"]["routes"] == debug["training"]["routes"] == test["training"]["routes"]
     invalid = dict(release)
     invalid["training"] = dict(release["training"])
