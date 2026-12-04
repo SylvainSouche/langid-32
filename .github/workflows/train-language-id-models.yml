@@ -40,6 +40,7 @@ jobs:
               out.write(f"python_version={cfg['execution']['python_version']}\n")
               out.write(f"torch_version={cfg['training']['torch_version']}\n")
               out.write(f"pyarrow_version={cfg['execution']['pyarrow_version']}\n")
+              out.write(f"artifact_retention_days={cfg['execution']['artifact_retention_days']}\n")
           PY
       - uses: actions/setup-python@v5
         with:
@@ -112,7 +113,7 @@ jobs:
             runs/a2/training-report.json
             runs/b/training-report.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ steps.runtime.outputs.artifact_retention_days }}
       - name: Remove plaintext data and checkpoints from runner workspace
         if: always()
         run: rm -rf encrypted stage training-data runs
