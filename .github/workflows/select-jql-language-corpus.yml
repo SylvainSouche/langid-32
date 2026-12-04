@@ -78,12 +78,14 @@ jobs:
           ' <<< "$artifacts")"
           echo "Found encrypted source artifact $artifact_id for scoring run $SOURCE_RUN_ID"
           echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
+          echo "source_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
           echo "SOURCE_RUN_ID=$SOURCE_RUN_ID" >> "$GITHUB_ENV"
           mkdir -p encrypted stage
       - name: Download exact encrypted JQL pool artifact
         uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ steps.source.outputs.artifact_id }}
+          run-id: ${{ steps.source.outputs.source_run_id }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: encrypted
