@@ -1,4 +1,4 @@
-name: Rebuild and publish manually reviewed privacy-treated corpus
+name: Rebuild privacy-treated language Parquets for review
 
 on:
   push:
@@ -10,11 +10,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: hf-reviewed-corpus-publish
+  group: privacy-corpus-review-build
   cancel-in-progress: false
 
 jobs:
-  rebuild-and-publish:
+  rebuild-for-review:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -24,8 +24,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Parquet, encryption and Hub dependencies
-        run: python -m pip install --upgrade pip pyarrow pandas cryptography huggingface_hub
+      - name: Install Parquet and encryption dependencies
+        run: python -m pip install --upgrade pip pyarrow pandas cryptography
       - name: Validate source run and locate its encrypted selection artifact
         id: source
         env:
@@ -50,19 +50,19 @@ jobs:
           repository: ${{ github.repository }}
           path: encrypted
           merge-multiple: true
-      - name: Decrypt and apply automated plus manually reviewed exclusions
+      - name: Decrypt and rebuild the privacy-treated language Parquets
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
         run: |
           set -euo pipefail
           test -s encrypted/selected-corpus.bin
           python scripts/checkpoint.py unpack --root stage --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_LEY
-          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated --exclude-ids-file config/privacy-manual-exclusions.json --suppressed-output-dir stage/suppressed
+          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated --exclude-ids-file config/privacy-manual-exclusions.json
           cp stage/out/languages/selection-manifest.json stage/out/treated/
           rm -rf stage/out/languages
           mv stage/out/treated stage/out/languages
           python - <<'PY'
-          import json
+          import hashlib, json
           from pathlib import Path
           root=Path("stage/out/languages")
           m=json.loads((root/"post-treatment-manifest.json").read_text())
@@ -72,66 +72,41 @@ jobs:
           assert not missing, f"Manual-review IDs not found/removed: {sorted(missing)}"
           assert len(m["languages"])==34
           assert m["removed_rows"]>0 and m["output_rows"]<m["input_rows"]
+          assert len(list(root.glob("*.parquet")))==34
           for lang,item in m["languages"].items():
               assert item["output_rows"]<30000, (lang,item["output_rows"])
-              assert item["output_rows"]==len(item["removed_ids"])+item["input_rows"]-item["removed_rows"]
+              assert item["output_rows"]==item["input_rows"]-item["removed_rows"]
+              path=root/item["file"]
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==item["output_sha256"]
           print(json.dumps({"languages":len(m["languages"]),"input_rows":m["input_rows"],"removed_rows":m["removed_rows"],"output_rows":m["output_rows"],"manual_ids_verified":len(exclusions)},indent=2))
           PY
-      - name: Encrypt suppressed rows separately for curator review
-        env:
-          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
-        run: python scripts/checkpoint.py pack --root stage --archive suppressed-rows.bin --key-env EXPORT_LANGID32_LEY --include suppressed
-      - name: Upload encrypted suppressed-row Parquets for manual review
+      - name: Upload rebuilt Parquets for user review only
         uses: actions/upload-artifact@v4
         with:
-          name: langid-32-suppressed-rows-encrypted
-          path: suppressed-rows.bin
+          name: langid-32-privacy-treated-parquets-for-review
+          path: |
+            stage/out/languages/*.parquet
+            stage/out/languages/post-treatment-manifest.json
+            stage/out/languages/selection-manifest.json
           if-no-files-found: error
-          retention-days: 30
-      - name: Encrypt privacy-treated Parquets for the private Hub deposit
-        env:
-          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
-        run: python scripts/checkpoint.py pack --root stage --archive reviewed-corpus.bin --key-env EXPORT_LANGID32_LEY --include out
-      - name: Publish only reviewed language Parquets and their manifests to the private dataset
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-          SOURCE_RUN_ID: ${{ steps.source.outputs.source_run_id }}
+          retention-days: 7
+      - name: Record review artifact details
+        if: success()
         run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json, os, shutil
+          {
+            echo "## Privacy-treated Parquets rebuilt for review"
+            echo "No Hugging Face publication was performed."
+            echo "Artifact: langid-32-privacy-treated-parquets-for-review"
+            python - <<'PY'
+          import json
           from pathlib import Path
-          from huggingface_hub import HfApi
-          api=HfApi(token=os.environ["HF_TOKEN"])
-          repo=os.environ["HF_DATASET_REPO"]
-          info=api.repo_info(repo_id=repo,repo_type="dataset")
-          if not getattr(info,"private",False):
-              raise SystemExit(f"Refusing to publish: {repo} is not private")
-          root=Path("stage/out/languages")
-          manifest=json.loads((root/"post-treatment-manifest.json").read_text())
-          selection=json.loads((root/"selection-manifest.json").read_text())
-          assert len(manifest["languages"])==34 and len(selection["languages"])==34
-          target=Path("hf-publish")
-          target.mkdir()
-          shutil.copy2(root/"post-treatment-manifest.json",target/"post-treatment-manifest.json")
-          shutil.copy2(root/"selection-manifest.json",target/"selection-manifest.json")
-          for language,item in manifest["languages"].items():
-              path=root/item["file"]
-              import hashlib
-              digest=hashlib.sha256(path.read_bytes()).hexdigest()
-              assert digest==item["output_sha256"], (language,"hash mismatch")
-              shutil.copy2(path,target/path.name)
-          api.upload_folder(repo_id=repo,repo_type="dataset",folder_path=str(target),
-              path_in_repo="data",allow_patterns=["*.parquet","*-manifest.json"],
-              commit_message=f"Publish manually reviewed privacy-treated corpus from Actions run {os.environ['SOURCE_RUN_ID']}")
-          files=api.list_repo_files(repo_id=repo,repo_type="dataset")
-          expected={f"data/{item['file']}" for item in manifest["languages"].values()}
-          expected|={"data/post-treatment-manifest.json","data/selection-manifest.json"}
-          missing=expected-set(files)
-          assert not missing, f"Hub verification missing paths: {sorted(missing)}"
-          print(f"Verified private Hub deposit: {len(manifest['languages'])} Parquets, {manifest['output_rows']:,} rows, both manifests; no training Parquets uploaded")
+          m=json.loads(Path("stage/out/languages/post-treatment-manifest.json").read_text())
+          print(f"- Languages: {len(m['languages'])}")
+          print(f"- Input rows: {m['input_rows']:,}")
+          print(f"- Suppressed rows: {m['removed_rows']:,}")
+          print(f"- Retained rows: {m['output_rows']:,}")
           PY
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Remove plaintext and encrypted workspaces
         if: always()
-        run: rm -rf encrypted stage hf-publish reviewed-corpus.bin suppressed-rows.bin
+        run: rm -rf encrypted stage
