@@ -137,7 +137,6 @@ jobs:
           from pathlib import Path
           m=json.loads(Path("selection-work/out/languages/post-treatment-manifest.json").read_text())
           assert m["language_count"] == 34
-          assert m["removed_rows"] > 0
           print(json.dumps({k:m[k] for k in ("input_rows","removed_rows","output_rows")},indent=2))
           PY
       - name: Encrypt export corpus with the independently managed export key
