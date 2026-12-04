@@ -46,9 +46,9 @@ tags:
 
 # langid-32
 
-**Pre-release multilingual language-identification corpus project covering 34 language labels.**
+**Multilingual language-identification corpus covering 34 language labels.**
 
-This dataset repository is the private deposit for versioned project outputs. A release contains one Parquet file per language and a machine-readable selection manifest.
+This dataset repository is the public deposit for versioned project outputs. A release contains one Parquet file per language and a machine-readable selection manifest.
 
 ## Selection
 
@@ -70,7 +70,7 @@ Each publication is a separate Hub commit; the manifest records the source scori
 
 This is a mixed-source compilation. **No blanket licence is asserted for the combined corpus.** Source-specific terms, notices and record-level provenance remain applicable. See [ATTRIBUTION.md](ATTRIBUTION.md) and [CITATION.cff](CITATION.cff).
 
-A technically successful selection is not a rights clearance. The deposit is kept private; no public redistribution is authorised by this README. Any later public release requires a release-specific rights, attribution and privacy review.
+The project owner has directed that this deposit be publicly accessible. Public availability is not a blanket licence or a representation that every underlying work has been independently rights-cleared. Source-specific terms, notices and restrictions continue to apply. No blanket licence is granted for the combined corpus; consult the release manifests and [ATTRIBUTION.md](ATTRIBUTION.md) before any reuse or redistribution.
 
 ## Project
 
