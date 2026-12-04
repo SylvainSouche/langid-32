@@ -91,7 +91,7 @@ parser.add_argument("--root", default=".")
 parser.add_argument("--archive", required=True)
 parser.add_argument("--key-env", default="LANGID32_CHECKPOINT_KEY", help="Environment variable containing the encryption key")
 parser.add_argument(
-    "--include", nargs="+", choices=("input", "out"), default=("input", "out"),
+    "--include", nargs="+", choices=("input", "out", "suppressed"), default=("input", "out"),
     help="Working-tree directories to include; default preserves both for acquisition checkpoints",
 )
 args = parser.parse_args()
