@@ -93,15 +93,24 @@ jobs:
         run: langid32-train --route a2 --data training-data --output runs/a2 --config "$LANGID32_CONFIG"
       - name: Train B — byte-level Transformer
         run: langid32-train --route b --data training-data --output runs/b --config "$LANGID32_CONFIG"
-      - name: Upload training dataset manifest and model reports/checkpoints
+      - name: Encrypt all three model checkpoints with the export key
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p stage/out/models
+          cp -a runs/. stage/out/models/
+          python scripts/checkpoint.py pack --root stage --archive trained-models.bin --key-env EXPORT_LANGID32_LEY --include out
+      - name: Upload encrypted model checkpoints and metadata-only reports
         uses: actions/upload-artifact@v4
         with:
           name: langid-32-training-${{ inputs.profile }}
           path: |
+            trained-models.bin
             training-data/dataset-manifest.json
-            runs/a1/
-            runs/a2/
-            runs/b/
+            runs/a1/training-report.json
+            runs/a2/training-report.json
+            runs/b/training-report.json
           if-no-files-found: error
           retention-days: 30
       - name: Remove plaintext data and checkpoints from runner workspace
