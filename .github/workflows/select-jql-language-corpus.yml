@@ -89,6 +89,7 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: encrypted
+          merge-multiple: true
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Verify downloaded encrypted artifact
