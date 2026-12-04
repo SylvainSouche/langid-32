@@ -11,10 +11,10 @@ A complete Parquet row is removed when its sentence contains any of the followin
 
 The four-consecutive-digit rule is intentionally broad: years, dates and other legitimate numeric references are removed too. This is the requested conservative policy, not semantic PII detection.
 
-The script preserves retained rows and their original `id` values; it never edits or redacts sentence text. The treatment manifest records input/output counts, rejection counts by reason, removed row IDs and output file hashes. It contains no sentence text.
+The script preserves retained rows and their original `id` values; it never edits or redacts sentence text. The treatment manifest records input/output counts, rejection counts by reason, removed row IDs and output file hashes. It contains no sentence text. When `--suppressed-output-dir` is supplied, the script also writes one Parquet per language containing the complete excluded rows plus a `suppression_reasons` column, and a separate metadata manifest with hashes and counts.
 
 The treatment does not top up the corpus. Per-language outputs are therefore smaller than or equal to their pre-treatment Parquets. There is no padding, replacement sampling or silent restoration to 30,000 rows. If future release requirements demand a fixed count, the clean candidate pool must be filtered before selection and the selection rerun from that pool.
 
 Workflow: [privacy post-treatment](../.github/workflows/privacy-post-treatment.yml). The normal selection workflow also invokes the same script automatically before encryption, so future exports receive the treatment by default.
 
-Outputs remain encrypted with `EXPORT_LANGID32_LEY`; no Hugging Face publication is triggered by the post-treatment workflow.
+Suppressed-row Parquets may contain personal or sensitive information. They are encrypted separately with `EXPORT_LANGID32_LEY` and uploaded only as the restricted Actions artifact `langid-32-suppressed-rows-encrypted` for manual review. They are never included in the Hugging Face publication allowlist. The retained corpus is separately encrypted and is the only content eligible for publication; the publisher checks that the destination dataset is private.
