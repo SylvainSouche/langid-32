@@ -17,10 +17,10 @@ LEGACY_MAGIC = b"L32CP01"
 CHUNK_SIZE = 64 * 1024 * 1024
 
 
-def getkey():
-    secret = os.environ.get("LANGID32_CHECKPOINT_KEY", "")
+def getkey(key_env):
+    secret = os.environ.get(key_env, "")
     if len(secret) < 32:
-        raise SystemExit("LANGID32_CHECKPOINT_KEY must be configured (>=32 characters)")
+        raise SystemExit(f"{key_env} must be configured (>=32 characters)")
     return hashlib.sha256(secret.encode()).digest()
 
 
@@ -31,8 +31,8 @@ def read_exact(stream, size):
     return data
 
 
-def pack(root, archive, include):
-    key = getkey()
+def pack(root, archive, include, key_env):
+    key = getkey(key_env)
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile() as plain:
         with tarfile.open(fileobj=plain, mode="w:gz") as tar:
@@ -55,8 +55,8 @@ def pack(root, archive, include):
             encrypted.write(struct.pack(">I", 0))
 
 
-def unpack(root, archive):
-    key = getkey()
+def unpack(root, archive, key_env):
+    key = getkey(key_env)
     with archive.open("rb") as encrypted, tempfile.TemporaryFile() as plain:
         magic = read_exact(encrypted, len(MAGIC))
         if magic == LEGACY_MAGIC:
@@ -89,6 +89,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("mode", choices=("pack", "unpack"))
 parser.add_argument("--root", default=".")
 parser.add_argument("--archive", required=True)
+parser.add_argument("--key-env", default="LANGID32_CHECKPOINT_KEY", help="Environment variable containing the encryption key")
 parser.add_argument(
     "--include", nargs="+", choices=("input", "out"), default=("input", "out"),
     help="Working-tree directories to include; default preserves both for acquisition checkpoints",
@@ -97,6 +98,6 @@ args = parser.parse_args()
 root = Path(args.root)
 archive = Path(args.archive)
 if args.mode == "pack":
-    pack(root, archive, args.include)
+    pack(root, archive, args.include, args.key_env)
 else:
-    unpack(root, archive)
+    unpack(root, archive, args.key_env)
