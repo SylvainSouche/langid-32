@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           test -s encrypted/selected-corpus.bin
           python scripts/checkpoint.py unpack --root stage --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_LEY
-          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated --exclude-ids-file config/privacy-manual-exclusions.json
+          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated --exclude-ids-file config/privacy-manual-exclusions.json --suppressed-output-dir stage/suppressed
           cp stage/out/languages/selection-manifest.json stage/out/treated/
           rm -rf stage/out/languages
           mv stage/out/treated stage/out/languages
@@ -77,6 +77,17 @@ jobs:
               assert item["output_rows"]==len(item["removed_ids"])+item["input_rows"]-item["removed_rows"]
           print(json.dumps({"languages":len(m["languages"]),"input_rows":m["input_rows"],"removed_rows":m["removed_rows"],"output_rows":m["output_rows"],"manual_ids_verified":len(exclusions)},indent=2))
           PY
+      - name: Encrypt suppressed rows separately for curator review
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python scripts/checkpoint.py pack --root stage --archive suppressed-rows.bin --key-env EXPORT_LANGID32_LEY --include suppressed
+      - name: Upload encrypted suppressed-row Parquets for manual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: langid-32-suppressed-rows-encrypted
+          path: suppressed-rows.bin
+          if-no-files-found: error
+          retention-days: 30
       - name: Encrypt privacy-treated Parquets for the private Hub deposit
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
@@ -123,4 +134,4 @@ jobs:
           PY
       - name: Remove plaintext and encrypted workspaces
         if: always()
-        run: rm -rf encrypted stage hf-publish reviewed-corpus.bin
+        run: rm -rf encrypted stage hf-publish reviewed-corpus.bin suppressed-rows.bin
