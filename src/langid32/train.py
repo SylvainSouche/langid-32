@@ -99,9 +99,15 @@ def train(args):
         "cuda" if torch.cuda.is_available() else
         "mps" if torch.backends.mps.is_available() else "cpu"
     ))
-    classes = [line.strip() for line in Path(args.languages).read_text().splitlines()
-               if line.strip()]
-    records = read_records(Path(args.data))
+    data_dir = Path(args.data)
+    manifest_path = data_dir / "dataset-manifest.json"
+    if not manifest_path.is_file():
+        raise ValueError("Missing dataset-manifest.json; language-vector order must be explicit")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    classes = list(manifest.get("language_order", []))
+    if not classes or len(classes) != len(set(classes)):
+        raise ValueError("Dataset manifest has an invalid language order")
+    records = read_records(data_dir)
     for row in records:
         if len(row["labels"]) != len(classes) or any(value not in (0, 1) for value in row["labels"]):
             raise ValueError("Every training row must have a binary target for all configured languages")

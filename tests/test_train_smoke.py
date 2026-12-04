@@ -24,6 +24,7 @@ def test_each_training_route_completes_one_cpu_epoch_with_multilabel_targets(tmp
                          "split": split, "languages": [language], "labels": labels,
                          "source_ids": [f"{split}-{language}"], "language_count": 1})
     pq.write_table(pa.Table.from_pylist(mono), data / "monolingual.parquet")
+    (data / "dataset-manifest.json").write_text(json.dumps({"language_order": languages}))
     for cardinality in (2, 3, 4, 5):
         rows = []
         for split in ("train", "validation", "test"):
