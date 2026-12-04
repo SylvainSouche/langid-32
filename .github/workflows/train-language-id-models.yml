@@ -29,9 +29,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+      - name: Read configured runtime versions
+        id: runtime
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          with open(os.environ["LANGID32_CONFIG"], "rb") as stream:
+              cfg = tomllib.load(stream)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"python_version={cfg['execution']['python_version']}\\n")
+              out.write(f"torch_version={cfg['training']['torch_version']}\\n")
+              out.write(f"pyarrow_version={cfg['execution']['pyarrow_version']}\\n")
+          PY
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ steps.runtime.outputs.python_version }}
       - name: Validate source privacy run and locate its encrypted corpus
         id: source
         env:
@@ -43,7 +55,7 @@ jobs:
           run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
           [[ "$(jq -r '.status' <<< "$run")" == completed ]]
           [[ "$(jq -r '.conclusion' <<< "$run")" == success ]]
-          [[ "$(jq -r '.name' <<< "$run")" == "Apply privacy post-treatment to the selected language corpus" ]]
+          [[ "$(jq -r '.name' <<< "$run")" == "Privacy post-treatment selected JQL corpus" ]]
           artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts")"
           artifact_id="$(jq -er '[.artifacts[] | select(.name == "langid-32-privacy-treated-corpus-encrypted" and .expired == false)] | if length == 1 then .[0].id else error("Expected one unexpired privacy-treated corpus artifact") end' <<< "$artifacts")"
           echo "source_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
@@ -59,7 +71,8 @@ jobs:
       - name: Install configured preparation and training dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[train,dev]"
+          python -m pip install "torch==${{ steps.runtime.outputs.torch_version }}+cpu" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ".[train,dev]" "pyarrow==${{ steps.runtime.outputs.pyarrow_version }}"
       - name: Decrypt corpus only inside the ephemeral runner
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
