@@ -79,6 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated-languages
+          cp stage/out/languages/selection-manifest.json stage/out/treated-languages/
           rm -rf stage/out/languages
           mv stage/out/treated-languages stage/out/languages
           python - <<'PY'
