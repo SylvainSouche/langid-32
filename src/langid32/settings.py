@@ -243,3 +243,39 @@ def validate_training_policy(config: dict[str, Any]) -> None:
         raise ValueError("B Transformer layers and feedforward dimension must be positive")
     if not 0 <= float(model_b.get("dropout", -1)) < 1:
         raise ValueError("B Transformer dropout must be in [0, 1)")
+
+
+
+def validate_training_policy(config: dict[str, Any]) -> None:
+    """Validate the shared trainer and all three centrally configured routes."""
+    training = config["training"]
+    profile = config.get("profile", {}).get("name")
+    expected_epochs = {"test": 1, "debug": 3, "release": 10}
+    if profile not in expected_epochs or int(training.get("epochs", 0)) != expected_epochs[profile]:
+        raise ValueError(f"training.epochs must be {expected_epochs.get(profile)} for {profile} profile")
+    for key in ("batch_size", "max_bytes"):
+        if int(training.get(key, 0)) <= 0:
+            raise ValueError(f"training.{key} must be positive")
+    if int(training.get("seed", -1)) < 0:
+        raise ValueError("training.seed must be non-negative")
+    if training.get("device") not in {"auto", "cpu", "cuda", "mps"}:
+        raise ValueError("training.device must be auto, cpu, cuda or mps")
+    routes = training.get("routes", {})
+    if set(routes) != {"a1", "a2", "b"}:
+        raise ValueError("training must configure exactly the A1, A2 and B routes")
+    for route_name, route in routes.items():
+        if float(route.get("learning_rate", 0)) <= 0:
+            raise ValueError(f"training.routes.{route_name}.learning_rate must be positive")
+    if int(routes["a1"].get("ngram_buckets", 0)) <= 0 or int(routes["a2"].get("ngram_buckets", 0)) <= 0:
+        raise ValueError("training route n-gram bucket counts must be positive")
+    if int(routes["a2"].get("embedding_dimension", 0)) <= 0:
+        raise ValueError("A2 embedding dimension must be positive")
+    model_b = routes["b"]
+    dimension = int(model_b.get("dimension", 0))
+    heads = int(model_b.get("heads", 0))
+    if dimension <= 0 or heads <= 0 or dimension % heads:
+        raise ValueError("B Transformer dimension must be positive and divisible by attention heads")
+    if int(model_b.get("layers", 0)) <= 0 or int(model_b.get("feedforward_dimension", 0)) <= 0:
+        raise ValueError("B Transformer layers and feedforward dimension must be positive")
+    if not 0 <= float(model_b.get("dropout", -1)) < 1:
+        raise ValueError("B Transformer dropout must be in [0, 1)")
