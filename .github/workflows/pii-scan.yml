@@ -1,3 +1,4 @@
+# Full-corpus PII audit workflow.
 name: PII scan published language corpus
 
 on:
