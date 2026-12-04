@@ -121,7 +121,7 @@ jobs:
       - name: Verify the Hugging Face deposit
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
         run: |
           python - <<'PY'
           import os
