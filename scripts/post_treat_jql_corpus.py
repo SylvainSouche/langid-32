@@ -52,7 +52,8 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def process(input_dir: Path, output_dir: Path) -> dict:
+def process(input_dir: Path, output_dir: Path, exclude_ids: set[str] | None = None) -> dict:
+    exclude_ids = exclude_ids or set()
     import pyarrow as pa
 
     files = sorted(input_dir.glob("*.parquet"))
@@ -70,8 +71,11 @@ def process(input_dir: Path, output_dir: Path) -> dict:
         sentences = table["sentence"].to_pylist()
         keep = []
         counts: Counter[str] = Counter()
+        row_ids = table["id"].to_pylist()
         for index, sentence in enumerate(sentences):
             matched = reasons(sentence)
+            if str(row_ids[index]) in exclude_ids:
+                matched = tuple(sorted(set(matched) | {"manual_review_exclusion"}))
             if matched:
                 counts.update(matched)
             else:
@@ -118,8 +122,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--exclude-ids-file", type=Path)
     args = parser.parse_args()
-    result = process(args.input_dir, args.output_dir)
+    exclude_ids = set()
+    if args.exclude_ids_file:
+        payload = json.loads(args.exclude_ids_file.read_text(encoding="utf-8"))
+        exclude_ids = set(payload["row_ids"])
+    result = process(args.input_dir, args.output_dir, exclude_ids)
     print(json.dumps({k: result[k] for k in ("language_count", "input_rows", "removed_rows", "output_rows")}, indent=2))
 
 
