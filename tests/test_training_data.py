@@ -1,4 +1,5 @@
 import json
+import hashlib
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -17,13 +18,13 @@ def test_prepare_builds_shared_splits_and_preserves_ids(tmp_path):
     languages = load_config()["project"]["languages"]
     source = tmp_path / "input"
     source.mkdir()
-    manifest = {"languages": {}}
+    manifest = {"language_count": len(languages), "policy": {"action": "remove complete rows"}, "languages": {}}
     for lang in languages:
         rows = [{"sentence": f"sentence {i} for {lang}", "id": f"{lang}-{i}", "lang": lang,
                  "group_id": f"{lang}-doc-{i // 2}"} for i in range(60)]
         path = source / f"{lang}.parquet"
         pq.write_table(pa.Table.from_pylist(rows), path)
-        manifest["languages"][lang] = {"file": path.name, "output_rows": len(rows)}
+        manifest["languages"][lang] = {"file": path.name, "output_rows": len(rows), "output_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     (source / "post-treatment-manifest.json").write_text(json.dumps(manifest))
     output = tmp_path / "prepared"
     result = prepare(source, output, Path("config/langid32.toml"))
