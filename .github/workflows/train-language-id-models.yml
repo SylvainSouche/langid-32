@@ -1,0 +1,96 @@
+name: Prepare dataset and train three language-ID routes
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Training profile
+        required: true
+        type: choice
+        options: [test, debug, release]
+        default: debug
+      privacy_run_id:
+        description: Successful privacy post-treatment run containing the encrypted corpus artifact
+        required: true
+        type: string
+        default: "47342637647"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  prepare-and-train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      LANGID32_CONFIG: ${{ inputs.profile == 'release' && 'config/langid32.toml' || inputs.profile == 'debug' && 'config/langid32-debug.toml' || 'config/langid32-test.toml' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate source privacy run and locate its encrypted corpus
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.privacy_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          [[ "$(jq -r '.status' <<< "$run")" == completed ]]
+          [[ "$(jq -r '.conclusion' <<< "$run")" == success ]]
+          [[ "$(jq -r '.name' <<< "$run")" == "Apply privacy post-treatment to the selected language corpus" ]]
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts")"
+          artifact_id="$(jq -er '[.artifacts[] | select(.name == "langid-32-privacy-treated-corpus-encrypted" and .expired == false)] | if length == 1 then .[0].id else error("Expected one unexpired privacy-treated corpus artifact") end' <<< "$artifacts")"
+          echo "source_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
+      - name: Download encrypted privacy-treated corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: langid-32-privacy-treated-corpus-encrypted
+          run-id: ${{ steps.source.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: encrypted
+      - name: Install configured preparation and training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[train,dev]"
+      - name: Decrypt corpus only inside the ephemeral runner
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: |
+          set -euo pipefail
+          archive="$(find encrypted -maxdepth 1 -type f -name '*.bin' -print -quit)"
+          test -n "$archive"
+          python scripts/checkpoint.py unpack --root stage --archive "$archive" --key-env EXPORT_LANGID32_LEY
+      - name: Prepare shared deterministic train, validation and test splits
+        run: |
+          python scripts/prepare_training_dataset.py \
+            --input-dir stage/out/languages \
+            --output-dir training-data \
+            --config "$LANGID32_CONFIG"
+      - name: Train A1 — sparse character n-gram logistic regression
+        run: langid32-train --route a1 --data training-data --output runs/a1 --config "$LANGID32_CONFIG"
+      - name: Train A2 — character n-gram EmbeddingBag
+        run: langid32-train --route a2 --data training-data --output runs/a2 --config "$LANGID32_CONFIG"
+      - name: Train B — byte-level Transformer
+        run: langid32-train --route b --data training-data --output runs/b --config "$LANGID32_CONFIG"
+      - name: Upload training dataset manifest and model reports/checkpoints
+        uses: actions/upload-artifact@v4
+        with:
+          name: langid-32-training-${{ inputs.profile }}
+          path: |
+            training-data/dataset-manifest.json
+            runs/a1/
+            runs/a2/
+            runs/b/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove plaintext data and checkpoints from runner workspace
+        if: always()
+        run: rm -rf encrypted stage training-data runs
