@@ -78,7 +78,7 @@ jobs:
       - name: Remove complete rows matching privacy exclusion rules
         run: |
           set -euo pipefail
-          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated-languages
+          python scripts/post_treat_jql_corpus.py --input-dir stage/out/languages --output-dir stage/out/treated-languages --exclude-ids-file config/privacy-manual-exclusions.json
           cp stage/out/languages/selection-manifest.json stage/out/treated-languages/
           rm -rf stage/out/languages
           mv stage/out/treated-languages stage/out/languages
@@ -89,6 +89,11 @@ jobs:
           assert m["language_count"] == 34, m["language_count"]
           assert m["removed_rows"] > 0, "Expected privacy findings to remove at least one row"
           assert m["output_rows"] < m["input_rows"]
+          exclusions=set(json.loads(Path("config/privacy-manual-exclusions.json").read_text())["row_ids"])
+          removed={row_id for lang in m["languages"].values() for row_id in lang["removed_ids"]}
+          assert exclusions <= removed, f"Manual-review IDs missing: {sorted(exclusions-removed)}"
+          for lang,item in m["languages"].items():
+              assert item["output_rows"] < 30000, (lang,item["output_rows"])
           print(json.dumps({k:m[k] for k in ("language_count","input_rows","removed_rows","output_rows")}, indent=2))
           PY
       - name: Re-encrypt filtered Parquets with export key
@@ -109,6 +114,42 @@ jobs:
           path: stage/out/languages/post-treatment-manifest.json
           if-no-files-found: error
           retention-days: 30
+      - name: Publish only reviewed language Parquets to the private Hugging Face dataset
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.source_run_id }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+          from huggingface_hub import HfApi
+          api=HfApi(token=os.environ["HF_TOKEN"])
+          repo=os.environ["HF_DATASET_REPO"]
+          info=api.repo_info(repo_id=repo,repo_type="dataset")
+          if not getattr(info,"private",False):
+              raise SystemExit(f"Refusing publication: {repo} is not private")
+          root=Path("stage/out/languages")
+          manifest=json.loads((root/"post-treatment-manifest.json").read_text())
+          selection=json.loads((root/"selection-manifest.json").read_text())
+          assert len(manifest["languages"])==34 and len(selection["languages"])==34
+          target=Path("hf-publish"); target.mkdir()
+          shutil.copy2(root/"post-treatment-manifest.json",target/"post-treatment-manifest.json")
+          shutil.copy2(root/"selection-manifest.json",target/"selection-manifest.json")
+          for language,item in manifest["languages"].items():
+              path=root/item["file"]
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==item["output_sha256"], language
+              shutil.copy2(path,target/path.name)
+          api.upload_folder(repo_id=repo,repo_type="dataset",folder_path=str(target),
+              path_in_repo="data",allow_patterns=["*.parquet","*-manifest.json"],
+              commit_message=f"Publish manually reviewed privacy-treated corpus from Actions run {os.environ['SOURCE_RUN_ID']}")
+          files=api.list_repo_files(repo_id=repo,repo_type="dataset")
+          expected={f"data/{item['file']}" for item in manifest["languages"].values()}
+          expected|={"data/post-treatment-manifest.json","data/selection-manifest.json"}
+          assert expected <= set(files), sorted(expected-set(files))
+          print(f"Verified private Hub deposit: 34 Parquets, {manifest['output_rows']:,} rows and both manifests. No training data uploaded.")
+          PY
       - name: Remove plaintext and encrypted workspaces
         if: always()
         run: rm -rf encrypted stage privacy-reviewed-corpus.bin
