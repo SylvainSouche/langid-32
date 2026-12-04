@@ -116,4 +116,4 @@ jobs:
           retention-days: ${{ steps.runtime.outputs.artifact_retention_days }}
       - name: Remove plaintext data and checkpoints from runner workspace
         if: always()
-        run: rm -rf encrypted stage training-data runs
+        run: rm -rf encrypted stage training-data runs trained-models.bin
