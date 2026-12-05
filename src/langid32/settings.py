@@ -21,6 +21,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         raise ValueError(f"Unsupported langid-32 config schema in {config_path}")
     validate_acquisition_policy(config)
     validate_jql_policy(config)
+    validate_training_policy(config)
     return config
 
 
@@ -205,3 +206,63 @@ def source_quota_key(config: dict[str, Any], source: str) -> str:
         ]
         rule = max(matches, key=lambda item: item[0])[1] if matches else {}
     return str(rule.get("quota_key", source))
+
+
+
+def validate_training_policy(config: dict[str, Any]) -> None:
+    """Validate training profiles, the deterministic multilingual builder and model routes."""
+    training = config["training"]
+    if training.get("torch_version") != "2.6.0":
+        raise ValueError("training.torch_version must remain pinned to 2.6.0")
+    profile = config.get("profile", {}).get("name")
+    expected_epochs = {"test": 1, "debug": 3, "release": 10}
+    if profile not in expected_epochs or int(training.get("epochs", 0)) != expected_epochs[profile]:
+        raise ValueError(f"training.epochs must be {expected_epochs.get(profile)} for {profile} profile")
+    for key in ("batch_size", "max_bytes"):
+        if int(training.get(key, 0)) <= 0:
+            raise ValueError(f"training.{key} must be positive")
+    if int(training.get("seed", -1)) < 0:
+        raise ValueError("training.seed must be non-negative")
+    if training.get("device") not in {"auto", "cpu", "cuda", "mps"}:
+        raise ValueError("training.device must be auto, cpu, cuda or mps")
+    if not 0.0 < float(training.get("prediction_threshold", 0)) < 1.0:
+        raise ValueError("training.prediction_threshold must be between zero and one")
+    builder = training.get("multilingual_builder", {})
+    for key in ("seed", "min_sentence_characters", "max_sentence_characters",
+                "max_sentence_utf8_bytes", "mixtures_per_language_per_split"):
+        if key not in builder:
+            raise ValueError("training.multilingual_builder." + key + " is required")
+    if int(builder["seed"]) < 0 or int(builder["min_sentence_characters"]) < 1:
+        raise ValueError("Multilingual builder seed and minimum sentence length are invalid")
+    if int(builder["max_sentence_characters"]) < int(builder["min_sentence_characters"]):
+        raise ValueError("Multilingual builder maximum sentence length is below its minimum")
+    if int(builder["max_sentence_utf8_bytes"]) < 1:
+        raise ValueError("Multilingual builder UTF-8 sentence byte limit must be positive")
+    if int(training["max_bytes"]) < 1:
+        raise ValueError("training.max_bytes must be positive")
+    if int(builder["mixtures_per_language_per_split"]) < 1:
+        raise ValueError("Multilingual mixture target must be positive")
+    shares = {int(k): float(v) for k, v in builder.get("language_count_shares", {}).items()}
+    if set(shares) != {2, 3, 4, 5} or any(v <= 0 for v in shares.values()):
+        raise ValueError("Multilingual builder must configure positive 2–5 language shares")
+    if abs(sum(shares.values()) - 1.0) > 1e-9:
+        raise ValueError("Multilingual language-count shares must sum to one")
+    routes = training.get("routes", {})
+    if set(routes) != {"a1", "a2", "b"}:
+        raise ValueError("training must configure exactly the A1, A2 and B routes")
+    for route_name, route in routes.items():
+        if float(route.get("learning_rate", 0)) <= 0:
+            raise ValueError(f"training.routes.{route_name}.learning_rate must be positive")
+    if int(routes["a1"].get("ngram_buckets", 0)) <= 0 or int(routes["a2"].get("ngram_buckets", 0)) <= 0:
+        raise ValueError("training route n-gram bucket counts must be positive")
+    if int(routes["a2"].get("embedding_dimension", 0)) <= 0:
+        raise ValueError("A2 embedding dimension must be positive")
+    model_b = routes["b"]
+    dimension = int(model_b.get("dimension", 0))
+    heads = int(model_b.get("heads", 0))
+    if dimension <= 0 or heads <= 0 or dimension % heads:
+        raise ValueError("B Transformer dimension must be positive and divisible by attention heads")
+    if int(model_b.get("layers", 0)) <= 0 or int(model_b.get("feedforward_dimension", 0)) <= 0:
+        raise ValueError("B Transformer layers and feedforward dimension must be positive")
+    if not 0 <= float(model_b.get("dropout", -1)) < 1:
+        raise ValueError("B Transformer dropout must be in [0, 1)")
