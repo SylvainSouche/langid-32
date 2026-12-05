@@ -2,7 +2,7 @@ name: Select two-pool JQL language corpus
 
 on:
   pull_request:
-    paths: ["scripts/select_jql_consensus.py", "scripts/checkpoint.py", "config/**", "tests/test_jql_selection.py", "tests/test_checkpoint_encryption.py", ".github/workflows/select-jql-language-corpus.yml"]
+    paths: ["scripts/select_jql_consensus.py", "scripts/checkpoint.py", "config/**", "tests/test_jql_selection.py", "tests/test_checkpoint_encryption.py", "scripts/post_treat_jql_corpus.py", "tests/test_post_treat_jql_corpus.py", ".github/workflows/select-jql-language-corpus.yml"]
   push:
     branches: [feature/two-pool-random-language-selection]
     paths: ["selection.trigger"]
@@ -124,6 +124,20 @@ jobs:
               assert item["selected_rows"]==expected, (lang,item["selected_rows"])
               assert Path("selection-work/out/languages",item["file"]).is_file()
           print(json.dumps({"languages":len(m["languages"]),"total_rows":sum(x["selected_rows"] for x in m["languages"].values()),"source_scoring_run_id":m["source_scoring_run_id"]},indent=2))
+          PY
+      - name: Apply mandatory privacy post-treatment before export
+        run: |
+          set -euo pipefail
+          python scripts/post_treat_jql_corpus.py --input-dir selection-work/out/languages --output-dir selection-work/out/treated-languages
+          cp selection-work/out/languages/selection-manifest.json selection-work/out/treated-languages/
+          rm -rf selection-work/out/languages
+          mv selection-work/out/treated-languages selection-work/out/languages
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path("selection-work/out/languages/post-treatment-manifest.json").read_text())
+          assert m["language_count"] == 34
+          print(json.dumps({k:m[k] for k in ("input_rows","removed_rows","output_rows")},indent=2))
           PY
       - name: Encrypt export corpus with the independently managed export key
         env:
