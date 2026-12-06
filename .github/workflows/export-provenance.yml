@@ -1,0 +1,75 @@
+name: Export sentence provenance
+
+# Decrypts the candidate checkpoint of an earlier pipeline run with LANGID32_CHECKPOINT_KEY,
+# extracts per-sentence provenance (URL, document id) keyed by published sentence id, and
+# re-encrypts it with the curator-held EXPORT_LANGID32_LEY for local download.
+#
+# Locally:  gh run download <run-id> -n langid-32-provenance-encrypted
+#           python scripts/checkpoint.py unpack --archive provenance.bin --key-env EXPORT_LANGID32_LEY --root provenance
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Pipeline run that produced the candidate-checkpoint artifact"
+        required: true
+        default: "47188399843"
+      languages:
+        description: "Space-separated language codes (empty = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check both keys are configured
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: |
+          python3 -c 'import os,sys; bad=[k for k in ("LANGID32_CHECKPOINT_KEY","EXPORT_LANGID32_LEY") if len(os.environ.get(k,""))<32]; sys.exit("missing or short: "+", ".join(bad) if bad else 0)'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e . cryptography pyarrow
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-checkpoint
+          path: checkpoint
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+      - name: Decrypt candidate checkpoint
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          python scripts/checkpoint.py unpack --archive checkpoint/candidate.bin --root candidate-work
+          rm -f checkpoint/candidate.bin
+          ls -la candidate-work/out/candidate
+      - name: Extract provenance
+        env:
+          PYTHONPATH: src
+          LANGUAGES: ${{ inputs.languages }}
+        run: |
+          python scripts/export_provenance.py --records candidate-work/out/candidate/records.jsonl \
+            --output provenance-work/out/provenance.parquet ${LANGUAGES:+--languages $LANGUAGES}
+          rm -rf candidate-work
+      - name: Re-encrypt with the export key
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python scripts/checkpoint.py pack --root provenance-work --archive provenance.bin --key-env EXPORT_LANGID32_LEY --include out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: langid-32-provenance-encrypted
+          path: provenance.bin
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove plaintext working files
+        if: always()
+        run: rm -rf candidate-work provenance-work checkpoint
