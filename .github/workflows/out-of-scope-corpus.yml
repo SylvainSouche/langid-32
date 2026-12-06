@@ -1,0 +1,153 @@
+name: Out-of-scope corpus to Hugging Face
+
+# Builds the "other" set: sentences in languages outside the 34 (config/out-of-scope.toml),
+# read from FineWeb-2, filtered (length, noise, privacy screen, de-duplication, sentence-level
+# GlotLID agreement), sampled per language, then published to the Hugging Face dataset under
+# out_of_scope/. Independent of the 34-language pipeline: the main publish job only replaces
+# data/*.parquet, and this job only replaces out_of_scope/*.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_cap:
+        description: "Cap every per-language target (0 = configured targets; small values for smoke runs)"
+        required: false
+        default: "0"
+      publish:
+        description: "Publish to Hugging Face after assembling"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: out-of-scope-corpus
+  cancel-in-progress: false
+
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        chunk: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install acquisition dependencies
+        run: python -m pip install -e . pyarrow huggingface_hub fsspec aiohttp fasttext-wheel numpy cryptography
+      - name: Check the encryption key
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python -c 'import os,sys; sys.exit(0 if len(os.environ.get("LANGID32_CHECKPOINT_KEY",""))>=32 else "LANGID32_CHECKPOINT_KEY is missing or shorter than 32 characters")'
+      - name: Acquire one chunk of languages
+        env:
+          TARGET_CAP: ${{ inputs.target_cap }}
+          CHUNK: ${{ matrix.chunk }}
+        run: |
+          set -euo pipefail
+          cap=()
+          if [ "${TARGET_CAP:-0}" != "0" ]; then cap=(--target "$TARGET_CAP"); fi
+          python scripts/acquire_out_of_scope.py acquire --chunk "$CHUNK" --out out/oos --allow-failures "${cap[@]}"
+      - name: Encrypt chunk
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python scripts/checkpoint.py pack --archive chunk.bin --include out
+      - id: name
+        run: echo "suffix=$(echo '${{ matrix.chunk }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-of-scope-chunk-${{ steps.name.outputs.suffix }}
+          path: chunk.bin
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove plaintext
+        if: always()
+        run: rm -rf out chunk.bin
+
+  assemble-and-publish:
+    needs: acquire
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -e . pyarrow huggingface_hub cryptography
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: out-of-scope-chunk-*
+          path: encrypted
+      - name: Decrypt and assemble
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          set -euo pipefail
+          for archive in encrypted/*/chunk.bin; do
+            dir="chunks/$(basename "$(dirname "$archive")")"
+            mkdir -p "$dir"
+            python scripts/checkpoint.py unpack --root "$dir" --archive "$archive"
+          done
+          python scripts/acquire_out_of_scope.py assemble --inputs chunks/*/out/oos --out hf-publish/out_of_scope --allow-missing
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("hf-publish/out_of_scope/out-of-scope-manifest.json"))
+          print(f"### Out-of-scope set\n\n{m['rows']:,} sentences, {len(m['languages'])} languages "
+                f"({len(m['held_out_languages'])} held out for testing).\n")
+          if m["missing_languages"]:
+              print(f"**Missing (acquisition failed):** {', '.join(m['missing_languages'])}\n")
+          print("| Language | Group | Held out | Mask | Rows / target |\n|---|---|---|---|---:|")
+          for code, e in m["languages"].items():
+              print(f"| {code} | {e['group']} | {'yes' if e['held_out'] else ''} | {', '.join(e['mask'])} | {e['rows']} / {e['target']} |")
+          PY
+      - name: Privacy re-check of the assembled sentences
+        run: |
+          python - <<'PY'
+          import pyarrow.parquet as pq
+          from pathlib import Path
+          from langid32.privacy import screen_text
+          bad = 0
+          for path in Path("hf-publish/out_of_scope").glob("*.parquet"):
+              for text in pq.read_table(path, columns=["sentence"]).column("sentence").to_pylist():
+                  bad += not screen_text(text).accepted
+          assert bad == 0, f"{bad} sentences fail the privacy screen"
+          PY
+      - name: Publish to Hugging Face under out_of_scope/
+        if: ${{ inputs.publish }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN secret"; exit 1; }
+          python - <<'PY'
+          import json, os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          repo = os.environ["HF_DATASET_REPO"]
+          api.upload_folder(
+              repo_id=repo, repo_type="dataset", folder_path="hf-publish", path_in_repo=".",
+              allow_patterns=["out_of_scope/*.parquet", "out_of_scope/out-of-scope-manifest.json"],
+              delete_patterns=["out_of_scope/*"],
+              commit_message=f"Publish out-of-scope set from run {os.environ['RUN_ID']}",
+          )
+          manifest = json.load(open("hf-publish/out_of_scope/out-of-scope-manifest.json"))
+          files = set(api.list_repo_files(repo_id=repo, repo_type="dataset"))
+          published = {f for f in files if f.startswith("out_of_scope/") and f.endswith(".parquet")}
+          assert published == {f"out_of_scope/{e['file']}" for e in manifest["languages"].values()}, "file set mismatch"
+          assert any(f.startswith("data/") and f.endswith(".parquet") for f in files), "34-language data missing"
+          print(f"Published {len(published)} out-of-scope Parquets to {repo}")
+          PY
+      - name: Remove plaintext and encrypted workspaces
+        if: always()
+        run: rm -rf encrypted chunks hf-publish

@@ -155,9 +155,15 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
     debug = load_config(root / "config/langid32-debug.toml")
     test = load_config(root / "config/langid32-test.toml")
     assert set(release["training"]["routes"]) == {"a1", "a2", "b"}
-    assert release["training"]["epochs"] == 10
-    assert debug["training"]["epochs"] == 3
-    assert test["training"]["epochs"] == 1
+    assert [release["training"]["routes"][r]["max_epochs"] for r in ("a1", "a2", "b")] == [20, 30, 30]
+    assert [debug["training"]["routes"][r]["max_epochs"] for r in ("a1", "a2", "b")] == [3, 3, 3]
+    assert [test["training"]["routes"][r]["max_epochs"] for r in ("a1", "a2", "b")] == [1, 1, 1]
+    assert release["training"]["stopping"] == {"patience": 3, "min_delta": 0.001}
+    assert release["training"]["mixing"] == {"fresh_each_epoch": True, "epoch_share": 0.30}
+    assert release["training"]["thresholds"]["target_false_positive_rate"] == 0.001
+    assert release["training"]["max_train_sentences_per_language"] == 0
+    assert release["evaluation"]["targets"]["detection_rate_min"] == 0.99
+    assert release["evaluation"]["targets"]["false_positive_rate_max"] == 0.001
     assert release["training"]["prediction_threshold"] == 0.5
     assert release["training"]["max_bytes"] == 512
     assert release["training"]["multilingual_builder"]["max_sentence_utf8_bytes"] == 80
@@ -167,7 +173,10 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
     assert release["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 1000
     assert debug["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 100
     assert test["training"]["multilingual_builder"]["mixtures_per_language_per_split"] == 10
-    assert release["training"]["routes"] == debug["training"]["routes"] == test["training"]["routes"]
+    without_epochs = lambda cfg: {r: {k: v for k, v in c.items() if k != "max_epochs"}
+                                  for r, c in cfg["training"]["routes"].items()}
+    assert without_epochs(release) == without_epochs(debug) == without_epochs(test)
+    assert release["evaluation"] == debug["evaluation"] == test["evaluation"]
     invalid = dict(release)
     invalid["training"] = dict(release["training"])
     invalid["training"]["routes"] = {"a1": {}, "a2": {}}

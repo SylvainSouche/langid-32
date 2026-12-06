@@ -52,7 +52,127 @@ def test_builder_writes_monolingual_and_four_multilingual_parquets(tmp_path):
         for labels in table.column("labels").to_pylist():
             assert sum(labels) == cardinality
     monolingual = pq.read_table(output / "monolingual.parquet")
-    assert set(monolingual.column("language_count").to_pylist()) == {1}
+    # 0 = name-only fragments (no language present), 1 = one language.
+    assert set(monolingual.column("language_count").to_pylist()) == {0, 1}
     assert all(len(row) == len(languages) for row in monolingual.column("labels").to_pylist())
+    sources = set(monolingual.column("source").to_pylist())
+    assert {"names_only", "names_injected"} <= sources
 
 
+
+
+def test_long_and_short_sentences_stay_monolingual_but_never_enter_mixtures(tmp_path):
+    from pathlib import Path
+    from langid32.settings import load_config
+
+    languages = load_config()["project"]["languages"]
+    source = tmp_path / "input"
+    source.mkdir()
+    manifest = {"language_count": len(languages),
+                "policy": {"action": "remove complete rows"}, "languages": {}}
+    long_text = "Ελληνικό κείμενο αρκετά μεγάλο ώστε να ξεπερνά το όριο των byte. "
+    for lang in languages:
+        rows = [{"sentence": f"Short mixable example sentence {lang} {i}.", "id": f"{lang}-{i}",
+                 "lang": lang} for i in range(60)]
+        rows.append({"sentence": long_text * 3, "id": f"{lang}-long", "lang": lang})
+        rows.append({"sentence": "Hi.", "id": f"{lang}-tiny", "lang": lang})
+        path = source / f"{lang}.parquet"
+        pq.write_table(pa.Table.from_pylist(rows), path)
+        manifest["languages"][lang] = {
+            "file": path.name, "output_rows": len(rows),
+            "output_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    (source / "post-treatment-manifest.json").write_text(json.dumps(manifest))
+    output = tmp_path / "prepared"
+    prepare(source, output, Path("config/langid32.toml"))
+
+    mono_ids = set(pq.read_table(output / "monolingual.parquet").column("id").to_pylist())
+    assert {f"{lang}-long" for lang in languages} <= mono_ids
+    assert {f"{lang}-tiny" for lang in languages} <= mono_ids
+    for cardinality in (2, 3, 4, 5):
+        for ids in pq.read_table(output / f"multilingual_{cardinality}.parquet").column("source_ids").to_pylist():
+            assert not any(i.endswith(("-long", "-tiny")) for i in ids)
+
+
+def _fake_corpus(tmp_path, languages):
+    source = tmp_path / "input"
+    source.mkdir()
+    manifest = {"language_count": len(languages),
+                "policy": {"action": "remove complete rows"}, "languages": {}}
+    for lang in languages:
+        rows = [{"sentence": f"Ein ausreichend langer Beispielsatz für {lang} Nummer {i}.",
+                 "id": f"{lang}-{i}", "lang": lang, "group_id": f"{lang}-doc-{i // 2}"}
+                for i in range(80)]
+        path = source / f"{lang}.parquet"
+        pq.write_table(pa.Table.from_pylist(rows), path)
+        manifest["languages"][lang] = {
+            "file": path.name, "output_rows": len(rows),
+            "output_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    (source / "post-treatment-manifest.json").write_text(json.dumps(manifest))
+    return source
+
+
+def _fake_out_of_scope(tmp_path):
+    folder = tmp_path / "oos"
+    folder.mkdir()
+    languages = {}
+    for code, held_out, mask in (("fao_Latn", False, []), ("bos_Latn", False, ["hr"]),
+                                 ("glv_Latn", True, [])):
+        rows = [{"sentence": f"Setningur {code} nummar {i} er nóg langur til at verða brúktur.",
+                 "id": f"oos:{code}:{i}", "lang": "other", "oos_language": code,
+                 "group_id": f"{code}:doc-{i // 3}", "source": f"fineweb2:{code}",
+                 "held_out": held_out, "mask": mask, "glotlid_probability": 0.99} for i in range(60)]
+        path = folder / f"{code}.parquet"
+        pq.write_table(pa.Table.from_pylist(rows), path)
+        languages[code] = {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                           "mask": mask, "held_out": held_out}
+    (folder / "out-of-scope-manifest.json").write_text(json.dumps({
+        "rows": 180, "held_out_languages": ["glv_Latn"], "masks": {"bos_Latn": ["hr"]},
+        "fineweb2_revisions": ["x"], "config_sha256": "y", "languages": languages}))
+    return folder
+
+
+def test_out_of_scope_adds_other_column_masks_and_held_out_languages(tmp_path):
+    from pathlib import Path
+    from langid32.settings import load_config
+
+    languages = load_config()["project"]["languages"]
+    source = _fake_corpus(tmp_path, languages)
+    output = tmp_path / "prepared"
+    manifest = prepare(source, output, Path("config/langid32-test.toml"), _fake_out_of_scope(tmp_path))
+    classes = manifest["language_order"]
+    assert classes == languages + ["other"]
+    other, hr = classes.index("other"), classes.index("hr")
+    mono = pq.read_table(output / "monolingual.parquet").to_pylist()
+    oos = [r for r in mono if r["source"].startswith("oos")]
+    assert len(oos) == 180 and all(r["labels"][other] == 1 for r in oos)
+    bosnian = [r for r in oos if r["source"] == "oos:bos_Latn"]
+    assert all(r["labels"][hr] == -1 and r["language_count"] == 1 for r in bosnian)
+    held = [r for r in oos if r["source"] == "oos-heldout:glv_Latn"]
+    assert held and {r["split"] for r in held} == {"test"}
+    for cardinality in (2, 3, 4, 5):
+        for row in pq.read_table(output / f"multilingual_{cardinality}.parquet").to_pylist():
+            assert -1 not in row["labels"]                     # masked rows are never mixed
+            assert not any("bos_Latn" in i for i in row["source_ids"])
+            if row["split"] != "test":
+                assert not any("glv_Latn" in i for i in row["source_ids"])
+
+
+def test_masked_loss_and_metrics_ignore_minus_one():
+    import numpy as np
+    import torch
+    from langid32.evaluation import macro_f1, report, tune_thresholds
+    from langid32.train import masked_bce
+
+    logits = torch.tensor([[5.0, -5.0], [5.0, 5.0]])
+    target = torch.tensor([[1.0, 0.0], [1.0, -1.0]])
+    clean = torch.nn.functional.binary_cross_entropy_with_logits(logits[:, :1], target[:, :1])
+    assert masked_bce(logits, target) < 0.01 and masked_bce(logits, target) >= clean / 2
+    scores = np.array([[0.9, 0.95], [0.9, 0.1], [0.1, 0.9]], dtype=np.float32)
+    labels = np.array([[1, -1], [1, 0], [0, 1]], dtype=np.int8)
+    thresholds = tune_thresholds(scores, labels, 0.0, 0.05, 0.95)
+    assert thresholds[1] < 0.9          # the masked 0.95 is not a negative example
+    assert macro_f1(scores, labels, thresholds) == 1.0
+    result = report(scores, labels, thresholds, ["a", "b"], np.array([60, 60, 60]),
+                    ["s", "s", "s"], {"targets": {}})
+    assert result["per_language"]["b"]["false_positive_rate"] == 0.0
+    assert result["single_language_exact_match"] == 1.0

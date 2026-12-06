@@ -1,5 +1,7 @@
 # GreynirCorpus 1.1
 
+> Historical record. Some scripts and workflows cited below were removed in the December 2026 cleanup; the tag `corpus-pipeline-final` preserves them.
+
 **Primary source:** https://github.com/mideind/GreynirCorpus  
 **CLARIN-IS record:** https://repository.clarin.is/repository/xmlui/handle/20.500.12537/119
 

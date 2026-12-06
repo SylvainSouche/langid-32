@@ -1,5 +1,7 @@
 > **Active source inventory.** FineWeb2 is included under the dataset editor’s ODC-BY 1.0 declaration. Preserve publisher attribution and source provenance. See [the canonical source register](source-register.md) for current status.
 
+> Historical record. Some scripts and workflows cited below were removed in the December 2026 cleanup; the tag `corpus-pipeline-final` preserves them.
+
 > **Active candidate source.** FineWeb2 is included under the dataset editor’s ODC-BY 1.0 declaration. Preserve the dataset citation, revision, shard/row-group and source provenance. Current status: [source register](source-register.md).
 
 # FineWeb2 metadata inventory

@@ -1,0 +1,314 @@
+# Names that carry no language evidence on their own: places, landmarks, organisations,
+# products, events and common given names (never full personal names), deliberately rich
+# in letters that belong to one language (þ ð æ ø å ā ē ī ō ū ł ő ű ş ğ ñ ç ...).
+# Used for two kinds of training rows (docs/training-pipeline.md):
+#   - name-only fragments, labelled with no language present (all targets 0);
+#   - ordinary sentences with one or two of these inserted, keeping their own label.
+# One entry per line; '#' starts a comment. Entries are split between train and
+# validation/test by a hash of the entry, so evaluation uses names never trained on.
+Reykjavík
+Þingvellir
+Akureyri
+Ísafjörður
+Höfn
+Seyðisfjörður
+Eyjafjallajökull
+Vatnajökull
+Tórshavn
+Klaksvík
+Ærø
+Ålesund
+Tromsø
+Bodø
+Göteborg
+Malmö
+Jönköping
+Østerbro
+Århus
+Helsingør
+Kraków
+Łódź
+Gdańsk
+Wrocław
+Białystok
+Poznań
+Szczecin
+Brno
+České Budějovice
+Plzeň
+Košice
+Žilina
+Bratislava
+Ljubljana
+Maribor
+Zagreb
+Rijeka
+Split
+Osijek
+Sarajevo
+Banja Luka
+Beograd
+Novi Sad
+Niš
+Skopje
+Ohrid
+Tirana
+Podgorica
+Debrecen
+Győr
+Pécs
+Székesfehérvár
+Kecskemét
+Iași
+Timișoara
+Cluj-Napoca
+Brașov
+Constanța
+Plovdiv
+Varna
+Burgas
+Tallinn
+Tartu
+Pärnu
+Rīga
+Daugavpils
+Liepāja
+Jūrmala
+Vilnius
+Kaunas
+Klaipėda
+Šiauliai
+Helsinki
+Tampere
+Jyväskylä
+Oulu
+Hämeenlinna
+Valletta
+Mdina
+Birżebbuġa
+Xagħra
+Göreme
+İzmir
+Eskişehir
+Şanlıurfa
+Muğla
+Çanakkale
+Ankara
+Kraków Główny
+São Paulo
+Brasília
+Belém
+Curaçao
+Asunción
+Bogotá
+Medellín
+Querétaro
+Mérida
+Cádiz
+Málaga
+A Coruña
+Logroño
+Girona
+Lleida
+Sant Cugat
+Montréal
+Québec
+Besançon
+Orléans
+Nîmes
+Genève
+Zürich
+Neuchâtel
+Graubünden
+Düsseldorf
+Mönchengladbach
+Würzburg
+Saarbrücken
+Lübeck
+Göttingen
+Österreich
+Kärnten
+Kėdainiai
+Tōkyō
+Kyōto
+Ōsaka
+Hokkaidō
+Kōbe
+Tōhoku
+Běijīng
+Shànghǎi
+Xī'ān
+Chóngqìng
+Guǎngzhōu
+Hángzhōu
+Tiān'ānmén
+Wángfǔjǐng
+Busan
+Daegu
+Jeju
+Incheon
+Hà Nội
+Đà Nẵng
+Huế
+Hồ Chí Minh
+Kraków Airport
+Āpia
+Nukuʻalofa
+Hawaiʻi
+Oʻahu
+Māui
+Tāmaki Makaurau
+Aotearoa
+Te Ika-a-Māui
+Ōtautahi
+Whanganui
+Kōkako
+Āhuahu
+Al-Qāhira
+Dubayy
+Muscat
+Tehrān
+Eṣfahān
+Kābul
+Lāhaur
+Dhaka
+Kolkātā
+Chennai
+Thiruvananthapuram
+Kathmandu
+Colombo
+Yangon
+Phnom Penh
+Vientiane
+Ulaanbaatar
+Almaty
+Tashkent
+Bishkek
+Tbilisi
+Yerevan
+Bakı
+Nairobi
+Addis Abeba
+Dar es Salaam
+Kinshasa
+Lagos
+Abuja
+Accra
+Dakar
+Ouagadougou
+Antananarivo
+Red Dot Award
+Pro Carton Young Designer Award
+Nobel Prize
+Eurovision Song Contest
+Champions League
+Tour de France
+Roland-Garros
+Wimbledon
+Formula 1
+Olympic Games
+UNESCO
+UNICEF
+NATO
+OECD
+Eurostat
+Europol
+Frontex
+CERN
+ESA
+Erasmus+
+Horizon Europe
+Interreg
+Copernicus
+Galileo
+Wikipedia
+Wikidata
+OpenStreetMap
+GitHub
+Linux
+Android
+iPhone
+PlayStation
+Nintendo Switch
+Volkswagen
+Škoda
+Citroën
+Peugeot
+Renault
+Fiat
+Volvo
+Saab
+Nokia
+Ericsson
+Spotify
+IKEA
+LEGO
+Bluetooth
+Wi-Fi
+USB-C
+Covid-19
+H2O
+CO₂
+Guðrún
+Sigríður
+Þórunn
+Halldór
+Søren
+Bjørn
+Åse
+Mæja
+Łukasz
+Wojciech
+Małgorzata
+Jiří
+Přemysl
+Zdeněk
+Ľubomír
+Đorđe
+Željko
+Nikolić
+Gergő
+Zsófia
+Ştefan
+Mircea
+Jānis
+Kārlis
+Mārtiņš
+Žygimantas
+Gintarė
+Jüri
+Mäe
+Väinö
+Seán
+Siobhán
+Pádraig
+Gráinne
+Iñaki
+Begoña
+Joaquín
+João
+Conceição
+Gonçalo
+Jordi
+Núria
+François
+Hélène
+Jürgen
+Müller
+Björn
+Zoë
+Chloë
+Noël
+Renée
+Ağaoğlu
+Gülşen
+Çağla
+Yūki
+Shōta
+Hiroshi
+Xiǎomíng
+Seo-yeon
+Nguyễn
+Trần
+Āroha
+Mīhaka

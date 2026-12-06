@@ -109,6 +109,18 @@ These are catalogue package tiers, not counts of the complete `All` corpora and 
 
 > These counts describe our staged sample, not upstream capacity. They may reflect our own caps, partial downloads, filtering or selected snapshots. Counts across sources are not necessarily unique. Granularity varies by source.
 
+## Page-level exclusions (from 6 December 2026)
+
+- Reader comments, forums, blogs and user pages are dropped for every language
+  (`exclude_url_patterns` in `config/langid32.toml`).
+- Croatian (`hr`, meaning standard Croatian) also drops Dnevni avaz and SETimes editions other
+  than Croatian. Croatian-language outlets in Bosnia and Herzegovina stay.
+- Evidence: in the 2011 Croatian news crawl, Serbian text concentrated on comment and forum
+  pages (LLM review: 13 Serbian vs 14 Croatian there, 36 vs 192 on article pages), and SETimes
+  contributed its Bosnian and Serbian editions.
+- The sentence-to-page mapping (`-inv_so.txt`) is `source_id<TAB>sentence_id`. Acquisition
+  read it reversed until 6 December 2026, so earlier recorded URLs are wrong.
+
 ## Remaining checks
 
 - Select and pin one consistent release strategy per language (prefer the newest usable News release; retain older `All` corpora when they are the only full-size option).

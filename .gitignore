@@ -13,3 +13,16 @@ artifacts/
 *.jsonl
 *.jsonl.gz
 .DS_Store
+runs/
+eval-data/
+# Local working files: corpus samples, review exports, scratch
+out/
+data/tatoeba/
+copper01
+copper01.gz
+*.psd
+langid-32-*.zip
+/post-treatment-manifest.json
+/selection-manifest.json
+/test.py
+.claude/

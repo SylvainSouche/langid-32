@@ -27,7 +27,7 @@ The project voluntarily does not use the Mozilla Data Collective repository or a
 
 **Preparation only — not release-ready.**
 
-No public corpus data has been uploaded to the Hugging Face dataset repository. No language is currently release-cleared. The measurements below are historical staging/audit evidence, not output from the current staged pipeline. Run #178 (26 November) completed only partial acquisition; candidate and JQL jobs were skipped. No full current candidate pool or JQL-pruned output exists yet.
+The current corpus — about 26,000 privacy-treated sentences per language after selection and privacy removal — is public on Hugging Face at [SylvainSouche/langid-32](https://huggingface.co/datasets/SylvainSouche/langid-32). The measurements below are historical staging/audit evidence from before that release.
 
 Historical technical staging snapshot included:
 
@@ -114,7 +114,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-The original `langid32-prepare` command remains a single-source CSV/TSV helper. The merge-first pipeline accepts source-normalized JSONL records and creates text-only splits plus an internal provenance sidecar. See the CLI help and source-specific staging scripts for current interfaces.
+Commands: `langid32-merge` merges source-normalized JSONL records, `langid32-prepare-training` builds the training splits from the published Parquets, and `langid32-train` trains one route. See [training-pipeline.md](docs/training-pipeline.md).
 
 ## Model routes
 
@@ -122,25 +122,41 @@ The original `langid32-prepare` command remains a single-source CSV/TSV helper. 
 - **A2:** hashed character n-gram EmbeddingBag with a compact linear head.
 - **B:** byte-level Transformer trained from scratch.
 
-Model benchmarking is deferred until corpus source diversity, quality, privacy and rights gates have been met. See [model design](docs/model-design.md) and the [training pipeline](docs/training-pipeline.md), which separates privacy-gated dataset preparation from the three shared-split training routes.
+All three predict 34 independent language-presence scores, so a mixed-language text can
+score high for several languages. Training, stopping rules, acceptance targets and the
+out-of-corpus tests (Wikipedia, FLORES+) are defined in the
+[evaluation policy](docs/evaluation-policy.md); commands are in the
+[training pipeline](docs/training-pipeline.md).
 
 ## Contact
 
 For project questions and rights notices: [abuse@souche.fr](mailto:abuse@souche.fr).
 
-## Legacy local reproducible pipeline (historical pilots only)
+## Pipeline on GitHub Actions
 
-The Makefile targets below orchestrate earlier Leipzig experiments. They are **not** the current staged corpus pipeline and must not be used to create the current candidate pool or final 30,000-per-language selection.
+The corpus is built and published by a chain of workflows; each starts automatically when
+the previous one succeeds on `main`, and each can also be started by hand with a run ID:
 
-The current pipeline runs through GitHub Actions: `.github/workflows/langid32-pipeline.yml` performs preflight, fresh acquisition, candidate construction and full-pool assessment; `.github/workflows/score-jql-assessment.yml` scores all three JQL heads, performs global normalization and bottom-25% pruning; and `.github/workflows/select-jql-language-corpus.yml` runs the separate configured two-pool selection and uploads an encrypted per-language corpus plus a metadata-only manifest. No public corpus release is performed. See the [pipeline contract](docs/pipeline-contract.md) and [selection contract](docs/jql-language-selection.md).
+1. `langid-32 staged corpus pipeline` — started by a guarded change to `pipeline-trigger.json`:
+   fresh acquisition (up to 20,000 eligible records per source × language), normalization,
+   privacy screen, candidate pool and full JQL assessment input. Page-level exclusions
+   (forums and comments, and for `hr` non-Croatian outlets and `.rs` pages) are applied
+   here; see [configuration](docs/configuration.md#page-level-exclusions).
+2. `Parallel JQL full-pool scoring and global pruning` — three JQL heads on every candidate,
+   global normalization, bottom-25% pruning.
+3. `Select two-pool JQL language corpus` — 30,000 sentences per language, then privacy
+   post-treatment (pattern rules plus `config/privacy-manual-exclusions.json`).
+4. `Publish language corpus to Hugging Face` — uploads the Parquets, manifests and dataset card.
+5. `PII scan published language corpus` — scans the published files.
 
-For historical local experiments only:
+`Out-of-scope corpus to Hugging Face` (started by hand) builds the `other` set from
+FineWeb-2 for ~100 languages outside the 34 and publishes it under `out_of_scope/` in the
+same dataset; it never touches `data/`. See [training-pipeline.md](docs/training-pipeline.md).
 
-```sh
-make help
-make install-corpus
-make install-jql
-make all LABELS=hr,is DEVICE=mps
-```
+`Export sentence provenance` (started by hand with a pipeline run ID) decrypts that run's
+candidate checkpoint, extracts each sentence's URL or document id keyed by the published
+sentence id, and re-encrypts the table with the export key for download.
 
-The local `make anonymize` and 34k JQL sample settings belong to that legacy workflow; they are not the accepted current privacy or JQL implementation. Do not use those outputs as substitutes for the current encrypted staged-pipeline artifacts.
+`Prepare dataset and train three language-ID routes` trains and evaluates the models from
+a chosen revision of the Hugging Face dataset. The tag `corpus-pipeline-final` preserves the
+repository as it was before the one-off audit and probe workflows were removed.

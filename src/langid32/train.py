@@ -1,218 +1,373 @@
-"""Shared multi-label training and validation loop for the three model routes."""
+"""Train one of the three model routes on the prepared multi-label dataset.
+
+Policy (docs/evaluation-policy.md): training mixes are regenerated every epoch, the
+per-language thresholds are re-tuned on validation after every epoch, and training stops
+when validation macro-F1 at those thresholds stops improving.
+"""
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pyarrow.parquet as pq
 import torch
 from torch.nn import functional as F
 
-from .features import byte_ids, char_ngram_ids, embedding_bag_batch, sparse_rows
-from .models import ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, parameter_count
+from .evaluation import macro_f1, report, tune_thresholds
+from .inference import build_model, encode, forward, pick_device, predict_scores, release_cache
+from .mixing import is_mixable, make_mixtures, per_anchor_counts
+from .models import parameter_count
 from .settings import load_config
+from .training_data import AUGMENTED_SOURCES
+
+HYPER_KEYS = ("max_bytes", "ngram_buckets", "embedding_dimension", "dimension", "layers",
+              "heads", "feedforward_dimension", "dropout")
 
 
-def read_records(directory: Path):
-    records = []
-    for path in [directory / "monolingual.parquet"] + [
-            directory / ("multilingual_" + str(k) + ".parquet") for k in (2, 3, 4, 5)]:
-        if not path.is_file():
-            raise ValueError("Missing prepared training Parquet: " + str(path))
-        records.extend(pq.read_table(path).to_pylist())
-    return records
+@dataclass
+class Rows:
+    """Texts with a compact (rows x languages) int8 target matrix and per-row metadata."""
+    texts: list[str]
+    labels: np.ndarray
+    ids: list[str]
+    sources: list[str]
+
+    def __len__(self) -> int:
+        return len(self.texts)
+
+    @property
+    def lengths(self) -> np.ndarray:
+        return np.fromiter((len(text) for text in self.texts), dtype=np.int64, count=len(self.texts))
+
+    @property
+    def language_counts(self) -> np.ndarray:
+        """Languages present per row (ignored cells, -1, do not count)."""
+        return (self.labels == 1).sum(1)
+
+    def take(self, index) -> "Rows":
+        index = np.asarray(index, dtype=np.int64)
+        return Rows([self.texts[i] for i in index], self.labels[index],
+                    [self.ids[i] for i in index], [self.sources[i] for i in index])
+
+    @staticmethod
+    def concat(*parts: "Rows") -> "Rows":
+        return Rows([t for p in parts for t in p.texts], np.concatenate([p.labels for p in parts]),
+                    [i for p in parts for i in p.ids], [s for p in parts for s in p.sources])
+
+    @staticmethod
+    def from_dicts(rows: list[dict], width: int) -> "Rows":
+        labels = np.asarray([row["labels"] for row in rows], dtype=np.int8).reshape(len(rows), width)
+        return Rows([row["text"] for row in rows], labels, [str(row["id"]) for row in rows],
+                    [row.get("source") or "" for row in rows])
 
 
-def batch_inputs(records, route, device, max_bytes, ngram_buckets=65536, embedding_dimension=32):
-    texts = [record["text"] for record in records]
-    if route == "a1":
-        rows = [char_ngram_ids(text, buckets=ngram_buckets) for text in texts]
-        return sparse_rows(rows, ngram_buckets).to_dense().to(device)
-    if route == "a2":
-        rows = [char_ngram_ids(text, buckets=ngram_buckets) for text in texts]
-        return embedding_bag_batch(rows, device=device)
-    sequences = [byte_ids(text, max_bytes=max_bytes) for text in texts]
-    width = max(map(len, sequences))
-    padded = [seq + [0] * (width - len(seq)) for seq in sequences]
-    return torch.tensor(padded, dtype=torch.long, device=device)
-
-
-def multilabel_metrics(y_true, y_pred, classes):
-    tp = [0] * len(classes)
-    fp = [0] * len(classes)
-    fn = [0] * len(classes)
-    exact = 0
-    for truth, prediction in zip(y_true, y_pred):
-        exact += int(truth == prediction)
-        for i, (actual, predicted) in enumerate(zip(truth, prediction)):
-            if actual and predicted:
-                tp[i] += 1
-            elif predicted:
-                fp[i] += 1
-            elif actual:
-                fn[i] += 1
-    per_language = {}
-    f1s = []
-    for i, language in enumerate(classes):
-        precision = tp[i] / (tp[i] + fp[i]) if tp[i] + fp[i] else 0.0
-        recall = tp[i] / (tp[i] + fn[i]) if tp[i] + fn[i] else 0.0
-        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-        f1s.append(f1)
-        per_language[language] = {"precision": precision, "recall": recall,
-                                  "f1": f1, "support": tp[i] + fn[i]}
-    micro_p = sum(tp) / (sum(tp) + sum(fp)) if sum(tp) + sum(fp) else 0.0
-    micro_r = sum(tp) / (sum(tp) + sum(fn)) if sum(tp) + sum(fn) else 0.0
-    micro_f1 = 2 * micro_p * micro_r / (micro_p + micro_r) if micro_p + micro_r else 0.0
-    return {"exact_set_accuracy": exact / len(y_true) if y_true else 0.0,
-            "macro_f1": sum(f1s) / len(f1s), "micro_precision": micro_p,
-            "micro_recall": micro_r, "micro_f1": micro_f1,
-            "per_language": per_language}
-
-
-@torch.no_grad()
-def evaluate(model, records, route, classes, device, batch_size, max_bytes,
-             ngram_buckets, embedding_dimension, threshold):
-    model.eval()
-    truths, predictions = [], []
-    total_loss, count = 0.0, 0
-    for start in range(0, len(records), batch_size):
-        batch = records[start:start + batch_size]
-        x = batch_inputs(batch, route, device, max_bytes, ngram_buckets, embedding_dimension)
-        y = torch.tensor([r["labels"] for r in batch], dtype=torch.float32, device=device)
-        logits = model(*x) if isinstance(x, tuple) else model(x)
-        total_loss += F.binary_cross_entropy_with_logits(logits, y, reduction="sum").item()
-        count += len(batch)
-        truths.extend(y.to(torch.int8).cpu().tolist())
-        predictions.extend((torch.sigmoid(logits) >= threshold).to(torch.int8).cpu().tolist())
-    metrics = multilabel_metrics(truths, predictions, classes)
-    metrics["loss"] = total_loss / (count * len(classes)) if count else None
-    return metrics
-
-
-def train(args):
-    random.seed(args.seed)
-    torch.manual_seed(args.seed)
-    device = torch.device(args.device or (
-        "cuda" if torch.cuda.is_available() else
-        "mps" if torch.backends.mps.is_available() else "cpu"
-    ))
-    data_dir = Path(args.data)
-    manifest_path = data_dir / "dataset-manifest.json"
+def load_prepared(directory: Path):
+    """Return (manifest, classes, {split: Rows}) for the five prepared Parquets."""
+    manifest_path = directory / "dataset-manifest.json"
     if not manifest_path.is_file():
         raise ValueError("Missing dataset-manifest.json; language-vector order must be explicit")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     classes = list(manifest.get("language_order", []))
     if not classes or len(classes) != len(set(classes)):
         raise ValueError("Dataset manifest has an invalid language order")
-    records = read_records(data_dir)
-    for row in records:
-        if len(row["labels"]) != len(classes) or any(value not in (0, 1) for value in row["labels"]):
-            raise ValueError("Every training row must have a binary target for all configured languages")
-        if sum(row["labels"]) != int(row["language_count"]):
+    parts: dict[str, list[Rows]] = {"train": [], "validation": [], "test": []}
+    for name in ["monolingual.parquet"] + [f"multilingual_{k}.parquet" for k in (2, 3, 4, 5)]:
+        path = directory / name
+        if not path.is_file():
+            raise ValueError("Missing prepared training Parquet: " + str(path))
+        names = pq.ParquetFile(path).schema_arrow.names
+        columns = ["id", "text", "split", "labels", "language_count"] + (["source"] if "source" in names else [])
+        table = pq.read_table(path, columns=columns)
+        flat = np.asarray(table.column("labels").combine_chunks().flatten(), dtype=np.int8)
+        if flat.size != table.num_rows * len(classes):
+            raise ValueError("Every row must have a binary target for all configured languages")
+        labels = flat.reshape(table.num_rows, len(classes))
+        if not np.isin(labels, (-1, 0, 1)).all():
+            raise ValueError("Targets must be 1 (present), 0 (absent) or -1 (ignored) for every language")
+        if not ((labels == 1).sum(1) == np.asarray(table.column("language_count"))).all():
             raise ValueError("Target vector cardinality does not match language_count")
-        if len(row["languages"]) != int(row["language_count"]):
-            raise ValueError("Language list cardinality does not match language_count")
-    train_rows = [row for row in records if row["split"] == "train"]
-    valid_rows = [row for row in records if row["split"] == "validation"]
-    if not train_rows or not valid_rows:
-        raise ValueError("train and validation splits must both be non-empty")
+        splits = np.asarray(table.column("split").to_pylist())
+        texts = table.column("text").to_pylist()
+        ids = [str(i) for i in table.column("id").to_pylist()]
+        sources = (table.column("source").to_pylist() if "source" in columns else [""] * table.num_rows)
+        del table
+        for split in parts:
+            index = np.flatnonzero(splits == split)
+            parts[split].append(Rows([texts[i] for i in index], labels[index],
+                                     [ids[i] for i in index], [sources[i] or "" for i in index]))
+    return manifest, classes, {split: Rows.concat(*rows) for split, rows in parts.items()}
 
-    if args.route == "a1":
-        model = SparseNgramLogReg(buckets=args.ngram_buckets, classes=len(classes))
-    elif args.route == "a2":
-        model = CharEmbeddingBag(buckets=args.ngram_buckets, dimension=args.embedding_dimension, classes=len(classes))
-    else:
-        model = ByteTransformer(max_bytes=args.max_bytes, dimension=args.dimension, layers=args.layers,
-                                heads=args.heads, ff_dimension=args.feedforward_dimension,
-                                classes=len(classes), dropout=args.dropout)
-    model.to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
-    best_loss = float("inf")
+
+def _option(args, name, default):
+    value = getattr(args, name, None)
+    return default if value is None else value
+
+
+def limit_per_language(rows: Rows, cap: int, fraction: float, seed: int) -> Rows:
+    """Deterministic per-language subsample of single-language rows (debug, learning curves)."""
+    if cap <= 0 and fraction >= 1.0:
+        return rows
+    # Rows with no language present (name-only fragments) form their own group, -1.
+    language = np.where((rows.labels == 1).any(1), rows.labels.argmax(1), -1)
+    rng = random.Random(seed)
+    kept = []
+    for j in sorted(set(language.tolist())):
+        values = np.flatnonzero(language == j).tolist()
+        rng.shuffle(values)
+        keep = len(values)
+        if fraction < 1.0:
+            keep = max(1, round(keep * fraction))
+        if cap > 0:
+            keep = min(keep, cap)
+        kept.extend(values[:keep])
+    return rows.take(sorted(kept))
+
+
+def length_bucketed_batches(texts: list[str], batch_size: int, rng: random.Random,
+                            chunk_batches: int = 50, max_batch_bytes: int = 0,
+                            max_bytes: int = 0) -> list[list[int]]:
+    """Index batches of similar-length texts, to cut padding.
+
+    Indices are shuffled, cut into chunks of ``chunk_batches`` batches, sorted by UTF-8
+    length inside each chunk, batched, and the batches are shuffled again. With
+    ``max_batch_bytes``, a batch also stops growing once rows x longest row (in bytes,
+    capped at ``max_bytes``) would exceed it, so batches of long texts are smaller.
+    """
+    order = list(range(len(texts)))
+    rng.shuffle(order)
+    batches = []
+    chunk = batch_size * chunk_batches
+    for start in range(0, len(order), chunk):
+        sized = sorted(((len(texts[i].encode("utf-8")), i) for i in order[start:start + chunk]))
+        batch: list[int] = []
+        for size, i in sized:
+            width = min(size, max_bytes) + 1 if max_bytes else size + 1
+            if batch and (len(batch) >= batch_size
+                          or (max_batch_bytes and (len(batch) + 1) * width > max_batch_bytes)):
+                batches.append(batch)
+                batch = []
+            batch.append(i)
+        if batch:
+            batches.append(batch)
+    rng.shuffle(batches)
+    return batches
+
+
+def masked_bce(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    """Binary cross-entropy over known cells only; -1 marks a language left untrained for a row."""
+    known = target >= 0
+    loss = F.binary_cross_entropy_with_logits(logits, target.clamp(min=0), reduction="none")
+    return (loss * known).sum() / known.sum().clamp(min=1)
+
+
+def make_scheduler(optimizer, schedule: str, warmup_steps: int, total_steps: int):
+    if schedule == "plateau":
+        return torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="max", factor=0.5, patience=1)
+    if schedule == "warmup_cosine":
+        def factor(step):
+            if step < warmup_steps:
+                return (step + 1) / max(1, warmup_steps)
+            progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+            return 0.5 * (1.0 + math.cos(math.pi * min(1.0, progress)))
+        return torch.optim.lr_scheduler.LambdaLR(optimizer, factor)
+    return None
+
+
+def train(args):
+    seed = int(args.seed)
+    random.seed(seed)
+    torch.manual_seed(seed)
+    device = pick_device(args.device)
+    max_epochs = int(_option(args, "max_epochs", _option(args, "epochs", 1)))
+    patience = int(_option(args, "patience", 3))
+    min_delta = float(_option(args, "min_delta", 0.001))
+    fresh = bool(_option(args, "fresh_mixing", True))
+    mix_share = float(_option(args, "mix_share", 0.30))
+    schedule = str(_option(args, "schedule", "constant"))
+    warmup_steps = int(_option(args, "warmup_steps", 0))
+    target_fpr = float(_option(args, "target_fpr", 0.001))
+    threshold_bounds = (float(_option(args, "threshold_min", 0.05)), float(_option(args, "threshold_max", 0.95)))
+    default_threshold = float(_option(args, "threshold", 0.5))
+    hyper = {key: getattr(args, key) for key in HYPER_KEYS if getattr(args, key, None) is not None}
+
+    data_dir = Path(args.data)
+    manifest, classes, splits = load_prepared(data_dir)
+    builder = manifest.get("builder", {})
+    bounds = (int(builder.get("minimum_sentence_characters", 20)),
+              int(builder.get("maximum_sentence_characters", 180)),
+              int(builder.get("maximum_sentence_utf8_bytes", 80)))
+    shares = {int(k): float(v) for k, v in
+              builder.get("language_count_shares", {"2": .5, "3": .3, "4": .15, "5": .05}).items()}
+
+    train_all = splits["train"]
+    train_mono = limit_per_language(
+        train_all.take(np.flatnonzero(train_all.language_counts <= 1)),
+        int(_option(args, "max_train_per_language", 0)), float(_option(args, "train_fraction", 1.0)), seed)
+    # "Monolingual" here means at most one language: name-only rows (none present) train too.
+    fixed_train_mixes = train_all.take(np.flatnonzero(train_all.language_counts > 1))
+    del train_all
+    valid = splits.pop("validation")
+    splits.clear()
+    if not len(train_mono) or not len(valid):
+        raise ValueError("train and validation splits must both be non-empty")
+    pools: dict[str, list[dict]] = {language: [] for language in classes}
+    for text, row_id, row_labels, source in zip(train_mono.texts, train_mono.ids, train_mono.labels,
+                                                train_mono.sources):
+        # Only clean single-language rows are mixed: no ignored cells, no augmented copies.
+        if ((row_labels == 1).sum() == 1 and not (row_labels < 0).any()
+                and source not in AUGMENTED_SOURCES and is_mixable(text, *bounds)):
+            pools[classes[int(row_labels.argmax())]].append({"text": text, "id": row_id})
+    mixes_per_epoch = round(len(train_mono) * mix_share / (1.0 - mix_share)) if mix_share > 0 else 0
+    counts = per_anchor_counts(max(1, round(mixes_per_epoch / len(classes))), shares) if mixes_per_epoch else {}
+
+    valid_texts, valid_labels, valid_lengths, valid_sources = valid.texts, valid.labels, valid.lengths, valid.sources
+    model = build_model(args.route, hyper, len(classes)).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=float(args.learning_rate))
+    batch_size = int(args.batch_size)
+    max_batch_bytes = int(_option(args, "max_batch_bytes", 0))
+    steps_per_epoch = math.ceil((len(train_mono) + (mixes_per_epoch if fresh else len(fixed_train_mixes))) / batch_size)
+    scheduler = make_scheduler(optimizer, schedule, warmup_steps, max_epochs * steps_per_epoch)
+
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
-    history = []
-    for epoch in range(1, args.epochs + 1):
-        model.train()
-        order = list(range(len(train_rows)))
-        random.shuffle(order)
+    evaluation_cfg = getattr(args, "evaluation_cfg", None) or {}
+    history, best, best_epoch, waited, stop_reason = [], -1.0, None, 0, "max_epochs"
+    best_report, best_thresholds = None, None
+    for epoch in range(1, max_epochs + 1):
         started = time.perf_counter()
-        for offset in range(0, len(order), args.batch_size):
-            batch = [train_rows[i] for i in order[offset:offset + args.batch_size]]
-            x = batch_inputs(batch, args.route, device, args.max_bytes,
-                             args.ngram_buckets, args.embedding_dimension)
-            y = torch.tensor([r["labels"] for r in batch], dtype=torch.float32, device=device)
+        if fresh and counts:
+            epoch_mixes = Rows.from_dicts(
+                make_mixtures(pools, classes, counts, random.Random(seed * 1000 + epoch),
+                              split="train", seed_tag=f"{seed}:{epoch}"), len(classes))
+        else:
+            epoch_mixes = fixed_train_mixes
+        epoch_rows = Rows.concat(train_mono, epoch_mixes)
+        model.train()
+        loss_sum, batches = 0.0, 0
+        for batch in length_bucketed_batches(epoch_rows.texts, batch_size, random.Random(seed + epoch),
+                                             max_batch_bytes=max_batch_bytes,
+                                             max_bytes=int(hyper.get("max_bytes", 0))):
+            inputs = encode([epoch_rows.texts[i] for i in batch], args.route, hyper, device)
+            target = torch.from_numpy(epoch_rows.labels[batch].astype(np.float32)).to(device)
             optimizer.zero_grad(set_to_none=True)
-            logits = model(*x) if isinstance(x, tuple) else model(x)
-            loss = F.binary_cross_entropy_with_logits(logits, y)
+            loss = masked_bce(forward(model, inputs), target)
             loss.backward()
             optimizer.step()
-        validation = evaluate(model, valid_rows, args.route, classes, device,
-                              args.batch_size, args.max_bytes, args.ngram_buckets,
-                              args.embedding_dimension, args.threshold)
-        row = {"epoch": epoch, "validation": validation,
+            if schedule == "warmup_cosine":
+                scheduler.step()
+            loss_sum += loss.item()
+            batches += 1
+
+        release_cache(device)
+        scores = predict_scores(model, valid_texts, args.route, hyper, device,
+                                int(_option(args, "eval_batch_size", 512)))
+        clipped = np.clip(scores, 1e-7, 1 - 1e-7)
+        known = valid_labels >= 0
+        cell_loss = -(valid_labels * np.log(clipped) + (1 - valid_labels) * np.log(1 - clipped))
+        valid_loss = float(cell_loss[known].mean())
+        thresholds = tune_thresholds(scores, valid_labels, target_fpr, *threshold_bounds)
+        score = macro_f1(scores, valid_labels, thresholds)
+        if schedule == "plateau":
+            scheduler.step(score)
+        row = {"epoch": epoch, "train_rows": len(epoch_rows), "train_mixes": len(epoch_mixes),
+               "train_loss": loss_sum / max(1, batches), "validation_loss": valid_loss,
+               "validation_macro_f1": score,
+               "validation_macro_f1_default_threshold": macro_f1(scores, valid_labels, default_threshold),
+               "learning_rate": optimizer.param_groups[0]["lr"],
                "epoch_seconds": time.perf_counter() - started}
         history.append(row)
-        print(json.dumps(row, ensure_ascii=False))
-        if validation["loss"] < best_loss:
-            best_loss = validation["loss"]
-            torch.save({"route": args.route, "classes": classes,
-                        "target_type": "multi_label_language_presence",
-                        "threshold": args.threshold, "model_state": model.state_dict(),
-                        "config": vars(args)}, output / "best.pt")
-    report = {
+        print(json.dumps(row), flush=True)
+        checkpoint = {"route": args.route, "classes": classes, "hyper": hyper,
+                      "thresholds": thresholds.tolist(), "epoch": epoch,
+                      "validation_macro_f1": score,
+                      "target_type": "multi_label_language_presence",
+                      "model_state": model.state_dict(),
+                      "config": {k: v for k, v in vars(args).items() if k != "evaluation_cfg"}}
+        # Every epoch is kept (a few MB each) so epochs can be compared after the run.
+        torch.save(checkpoint, output / f"epoch-{epoch:02d}.pt")
+        if score > best + min_delta:
+            best, best_epoch, waited, best_thresholds = score, epoch, 0, thresholds
+            best_report = report(scores, valid_labels, thresholds, classes, valid_lengths,
+                                 valid_sources, evaluation_cfg)
+            torch.save(checkpoint, output / "best.pt")
+        else:
+            waited += 1
+            if waited >= patience:
+                stop_reason = f"no validation macro-F1 gain >= {min_delta} for {patience} epochs"
+                break
+
+    result = {
         "route": args.route, "classes": classes,
         "target_type": "multi_label_language_presence_independent_sigmoid",
-        "threshold": args.threshold, "device": str(device),
-        "parameter_count": parameter_count(model),
+        "device": str(device), "parameter_count": parameter_count(model),
         "parameter_bytes_fp32": parameter_count(model) * 4,
-        "history": history,
+        "train_single_language_rows": len(train_mono), "train_mixes_per_epoch": len(epoch_mixes),
+        "fresh_mixes_each_epoch": fresh, "best_epoch": best_epoch,
+        "best_validation_macro_f1": best, "stop_reason": stop_reason,
+        "thresholds": dict(zip(classes, map(float, best_thresholds))),
+        "validation_at_best_epoch": best_report, "history": history,
     }
-    (output / "training-report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    (output / "training-report.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return result
+
+
+def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
+    config = load_config(cli.config)
+    training = config["training"]
+    route = training["routes"][cli.route]
+    args = argparse.Namespace(**vars(cli))
+    defaults = {
+        "max_epochs": route["max_epochs"], "batch_size": route["batch_size"],
+        "learning_rate": route["learning_rate"], "schedule": route["schedule"],
+        "warmup_steps": route.get("warmup_steps", 0), "max_bytes": training["max_bytes"],
+        "seed": training["seed"], "device": training["device"],
+        "threshold": training["prediction_threshold"],
+        "patience": training["stopping"]["patience"], "min_delta": training["stopping"]["min_delta"],
+        "fresh_mixing": training["mixing"]["fresh_each_epoch"], "mix_share": training["mixing"]["epoch_share"],
+        "target_fpr": training["thresholds"]["target_false_positive_rate"],
+        "threshold_min": training["thresholds"]["minimum"], "threshold_max": training["thresholds"]["maximum"],
+        "max_train_per_language": training["max_train_sentences_per_language"],
+        "max_batch_bytes": route.get("max_batch_bytes", 0),
+    }
+    for key, value in defaults.items():
+        if getattr(args, key, None) is None:
+            setattr(args, key, value)
+    for key in HYPER_KEYS:
+        if key in route and getattr(args, key, None) is None:
+            setattr(args, key, route[key])
+    args.evaluation_cfg = config["evaluation"]
+    return args
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--route", choices=("a1", "a2", "b"), required=True)
-    parser.add_argument("--data", required=True, help="Directory containing five prepared Parquet files")
+    parser.add_argument("--data", required=True, help="Directory with the five prepared Parquet files")
     parser.add_argument("--output", required=True)
-    parser.add_argument("--config", help="Central TOML profile; defaults to config/langid32.toml")
-    parser.add_argument("--languages", default="config/languages.txt")
-    parser.add_argument("--epochs", type=int)
+    parser.add_argument("--config", help="TOML profile; defaults to config/langid32.toml")
+    parser.add_argument("--max-epochs", type=int)
     parser.add_argument("--batch-size", type=int)
     parser.add_argument("--learning-rate", type=float)
-    parser.add_argument("--max-bytes", type=int)
+    parser.add_argument("--max-train-per-language", type=int)
+    parser.add_argument("--max-batch-bytes", type=int,
+                        help="Cap rows x longest row (bytes) per batch; 0 = no cap")
+    parser.add_argument("--train-fraction", type=float, default=1.0,
+                        help="Share of training sentences per language (learning curves)")
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--device", help="cpu, cuda, mps, or auto")
-    args = parser.parse_args()
-    config = load_config(args.config)
-    training = config["training"]
-    route = training["routes"][args.route]
-    args.epochs = args.epochs if args.epochs is not None else int(training["epochs"])
-    args.batch_size = args.batch_size if args.batch_size is not None else int(training["batch_size"])
-    args.learning_rate = args.learning_rate if args.learning_rate is not None else float(route["learning_rate"])
-    args.max_bytes = args.max_bytes if args.max_bytes is not None else int(training["max_bytes"])
-    args.seed = args.seed if args.seed is not None else int(training["seed"])
-    args.device = args.device if args.device is not None else str(training["device"])
-    args.threshold = float(training["prediction_threshold"])
-    args.ngram_buckets = int(route.get("ngram_buckets", 65536))
-    args.embedding_dimension = int(route.get("embedding_dimension", 32))
-    args.dimension = int(route.get("dimension", 128))
-    args.layers = int(route.get("layers", 4))
-    args.heads = int(route.get("heads", 4))
-    args.feedforward_dimension = int(route.get("feedforward_dimension", 384))
-    args.dropout = float(route.get("dropout", 0.1))
-    if args.device == "auto":
-        args.device = None
-    if args.epochs < 1 or args.batch_size < 1 or args.max_bytes < 1 or args.learning_rate <= 0:
-        parser.error("epochs, batch-size, max-bytes and learning-rate must be positive")
-    if not 0.0 < args.threshold < 1.0:
-        parser.error("prediction threshold must be between zero and one")
-    train(args)
+    parser.add_argument("--device", help="cpu, cuda, mps or auto")
+    size = parser.add_argument_group("model size overrides (route B)")
+    size.add_argument("--layers", type=int)
+    size.add_argument("--dimension", type=int)
+    size.add_argument("--heads", type=int)
+    size.add_argument("--feedforward-dimension", type=int)
+    size.add_argument("--dropout", type=float)
+    train(args_from_config(parser.parse_args()))
 
 
 if __name__ == "__main__":

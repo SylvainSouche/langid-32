@@ -1,5 +1,7 @@
 # Integration preflight — 18 November 2026
 
+> Historical record. Some scripts and workflows cited below were removed in the December 2026 cleanup; the tag `corpus-pipeline-final` preserves them.
+
 This note records a direct schema/provenance inspection of the completed GitHub Actions artifacts. It is a technical preflight, not a rights clearance and not a merged-corpus report.
 
 ## Artifacts inspected

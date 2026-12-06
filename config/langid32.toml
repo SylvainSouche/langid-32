@@ -29,6 +29,14 @@ seed = "langid-32-fineweb2-v1"
 [acquisition.source_rules.leipzig_news]
 target = 20000
 exclude_unicode_decimal_digits = true
+# Reader comments, forums, blogs and user pages: not edited outlet text (decided 2026-12-06).
+exclude_url_patterns = ["forum", "komentar", "comment", "viewtopic", "topic", "thread", "blog", "korisnik"]
+
+# hr means standard Croatian: drop outlets that are not Croatian (decided 2026-12-06).
+# Croatian-language outlets in Bosnia and Herzegovina (dnevni-list.ba, radiotomislavgrad.com) stay.
+[acquisition.source_rules.leipzig_news.exclude_pages.hr]
+hosts = ["dnevniavaz.ba"]
+url_patterns = ['setimes\.com/.*/xhtml/(?!hr/)']   # SETimes editions other than Croatian
 
 [acquisition.source_rules.leipzig_wikipedia]
 target = 20000
@@ -63,6 +71,11 @@ by_language = { bg = "CYRILLIC", is = "LATIN", ca = "LATIN", cs = "LATIN", da = 
 [acquisition.source_rules.fineweb2]
 target = 20000
 status = "include_odc_by_1_0_attribution_and_source_provenance"
+
+# hr means standard Croatian. Pages on Serbian domains in FineWeb-2's hrv_Latn are Serbian
+# (40 of 48 published sentences flagged by preBIJ; 35 of 40 reviewed confirmed by LLMs). 2026-12-06.
+[acquisition.source_rules.fineweb2.exclude_pages.hr]
+host_suffixes = [".rs"]
 
 [acquisition.source_rules.tatoeba_cc0]
 target = 20000
@@ -327,35 +340,122 @@ curl_retry_count = 3
 
 [training]
 torch_version = "2.6.0"
-epochs = 10
-batch_size = 16
 seed = 42
 max_bytes = 512
 device = "auto"
-
+# Threshold used before per-language thresholds are tuned on validation.
 prediction_threshold = 0.5
+# 0 keeps every training sentence; a positive value caps training sentences per language
+# (debug runs and learning curves). Validation and test are never capped.
+max_train_sentences_per_language = 0
+
+[training.stopping]
+# Stop when validation macro-F1 (at tuned thresholds) has not improved by min_delta
+# for `patience` epochs, or at the route's max_epochs. The best checkpoint is kept.
+patience = 3
+min_delta = 0.001
+
+[training.mixing]
+# Training mixes are regenerated every epoch from training sentences only.
+fresh_each_epoch = true
+# Share of each training epoch made of mixed-language excerpts.
+epoch_share = 0.30
+
+[training.thresholds]
+# Per-language threshold: lowest score whose validation false positive rate is within target.
+target_false_positive_rate = 0.001
+minimum = 0.05
+maximum = 0.95
 
 [training.multilingual_builder]
 seed = 20261204
 min_sentence_characters = 20
 max_sentence_characters = 180
 max_sentence_utf8_bytes = 80
+# Fixed validation and test mixes per anchor language and split.
 mixtures_per_language_per_split = 1000
 language_count_shares = { "2" = 0.50, "3" = 0.30, "4" = 0.15, "5" = 0.05 }
 
+[training.out_of_scope]
+# Languages outside the 34 become a 35th presence column, "other" (config/out-of-scope.toml).
+# Training uses it only when the prepared data includes the out-of-scope set.
+label = "other"
+config = "config/out-of-scope.toml"
+
+[training.augmentation]
+# Teach what is not language evidence (docs/training-pipeline.md):
+#   name-only fragments (places, products, given names, numbers) labelled with no language;
+#   a share of sentences copied with 1-2 such names inserted, keeping their own label;
+#   a share of Latin-script sentences copied without diacritics, keeping their own label.
+names_file = "config/name-fragments.txt"
+name_only_rows = { train = 8000, validation = 1000, test = 1000 }
+name_injection_share = 0.03
+diacritic_stripped_share = 0.02
+seed = 20261206
+
 [training.routes.a1]
-learning_rate = 0.001
+learning_rate = 0.002
+batch_size = 256
+max_epochs = 20
+schedule = "plateau"
 ngram_buckets = 65536
 
 [training.routes.a2]
-learning_rate = 0.001
+learning_rate = 0.01
+batch_size = 256
+max_epochs = 30
+schedule = "plateau"
 ngram_buckets = 32768
 embedding_dimension = 32
 
 [training.routes.b]
-learning_rate = 0.0003
+learning_rate = 0.0005
+batch_size = 128
+max_epochs = 30
+schedule = "warmup_cosine"
+warmup_steps = 1000
+# Long texts get smaller batches: rows x longest row (bytes) stays within this budget.
+max_batch_bytes = 16384
 dimension = 128
 layers = 4
 heads = 4
 feedforward_dimension = 384
 dropout = 0.1
+
+[evaluation]
+# Length buckets (character counts) and prefix truncations reported on the test split.
+length_bucket_edges = [20, 50, 100]
+truncations = [20, 50]
+calibration_bins = 15
+confusion_pairs = [["nb", "nn"], ["cs", "sk"], ["da", "nb"], ["da", "sv"], ["nb", "sv"], ["es", "ca"], ["es", "pt"], ["ca", "pt"], ["ru", "bg"], ["hr", "sl"], ["zh", "ja"]]
+
+[evaluation.targets]
+# Blocking acceptance targets on the frozen test split (docs/evaluation-policy.md).
+detection_rate_min = 0.99
+detection_min_characters = 50
+false_positive_rate_max = 0.001
+single_language_exact_match_min = 0.98
+mix2_language_recall_min = 0.95
+mix2_exact_set_min = 0.85
+mix3to5_language_recall_min = 0.90
+nb_nn_pair_accuracy_min = 0.90
+# Apply only to models trained with the out-of-scope set and augmentation:
+# "other" detected on out-of-scope languages seen in training (their test sentences) and on
+# languages never seen; name-only fragments with no language detected; sentences with names
+# inserted still get exactly their own language.
+out_of_scope_detection_min = 0.95
+out_of_scope_held_out_detection_min = 0.80
+names_only_rejection_min = 0.95
+names_injected_exact_match_min = 0.95
+# Reported, not blocking.
+short_text_detection_rate_min = 0.95
+
+[evaluation.out_of_corpus]
+wikipedia_article = "Wikipedia"
+wikipedia_source_wiki = "en"
+# Wikipedia subdomains that differ from the language label.
+wikipedia_domains = { nb = "no", yue = "zh-yue" }
+out_of_scope_languages = ["gl", "oc", "lb", "af", "fo", "bs", "sr", "mk", "uk", "be", "gd", "cy", "yue", "fa", "ur", "eu", "sq", "id", "vi", "hi", "th"]
+minimum_sentence_characters = 20
+flores_dataset = "openlanguagedata/flores_plus"
+flores_split = "devtest"

@@ -113,6 +113,15 @@ English is absent from FineWeb-2 by design and is supplied separately by FineWeb
 
 > These counts describe our staged sample, not upstream capacity. They may reflect our own caps, partial downloads, filtering or selected snapshots. Counts across sources are not necessarily unique. Granularity varies by source.
 
+## Page-level exclusions (from 6 December 2026)
+
+- Croatian (`hrv_Latn` → `hr`, meaning standard Croatian) drops pages on `.rs` domains. In the
+  December 2026 release, 40 of the 48 published sentences from `.rs` pages were classified as
+  Serbian by the preBIJ Bosnian/Croatian/Serbian classifier and 35 of 40 reviewed were judged
+  Serbian by LLMs; no sentence from a `.hr` page was.
+- Serbian sites on generic domains (`.com`, `.org`) are not caught by this rule; they are left
+  to text-level review.
+
 ## Remaining checks
 
 - Pin exact upstream release/version, retrieval date and immutable identifier.

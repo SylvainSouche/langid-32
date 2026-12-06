@@ -2,12 +2,10 @@
 name: PII scan published language corpus
 
 on:
+  workflow_run:
+    workflows: ["Publish language corpus to Hugging Face"]
+    types: [completed]
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/pii-scan.yml"
-      - "scripts/pii_scan.py"
 
 permissions:
   contents: read
@@ -18,7 +16,10 @@ concurrency:
 
 jobs:
   scan:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    env:
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
     timeout-minutes: 90
     steps:
       - name: Checkout scanner
@@ -36,6 +37,7 @@ jobs:
       - name: Download all 34 public language Parquets
         run: |
           python - <<'PY'
+          import os
           from pathlib import Path
           from huggingface_hub import hf_hub_download
 
@@ -49,7 +51,7 @@ jobs:
           ]
           for lang in languages:
               path = hf_hub_download(
-                  repo_id="SylvainSouche/langid-32",
+                  repo_id=os.environ["HF_DATASET_REPO"],
                   repo_type="dataset",
                   filename=f"data/{lang}.parquet",
               )

@@ -26,6 +26,32 @@ fewer eligible records retain all available records and report the shortfall.
 DGT's per-TMX-document-language sampling ceiling is separately recorded in its
 source rule; it does not replace the per-language source target.
 
+### Page-level exclusions
+
+Web sources with page URLs (Leipzig News, FineWeb-2) can drop whole pages before the
+quota is filled (`src/langid32/page_filters.py`). Each run reports how many records each
+rule removed (`url_excluded_sentences` in the Leipzig manifest, a run note for FineWeb-2).
+
+```toml
+[acquisition.source_rules.leipzig_news]
+exclude_url_patterns = ["forum", "komentar", ...]   # every language; regular expressions
+
+[acquisition.source_rules.leipzig_news.exclude_pages.hr]
+hosts = ["dnevniavaz.ba"]                           # exact host, www. ignored
+url_patterns = ['setimes\\.com/.*/xhtml/(?!hr/)']
+
+[acquisition.source_rules.fineweb2.exclude_pages.hr]
+host_suffixes = [".rs"]                             # end of the host name only
+```
+
+Current rules (decided 2026-12-06): reader comments, forums, blogs and user pages are
+excluded from Leipzig News for every language. Because `hr` means standard Croatian, not the
+Bosnian/Croatian/Serbian continuum, Croatian also drops non-Croatian outlets (Dnevni avaz,
+SETimes editions other than Croatian) and FineWeb-2 pages on `.rs` domains.
+Croatian-language outlets in Bosnia and Herzegovina (Dnevni list, Radio Tomislavgrad) stay.
+Note that the key `exclude = true` on a source rule means something else: the whole
+source is excluded by source policy.
+
 ## Candidate and final corpus
 
 - Candidate intake floor: **35,000 candidates per language**. Underfilled

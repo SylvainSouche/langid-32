@@ -36,16 +36,24 @@ def test_each_training_route_completes_one_cpu_epoch_with_multilabel_targets(tmp
         pq.write_table(pa.Table.from_pylist(rows), data / f"multilingual_{cardinality}.parquet")
     output = tmp_path / route
     args = Namespace(
-        seed=7, device="cpu", languages="config/languages.txt", data=str(data),
-        route=route, epochs=1, batch_size=len(languages), learning_rate=0.001,
+        seed=7, device="cpu", data=str(data), route=route, max_epochs=2, batch_size=len(languages),
+        learning_rate=0.001, schedule="warmup_cosine" if route == "b" else "plateau", warmup_steps=2,
         max_bytes=32, ngram_buckets=128, embedding_dimension=8, dimension=32,
-        layers=1, heads=4, feedforward_dimension=64, dropout=0.0,
-        threshold=0.5, output=str(output),
+        layers=1, heads=4, feedforward_dimension=64, dropout=0.0, threshold=0.5,
+        patience=1, min_delta=0.0, fresh_mixing=True, mix_share=0.3, target_fpr=0.001,
+        threshold_min=0.05, threshold_max=0.95, output=str(output),
     )
-    train(args)
+    result = train(args)
     assert (output / "best.pt").is_file()
     report = json.loads((output / "training-report.json").read_text())
     assert report["route"] == route
     assert report["target_type"] == "multi_label_language_presence_independent_sigmoid"
-    assert len(report["history"]) == 1
-    assert "exact_set_accuracy" in report["history"][0]["validation"]
+    assert 1 <= len(report["history"]) <= 2
+    assert report["history"][0]["train_mixes"] > 0
+    assert set(report["thresholds"]) == set(languages)
+    assert result["best_epoch"] in (1, 2)
+
+    from langid32.inference import LanguageIdentifier
+    model = LanguageIdentifier(output / "best.pt", device="cpu")
+    assert model.route == route and model.classes == languages
+    assert model.scores(["Example sentence for fr"]).shape == (1, len(languages))

@@ -58,6 +58,13 @@ The release target is 30,000 sentences per language (up to 1,020,000 total):
 
 Both pools are sampled uniformly at random without replacement. Selection does not rank or filter records by JQL score. The workflow fails rather than silently padding a language that cannot meet its configured target.
 
+## Language definitions
+
+`hr` is standard Croatian, not the Bosnian/Croatian/Serbian continuum. Acquisition drops
+Croatian-labelled pages that are clearly not Croatian: Serbian (`.rs`) web pages in
+FineWeb-2, and non-Croatian outlets plus reader comments and forums in Leipzig News.
+`nb` and `nn` are Norwegian Bokmål and Nynorsk.
+
 ## Data layout
 
 The latest selected corpus is stored in the standard Hugging Face `data/` directory:

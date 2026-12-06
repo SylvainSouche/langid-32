@@ -24,6 +24,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target, source_quota_key
+from langid32.page_filters import page_excluder
 from langid32.acquisition_batches import open_state, plan_file_batches, next_batch, finish_batch, add_eligible, retained_count, pending_batch_count, mark_exhausted, export_records, task_report
 from langid32.privacy import screen_text, sanitize_provenance
 EXECUTION = load_config()["execution"]
@@ -865,6 +866,8 @@ def main():
                 raise RuntimeError(f"No FineWeb-2 train Parquet shards found for {config} at pinned revision")
             http = fsspec.filesystem("https")
             processed = 0
+            excluded_page = page_excluder(cfg["acquisition"]["source_rules"]["fineweb2"], language)
+            pages_excluded: dict[str, int] = {}
             for filename in files:
                 if quota_reached(bucket_key):
                     break
@@ -914,8 +917,12 @@ def main():
                                 for key in ("url", "date", "dump", "language_score"):
                                     if item.get(key) is not None:
                                         provenance[key] = item[key]
-                                add(language, source, item.get("text"), document_id, provenance)
                                 processed += 1
+                                reason = excluded_page(item.get("url"))
+                                if reason:
+                                    pages_excluded[reason] = pages_excluded.get(reason, 0) + 1
+                                    continue
+                                add(language, source, item.get("text"), document_id, provenance)
                             if not row_group_complete:
                                 break
                         if row_group_complete:
@@ -928,6 +935,8 @@ def main():
                     break
                 if processed and processed % 100000 == 0:
                     print(f"{config}: read {processed}; retained {len(retained[bucket_key])}", flush=True)
+            if pages_excluded:
+                notes.append(f"FineWeb-2 {config}: documents excluded by page rules {pages_excluded}")
             if not quota_reached(bucket_key):
                 notes.append(f"{config}: source exhausted at {len(retained[bucket_key])} retained records.")
             else:

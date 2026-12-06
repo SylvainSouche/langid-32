@@ -1,0 +1,167 @@
+# Training and evaluation policy
+
+This policy fixes, before any result is seen, how the three model routes (A1, A2, B)
+are trained, when training stops, which data they are tested on and which results a
+model must reach to be accepted. The numbers live in the `[training]` and
+`[evaluation]` sections of `config/langid32.toml`; this document explains them.
+
+## 1. What the models predict
+
+Each model outputs 34 independent scores between 0 and 1, one per language. A score is
+the model's confidence that the language is **present** in the input; scores do not add
+up to 100%. A French/English excerpt should therefore score close to 1 for both French
+and English.
+
+Models trained with the out-of-scope set have a **35th column, `other`**: the presence of
+some language outside the 34. It follows the same logic as the other columns (independent,
+can co-occur: a French sentence followed by a Ukrainian one targets French = 1 and other = 1)
+and never overrides them. Text with no language evidence at all (a list of names, numbers or
+codes) targets 0 everywhere. Gating decisions such as "mainly out of scope, ignore the rest"
+belong to later interpretation heads, not to this presence matrix.
+
+A target cell can also be **-1, not scored**: for out-of-scope varieties that cannot be told
+apart reliably in writing from an in-scope language (Scots vs English, written Cantonese and Wu vs Chinese, romanised Hindi and Urdu
+vs English), that in-scope column is neither trained nor counted for those rows. Bosnian
+and Latin-script Serbian are *not* masked: `hr` means standard Croatian, so they are "other".
+
+A language counts as **detected** when its score reaches that language's threshold.
+Thresholds are tuned per language on the validation split only (section 4), stored
+in the checkpoint, and frozen before the test split is read.
+
+## 2. Acceptance criteria (frozen in-corpus test split)
+
+| Criterion | Definition | Target |
+|---|---|---|
+| Detection rate | Share of single-language sentences of ≥ 50 characters in which their language is detected | ≥ 99% for every language |
+| Short-text detection | Same, for sentences of 20–49 characters | ≥ 95% (reported, not blocking) |
+| False positive rate | Share of test inputs *without* language L in which L is detected | ≤ 0.1% for every language |
+| Exact match, single language | Exactly the right language and nothing else is detected | ≥ 98% |
+| 2-language mixes | Share of included languages detected | ≥ 95%; exact set ≥ 85% |
+| 3–5-language mixes | Share of included languages detected | ≥ 90% |
+| Close-language pairs | Confusion between nb/nn, cs/sk, da/nb/sv, es/ca/pt, ru/bg, hr/sl, zh/ja | Reported per pair; nb↔nn correct ≥ 90% |
+| Calibration | Expected calibration error of the scores | Reported |
+| Out of scope, seen languages | `other` detected on test sentences of out-of-scope languages used in training | ≥ 95% |
+| Out of scope, held-out languages | `other` detected on languages never seen in training or validation | ≥ 80% |
+| Name-only fragments | Nothing detected on strings of names, numbers and codes | ≥ 95% |
+| Names inserted | Exact match on sentences with 1–2 foreign names inserted | ≥ 95% |
+
+The last four apply only to models trained with the out-of-scope set and augmentation.
+The false positive rate of `other` (in-scope or name-only text flagged as out of scope) is
+held to the same ≤ 0.1% as every language.
+
+Every result is also reported by original source (DGT, Common Voice, FineWeb2, Leipzig…),
+by sentence length (< 20, 20–49, 50–99, ≥ 100 characters), and on test sentences cut to
+their first 20 and 50 characters.
+
+A model is **accepted** when it meets every blocking target on the test split, scored
+once. Out-of-corpus results (section 5) are reported next to it but do not block
+acceptance in this first round.
+
+## 3. Training policy
+
+- **Data**: every privacy-treated sentence of the Hugging Face dataset is a
+  single-language example (about 881,000 sentences, about 21,000 per language in the
+  training split). Train/validation/test assignment is fixed by source-document group
+  before anything else (80/10/10).
+- **Mixed examples**: training mixes are generated afresh at every epoch from training
+  sentences only, so the model sees new combinations each time. They make up 30% of each
+  epoch. Each mix joins one complete sentence from each of 2, 3, 4 or 5 different
+  languages in random order, in shares of 50/30/15/5%. Only sentences of 20–180
+  characters and at most 80 UTF-8 bytes are mixed, so that five of them fit in the byte
+  Transformer's 512-byte window. Validation and test use fixed mixes (1,000 per
+  language per split). Going beyond five languages is reconsidered only if the 4- and
+  5-language targets are met and real data shows longer mixes.
+- **Batches and learning rate**: A1 and A2 use batches of 256 and halve the learning
+  rate when the validation score stops improving. B uses batches of 128, a linear
+  warm-up, then a cosine decay.
+- **When to stop**: after each epoch the thresholds are re-tuned on validation and the
+  macro-F1 (F1 per language, averaged) is computed. Training stops when it has not
+  improved by at least 0.001 for 3 epochs, or at the route's epoch limit (A1: 20,
+  A2 and B: 30). The checkpoint with the best validation macro-F1 is kept.
+- **How many sentences are enough**: a learning curve (25%, 50% and 100% of the
+  training sentences) shows whether more than 30,000 sentences per language would still
+  help. If the score is still rising at 100%, more data is worth acquiring.
+
+## 4. Threshold tuning
+
+For each language L, the threshold is the lowest score at which the false positive rate
+on validation inputs without L stays ≤ 0.1%, bounded to [0.05, 0.95]. The lowest such
+threshold gives the best detection rate allowed by the false-positive budget.
+
+## 5. Out-of-corpus tests
+
+1. **Wikipedia article "Wikipedia"**, in the 34 languages and 21 out-of-scope ones,
+   fetched through the MediaWiki API at a recorded revision
+   (`scripts/eval_wikipedia.py`). Out-of-scope languages are chosen to probe
+   - close relatives of in-scope languages: Galician, Occitan, Luxembourgish,
+     Afrikaans, Faroese, Bosnian, Serbian, Macedonian, Ukrainian, Belarusian,
+     Scottish Gaelic, Welsh, Cantonese;
+   - unrelated languages in an in-scope script: Persian, Urdu, Basque, Albanian,
+     Indonesian, Vietnamese;
+   - unseen scripts: Hindi, Thai.
+
+   Sentences that also occur in the training corpus are removed (the corpus contains
+   Leipzig Wikipedia text). Sentences and paragraphs are both scored.
+2. **FLORES+ devtest** (`scripts/eval_flores.py`): the same 1,012 sentences in every
+   language, which makes languages directly comparable. The dataset is gated: accept its
+   terms once on Hugging Face before running.
+
+For an in-scope language, the report gives the detection rate, the wrong-language rate
+and the no-language rate. For an out-of-scope language, it gives the **rejection rate**
+(no language detected) and which in-scope languages the model detected instead.
+
+The models are not trained on any out-of-scope text, so in this first round rejection
+is measured, not required. If close relatives are mostly absorbed (for example
+Galician detected as Portuguese), the next step is to add out-of-scope sentences to
+training with all 34 targets at 0, after which the target becomes ≥ 95% rejection for
+unseen scripts and languages with no in-scope relative.
+
+## 6. Comparison with other language-identification tools
+
+The same test split, FLORES+ devtest, Wikipedia article and acceptance criteria are run on
+local copies of widely used tools (`src/langid32/baselines.py`):
+
+| Baseline | What it is |
+|---|---|
+| `fasttext-lid176` | fastText lid.176 (Meta, 2017), 176 languages |
+| `glotlid-v4` | GlotLID v4 (CIS LMU), ~2,100 varieties |
+| `openlid-v2` | OpenLID v2, ~200 languages |
+| `nllb-lid218` | NLLB language identifier (Meta, 2022), 218 languages |
+| `langid-py` | langid.py, 97 languages |
+| `lingua` | Lingua 2.x, 75 languages (no Maltese) |
+| `cld2` | Compact Language Detector 2, up to three languages with text shares |
+
+Each tool's labels are mapped onto our columns (summing a tool's variants of one language,
+e.g. Norwegian `no`/`nob` → nb, Arabic varieties → ar); every other language it can name goes
+to `other`. Each tool is scored twice: **top-1**, its single best label as normally used, and
+**tuned**, its full probability vector with per-language thresholds tuned on our validation
+split by the same rule as our models, which lets it report several languages for a mix.
+
+Caveats: these tools were trained on other data and label sets. FLORES+ is the standard
+benchmark several of them were developed against, so their FLORES+ figures may be
+optimistic; our test split and the Wikipedia article are new to all of them. CLD3 is not
+included because it does not build on macOS without extra system tools.
+
+    .venv/bin/python scripts/tune_baseline_thresholds.py
+    .venv/bin/python scripts/evaluate_model.py --checkpoint baseline:glotlid-v4 --data runs/training-data --output runs/baselines/glotlid-v4/test-report
+    .venv/bin/python scripts/compare_models.py --reports runs/*/test-report.json runs/baselines/*/test-report.json --output runs/compare/comparison.md
+
+## 7. Checking corpus labels with other tools
+
+The same tools, plus OpenLID v3 and specialised identifiers for the hardest groups, can score
+every corpus sentence to find labels that may be wrong:
+
+```sh
+.venv/bin/python scripts/score_corpus_with_baselines.py score --data <hf>/data   # one Parquet per tool and language
+.venv/bin/python scripts/score_specialised.py --data <hf>/data                   # SLIDE (da/nb/nn/sv), preBIJ (hr)
+.venv/bin/python scripts/score_corpus_with_baselines.py build --data <hf>/data   # eval-data/lid-scores/lid-scores.sqlite
+.venv/bin/python scripts/consensus_report.py                                     # runs/consensus/consensus.md
+.venv/bin/python scripts/score_corpus_with_baselines.py export                   # one CSV row per sentence
+```
+
+Only tools able to name a sentence's language vote on it; an "unknown" answer abstains.
+RoBERTo-v2 (bs/hr/sr) was tried and dropped: it leans to Serbian on plain Croatian text.
+NLLB calls many Chinese and Japanese sentences Cantonese and should not vote on zh or ja.
+The `Export sentence provenance` workflow recovers each sentence's source URL or document
+id from the encrypted candidate checkpoint, for judging labels by where the text came from.
+

@@ -1,4 +1,8 @@
-name: Publish selected language corpus to private Hugging Face dataset
+name: Publish language corpus to Hugging Face
+
+# Final pipeline stage: takes the encrypted, privacy-treated per-language corpus
+# produced by the selection workflow and publishes it, with the dataset card,
+# to the Hugging Face dataset repository.
 
 on:
   workflow_run:
@@ -7,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       selection_run_id:
-        description: "Successful selection workflow run ID whose encrypted corpus artifact should be published"
+        description: "Successful selection run containing langid-32-selected-corpus-encrypted"
         required: true
         type: string
 
@@ -16,44 +20,40 @@ permissions:
   contents: read
 
 concurrency:
-  group: hf-corpus-publish-${{ github.event.workflow_run.id || inputs.selection_run_id }}
+  group: hf-corpus-publish
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate source selection run and locate its encrypted artifact
+      - name: Install publishing dependencies
+        run: python -m pip install --upgrade pip pyarrow cryptography huggingface_hub
+      - name: Validate the source selection run
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_RUN_ID: ${{ inputs.selection_run_id || '' }}
-          EVENT_RUN_ID: ${{ github.event.workflow_run.id || '' }}
+          RUN_ID: ${{ inputs.selection_run_id || github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          RUN_ID="${INPUT_RUN_ID:-$EVENT_RUN_ID}"
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
           [[ "$(jq -r '.status' <<< "$run")" == completed ]]
           [[ "$(jq -r '.conclusion' <<< "$run")" == success ]]
           [[ "$(jq -r '.name' <<< "$run")" == "Select two-pool JQL language corpus" ]]
-          [[ "$(jq -r '.head_repository.full_name' <<< "$run")" == "$GITHUB_REPOSITORY" ]]
-          BRANCH="$(jq -r '.head_branch' <<< "$run")"
-          [[ "$BRANCH" == "main" || "$BRANCH" == "feature/two-pool-random-language-selection" ]]
-          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100")"
-          artifact_id="$(jq -er '[.artifacts[] | select(.name == "langid-32-selected-corpus-encrypted" and .expired == false)] | if length == 1 then .[0].id else error("Expected exactly one unexpired encrypted selected-corpus artifact") end' <<< "$artifacts")"
+          [[ "$(jq -r '.head_branch' <<< "$run")" == main ]]
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
-          echo "Publishing selection run $RUN_ID from $BRANCH (artifact $artifact_id)"
-      - name: Download encrypted selection artifact directly from GitHub Actions
+      - name: Download encrypted selected corpus
         uses: actions/download-artifact@v4
         with:
           name: langid-32-selected-corpus-encrypted
@@ -61,89 +61,60 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: encrypted
-          merge-multiple: true
-      - name: Decrypt and validate exact selection output
+      - name: Decrypt and verify privacy-treated Parquets
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
         run: |
           set -euo pipefail
           test -s encrypted/selected-corpus.bin
-          python -m pip install --upgrade pip
-          python -m pip install -e . pandas pyarrow cryptography huggingface_hub
           python scripts/checkpoint.py unpack --root stage --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_LEY
           python - <<'PY'
-          import json
+          import hashlib, json
           from pathlib import Path
-          root=Path("stage/out/languages")
-          manifest=json.loads((root/"selection-manifest.json").read_text())
-          assert len(manifest["languages"]) == 34, len(manifest["languages"])
-          total=0
-          for lang,item in manifest["languages"].items():
-              assert item["selected_rows"] == 30000, (lang,item["selected_rows"])
-              path=root/item["file"]
-              assert path.is_file() and path.stat().st_size > 0, path
-              total += item["selected_rows"]
-          assert total == 1_020_000, total
-          print(f"Validated 34 Parquet files / {total:,} rows")
+          root = Path("stage/out/languages")
+          treatment = json.loads((root / "post-treatment-manifest.json").read_text())
+          selection = json.loads((root / "selection-manifest.json").read_text())
+          assert len(treatment["languages"]) == len(selection["languages"]) == 34
+          exclusions = set(json.loads(Path("config/privacy-manual-exclusions.json").read_text())["row_ids"])
+          removed = {i for item in treatment["languages"].values() for i in item["removed_ids"]}
+          for language, item in treatment["languages"].items():
+              path = root / item["file"]
+              assert hashlib.sha256(path.read_bytes()).hexdigest() == item["output_sha256"], language
+          # Manual exclusions may refer to rows that a new selection did not pick;
+          # those IDs must at least not survive into the output.
+          import pyarrow.parquet as pq
+          kept = {i for p in root.glob("*.parquet") for i in pq.read_table(p, columns=["id"]).column("id").to_pylist()}
+          leaked = exclusions & kept
+          assert not leaked, f"Manually excluded rows present in output: {sorted(leaked)[:10]}"
+          print(json.dumps({k: treatment[k] for k in ("input_rows", "removed_rows", "output_rows")}, indent=2))
           PY
-      - name: Push Parquet files and deposit documentation to Hugging Face
+      - name: Publish Parquets, manifests and dataset card
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-          SELECTION_RUN_ID: ${{ steps.source.outputs.run_id }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
         run: |
           set -euo pipefail
           test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN secret"; exit 1; }
-          test -n "$HF_DATASET_REPO" || { echo "::error::Missing HF_DATASET_REPO repository variable"; exit 1; }
-          python - <<'PY'
-          import os, shutil
-          from pathlib import Path
-          from huggingface_hub import HfApi
-          api=HfApi(token=os.environ["HF_TOKEN"])
-          repo_id=os.environ["HF_DATASET_REPO"]
-          info=api.repo_info(repo_id=repo_id, repo_type="dataset")
-          if not getattr(info, "private", False):
-              raise SystemExit(f"Refusing corpus publication: {repo_id} is not private")
-          root=Path("stage/out/languages")
-          target=Path("hf-publish")
-          target.mkdir()
-          shutil.copy2(root/"selection-manifest.json", target/"selection-manifest.json")
-          for p in root.glob("*.parquet"):
-              shutil.copy2(p, target/p.name)
-          prefix="data"
-          api.upload_folder(
-              repo_id=repo_id, repo_type="dataset", folder_path=str(target),
-              path_in_repo=prefix,
-              commit_message=f"Add langid-32 release from Actions run {os.environ['SELECTION_RUN_ID']}",
-              allow_patterns=["*.parquet","selection-manifest.json"],
-          )
-          for name in ("README.md","ATTRIBUTION.md","CITATION.cff"):
-              api.upload_file(
-                  repo_id=repo_id, repo_type="dataset",
-                  path_or_fileobj=str(Path("huggingface")/name),
-                  path_in_repo=name,
-                  commit_message=f"Update langid-32 deposit: {name}",
-              )
-          print(f"Uploaded 34 Parquet files and manifest under {prefix} to private dataset {repo_id}")
-          PY
-      - name: Verify Hugging Face deposit
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-          SELECTION_RUN_ID: ${{ steps.source.outputs.run_id }}
-        run: |
+          mkdir -p hf-publish/data
+          cp stage/out/languages/*.parquet stage/out/languages/*-manifest.json hf-publish/data/
+          cp huggingface/README.md huggingface/ATTRIBUTION.md huggingface/CITATION.cff hf-publish/
           python - <<'PY'
           import os
           from huggingface_hub import HfApi
-          api=HfApi(token=os.environ["HF_TOKEN"])
-          repo=os.environ["HF_DATASET_REPO"]
-          prefix="data"
-          files=api.list_repo_files(repo_id=repo, repo_type="dataset")
-          parquet=[p for p in files if p.startswith(prefix+"/") and p.endswith(".parquet")]
-          assert len(parquet)==34, (len(parquet),parquet)
-          for name in ("README.md","ATTRIBUTION.md","CITATION.cff",prefix+"/selection-manifest.json"):
-              assert name in files, f"Missing uploaded file: {name}"
-          print(f"Verified private deposit: {len(parquet)} Parquet files, manifest and attribution files")
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          repo = os.environ["HF_DATASET_REPO"]
+          api.upload_folder(
+              repo_id=repo, repo_type="dataset", folder_path="hf-publish", path_in_repo=".",
+              allow_patterns=["data/*.parquet", "data/*-manifest.json", "README.md", "ATTRIBUTION.md", "CITATION.cff"],
+              delete_patterns=["data/*.parquet"],
+              commit_message=f"Publish langid-32 language corpus from selection run {os.environ['SOURCE_RUN_ID']}",
+          )
+          files = set(api.list_repo_files(repo_id=repo, repo_type="dataset"))
+          parquets = [f for f in files if f.startswith("data/") and f.endswith(".parquet")]
+          assert len(parquets) == 34, (len(parquets), parquets)
+          for name in ("data/post-treatment-manifest.json", "data/selection-manifest.json", "README.md", "ATTRIBUTION.md", "CITATION.cff"):
+              assert name in files, f"Missing {name}"
+          print(f"Published {len(parquets)} Parquets to {repo}")
           PY
       - name: Remove plaintext and encrypted workspaces
         if: always()

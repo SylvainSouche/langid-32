@@ -22,6 +22,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     validate_acquisition_policy(config)
     validate_jql_policy(config)
     validate_training_policy(config)
+    validate_evaluation_policy(config)
     return config
 
 
@@ -214,13 +215,24 @@ def validate_training_policy(config: dict[str, Any]) -> None:
     training = config["training"]
     if training.get("torch_version") != "2.6.0":
         raise ValueError("training.torch_version must remain pinned to 2.6.0")
-    profile = config.get("profile", {}).get("name")
-    expected_epochs = {"test": 1, "debug": 3, "release": 10}
-    if profile not in expected_epochs or int(training.get("epochs", 0)) != expected_epochs[profile]:
-        raise ValueError(f"training.epochs must be {expected_epochs.get(profile)} for {profile} profile")
-    for key in ("batch_size", "max_bytes"):
-        if int(training.get(key, 0)) <= 0:
-            raise ValueError(f"training.{key} must be positive")
+    if int(training.get("max_bytes", 0)) <= 0:
+        raise ValueError("training.max_bytes must be positive")
+    if int(training.get("max_train_sentences_per_language", -1)) < 0:
+        raise ValueError("training.max_train_sentences_per_language must be 0 (all) or positive")
+    stopping = training.get("stopping", {})
+    if int(stopping.get("patience", 0)) < 1 or float(stopping.get("min_delta", -1)) < 0:
+        raise ValueError("training.stopping needs patience >= 1 and min_delta >= 0")
+    mixing = training.get("mixing", {})
+    if not isinstance(mixing.get("fresh_each_epoch"), bool):
+        raise ValueError("training.mixing.fresh_each_epoch must be true or false")
+    if not 0.0 <= float(mixing.get("epoch_share", -1)) < 1.0:
+        raise ValueError("training.mixing.epoch_share must be in [0, 1)")
+    thresholds = training.get("thresholds", {})
+    lowest, highest = float(thresholds.get("minimum", 0)), float(thresholds.get("maximum", 0))
+    if not 0.0 < lowest <= highest < 1.0:
+        raise ValueError("training.thresholds minimum/maximum must satisfy 0 < minimum <= maximum < 1")
+    if not 0.0 <= float(thresholds.get("target_false_positive_rate", -1)) < 1.0:
+        raise ValueError("training.thresholds.target_false_positive_rate must be in [0, 1)")
     if int(training.get("seed", -1)) < 0:
         raise ValueError("training.seed must be non-negative")
     if training.get("device") not in {"auto", "cpu", "cuda", "mps"}:
@@ -253,6 +265,12 @@ def validate_training_policy(config: dict[str, Any]) -> None:
     for route_name, route in routes.items():
         if float(route.get("learning_rate", 0)) <= 0:
             raise ValueError(f"training.routes.{route_name}.learning_rate must be positive")
+        if int(route.get("batch_size", 0)) <= 0 or int(route.get("max_epochs", 0)) <= 0:
+            raise ValueError(f"training.routes.{route_name} batch_size and max_epochs must be positive")
+        if route.get("schedule") not in {"plateau", "warmup_cosine", "constant"}:
+            raise ValueError(f"training.routes.{route_name}.schedule must be plateau, warmup_cosine or constant")
+        if route.get("schedule") == "warmup_cosine" and int(route.get("warmup_steps", -1)) < 0:
+            raise ValueError(f"training.routes.{route_name}.warmup_steps must be non-negative")
     if int(routes["a1"].get("ngram_buckets", 0)) <= 0 or int(routes["a2"].get("ngram_buckets", 0)) <= 0:
         raise ValueError("training route n-gram bucket counts must be positive")
     if int(routes["a2"].get("embedding_dimension", 0)) <= 0:
@@ -266,3 +284,27 @@ def validate_training_policy(config: dict[str, Any]) -> None:
         raise ValueError("B Transformer layers and feedforward dimension must be positive")
     if not 0 <= float(model_b.get("dropout", -1)) < 1:
         raise ValueError("B Transformer dropout must be in [0, 1)")
+
+
+def validate_evaluation_policy(config: dict[str, Any]) -> None:
+    """Validate acceptance targets and out-of-corpus test settings."""
+    evaluation = config.get("evaluation")
+    if not evaluation:
+        raise ValueError("evaluation section is required")
+    languages = set(config["project"]["languages"])
+    for pair in evaluation.get("confusion_pairs", []):
+        if len(pair) != 2 or not set(pair) <= languages:
+            raise ValueError(f"evaluation.confusion_pairs entry {pair} must name two configured languages")
+    edges = list(evaluation.get("length_bucket_edges", []))
+    if not edges or edges != sorted(set(edges)) or edges[0] < 1:
+        raise ValueError("evaluation.length_bucket_edges must be increasing positive integers")
+    for name, value in evaluation.get("targets", {}).items():
+        if name == "detection_min_characters":
+            if int(value) < 1:
+                raise ValueError("evaluation.targets.detection_min_characters must be positive")
+        elif not 0.0 <= float(value) <= 1.0:
+            raise ValueError(f"evaluation.targets.{name} must be a rate between 0 and 1")
+    outside = set(evaluation.get("out_of_corpus", {}).get("out_of_scope_languages", []))
+    if outside & languages:
+        raise ValueError("Out-of-scope test languages overlap the configured languages: "
+                         + ", ".join(sorted(outside & languages)))
