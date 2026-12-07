@@ -3,6 +3,7 @@
     "0": 1,
     "1": 1,
     "10": 1,
+    "100": 1,
     "11": 1,
     "12": 1,
     "13": 1,
@@ -104,6 +105,14 @@
   "batch_size": 1,
   "batch_work_budget_seconds": 21000,
   "claims": {
+    "100": {
+      "attempt": 1,
+      "claim_token": "f52fc61c7e694fbf98c08f1415bfd06c",
+      "claimed_at": 1796647075.3571863,
+      "expires_at": 1796650675.3571863,
+      "heartbeat_at": 1796647075.3571863,
+      "owner": "47815722299-55-a49220eb"
+    },
     "78": {
       "attempt": 1,
       "claim_token": "8f3b8ca105884e699580ba1478082710",
