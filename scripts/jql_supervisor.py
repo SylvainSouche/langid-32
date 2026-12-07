@@ -13,11 +13,21 @@ API = "https://api.github.com"
 RETRYABLE_HTTP_STATUSES = {429, 500, 502, 503, 504}
 RATE_LIMIT_MARKERS = ("rate limit", "secondary rate limit", "abuse detection")
 STALE_QUEUE_RECHECKS = 4
-# 100 jobs per page (each job lists its steps) made GitHub answer 502 for a 131-job run;
-# 50 worked. Six pages of 25, fetched every JOBS_CHECK_SECONDS, keep the run's token near
-# 300 requests an hour (limit 1,000) with the queue read every 30 s.
-JOBS_PER_PAGE = 25
+# Job pages: each job lists its steps, and a page GitHub needs ~10 s to build comes back as
+# 502 (100 per page did for a 131-job run; 50 worked). Start at JOBS_PER_PAGE, halve after a
+# server error and keep the smaller size; at MIN_JOBS_PER_PAGE retry normally. Checked every
+# JOBS_CHECK_SECONDS: 14 pages of 10 plus a queue read every 30 s stay near 540 requests an
+# hour, under the run token's 1,000.
+JOBS_PER_PAGE = 50
+MIN_JOBS_PER_PAGE = 10
 JOBS_CHECK_SECONDS = 120
+SERVER_ERRORS = {500, 502, 503, 504}
+
+
+class ServerError(RuntimeError):
+    def __init__(self, status: int, message: str):
+        super().__init__(f"GitHub API HTTP {status}: {message}")
+        self.status = status
 STALE_QUEUE_RECHECK_SECONDS = 30
 
 
@@ -52,8 +62,12 @@ def _retry_delay(headers, attempt: int) -> float:
     return float(min(5 * (2 ** min(attempt, 5)), 120))
 
 
-def get(path: str, token: str, *, deadline: float | None = None):
-    """GET GitHub API data, surviving transient and rate-limit responses."""
+def get(path: str, token: str, *, deadline: float | None = None, fail_fast_on_server_error: bool = False):
+    """GET GitHub API data, surviving transient and rate-limit responses.
+
+    With fail_fast_on_server_error, a 5xx raises ServerError at once so the caller can ask
+    for less (a smaller page) instead of retrying the same request.
+    """
     request = urllib.request.Request(
         API + path,
         headers={
@@ -77,6 +91,8 @@ def get(path: str, token: str, *, deadline: float | None = None):
                 raise RuntimeError(
                     f"GitHub API request failed with HTTP {error.code}: {message}"
                 ) from error
+            if fail_fast_on_server_error and error.code in SERVER_ERRORS:
+                raise ServerError(error.code, message) from error
             delay = _retry_delay(error.headers, attempt)
             status = error.code
         except (urllib.error.URLError, TimeoutError) as error:
@@ -107,6 +123,30 @@ def main() -> int:
     deadline = time.monotonic() + int(os.environ.get("SUPERVISOR_TIMEOUT_MINUTES", "350")) * 60
     last_report = 0.0
     last_jobs_check = float("-inf")
+    page_size = JOBS_PER_PAGE
+
+    def list_jobs(size: int) -> tuple[list[dict], int]:
+        """All jobs of the run, and the page size that worked (halved after each 5xx)."""
+        while True:
+            jobs, page = [], 1
+            try:
+                while True:
+                    payload = get(
+                        f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page={size}&page={page}",
+                        token,
+                        deadline=deadline,
+                        fail_fast_on_server_error=size > MIN_JOBS_PER_PAGE,
+                    )
+                    batch = payload.get("jobs", [])
+                    jobs.extend(batch)
+                    if len(batch) < size:
+                        return jobs, size
+                    page += 1
+            except ServerError as error:
+                smaller = max(MIN_JOBS_PER_PAGE, size // 2)
+                print(json.dumps({"event": "JQL_SUPERVISOR_PAGE_SIZE_REDUCED", "status": error.status,
+                                  "from": size, "to": smaller}, sort_keys=True), flush=True)
+                size = smaller
     workers: list[dict] = []
     all_workers_done = False
 
@@ -130,19 +170,7 @@ def main() -> int:
         # queue read after it. In run 47815722299 the job list came back 45 minutes after the
         # queue read (a retry), so every worker looked finished against a stale queue.
         if time.monotonic() - last_jobs_check >= JOBS_CHECK_SECONDS:
-            jobs = []
-            page = 1
-            while True:
-                payload = get(
-                    f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page={JOBS_PER_PAGE}&page={page}",
-                    token,
-                    deadline=deadline,
-                )
-                batch = payload.get("jobs", [])
-                jobs.extend(batch)
-                if len(batch) < JOBS_PER_PAGE:
-                    break
-                page += 1
+            jobs, page_size = list_jobs(page_size)
             workers = [
                 job for job in jobs
                 if str(job.get("name", "")).startswith("JQL FIFO worker ")

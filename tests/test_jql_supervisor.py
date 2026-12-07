@@ -136,7 +136,7 @@ def _jobs(done):
 def _run_main(monkeypatch, answers):
     calls = []
 
-    def fake_get(path, token, deadline=None):
+    def fake_get(path, token, deadline=None, fail_fast_on_server_error=False):
         calls.append(path)
         kind = "queue" if "contents" in path else "jobs"
         return answers[kind].pop(0)
@@ -166,3 +166,32 @@ def test_workers_done_with_unresolved_shards_still_fails(monkeypatch):
     queues = [_queue(3, claims=1) for _ in range(1 + jql_supervisor.STALE_QUEUE_RECHECKS)]
     code, _ = _run_main(monkeypatch, {"jobs": [_jobs(True)], "queue": queues})
     assert code == 1
+
+
+def test_job_pages_halve_after_server_error(monkeypatch):
+    sizes = []
+    queue_reads = [_queue(4)]
+
+    def fake_get(path, token, deadline=None, fail_fast_on_server_error=False):
+        if "contents" in path:
+            return queue_reads.pop(0)
+        size = int(path.split("per_page=")[1].split("&")[0])
+        sizes.append(size)
+        if size > 12:
+            raise jql_supervisor.ServerError(502, "Server Error")
+        return _jobs(True)
+    monkeypatch.setattr(jql_supervisor, "get", fake_get)
+    monkeypatch.setattr(jql_supervisor.time, "sleep", lambda _s: None)
+    for key, value in {"GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "77", "GH_TOKEN": "t",
+                       "EXPECTED_SHARDS": "4"}.items():
+        monkeypatch.setenv(key, value)
+    assert jql_supervisor.main() == 0
+    assert sizes == [50, 25, 12]
+
+
+def test_fail_fast_raises_server_error_without_sleeping(monkeypatch):
+    monkeypatch.setattr(jql_supervisor.urllib.request, "urlopen",
+                        _sequence_urlopen([_http_error(502, "Server Error")]))
+    monkeypatch.setattr(jql_supervisor.time, "sleep", lambda _d: pytest.fail("must not sleep"))
+    with pytest.raises(jql_supervisor.ServerError):
+        jql_supervisor.get("/test", "token", fail_fast_on_server_error=True)

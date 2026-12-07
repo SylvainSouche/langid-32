@@ -86,7 +86,9 @@ jobs:
           [[ "$(jq -r '.conclusion' <<< "$source_run")" == success ]]
           [[ "$(jq -r '.name' <<< "$source_run")" == "Parallel JQL full-pool scoring and global pruning" ]]
           [[ "$(jq -r '.head_branch' <<< "$source_run")" == "main" ]]
-          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100")"
+          # Only this run's artifacts with this name: a few entries at most (the repository-wide
+          # list needs paging, and large pages can time out as 502).
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?name=langid-32-jql-pruned-pool-encrypted&per_page=10")"
           artifact_id="$(jq -er --argjson run "$SOURCE_RUN_ID" '
             [.artifacts[] | select(
               .name == "langid-32-jql-pruned-pool-encrypted"
