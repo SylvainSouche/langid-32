@@ -14,7 +14,7 @@ measurement noise of the FP32 PyTorch model.
 |---|---|---|
 | 1a | **Standard-library inference for A1 and A2.** A1 is a sum of weight rows for the hashed n-grams; A2 is an average of embedding rows then a 32 × 35 product; BLAKE2b is in Python's `hashlib`. Weights in a plain file (JSON header + raw arrays) instead of a PyTorch pickle. A prototype gives the same decisions as PyTorch on 3,000 test texts (scores within 3 × 10⁻⁶) at 1,550 texts/s on one M3 core. | No dependency at all; no retraining. |
 | 1a' | **NumPy inference** for A1 and A2, same file format. | NumPy (~30 MB) instead of PyTorch (~600 MB), at the current speed. |
-| 1b | **Faster feature hashing.** Hashing takes 94% (A1) and 99% (A2) of the time with PyTorch. Compute it in compiled code; optionally replace BLAKE2b with a simpler non-cryptographic hash (FNV-1a, MurmurHash3, as fastText and CLD3 do), which is cheaper in C and JavaScript but means retraining (free if done before a planned retrain). | 10× or more on throughput (estimate; compiled CLD2 and CLD3 run at 265,000 and 25,000 texts/s on one M3 core). |
+| 1b | **Faster feature hashing, same hash.** Hashing takes 94% (A1) and 99% (A2) of the time with PyTorch. Compute it in compiled code. **Decided 2026-12-07: the hash stays BLAKE2b** (8-byte digest, personalisation `langid32`), so no retraining is needed and Python keeps it in the standard library; C and WebAssembly builds bundle the BLAKE2b reference implementation (CC0, about 200 lines). | 10× or more on throughput (estimate; compiled CLD2 and CLD3 run at 265,000 and 25,000 texts/s on one M3 core). |
 | 1c | **ONNX export for B.** A 4-layer encoder exports cleanly to ONNX and runs with ONNX Runtime (~15–50 MB) on CPU, in browsers (WebAssembly) and on mobile. | Runtime without PyTorch; one file. |
 | 1d | **Pure library**: a small C, Rust or JavaScript implementation of A1/A2 (hash, look up, add, threshold). | No dependency at all; embeddable like CLD2. |
 
@@ -56,5 +56,5 @@ measurement noise of the FP32 PyTorch model.
 
 1. 1a and 2a for A1/A2 (no retraining), re-score, publish alongside the FP32 weights.
 2. 1c for B.
-3. 1b with a retrain, then 3a/3b on the learning curve.
+3. 1b (C library, no retrain), then 3a/3b on the learning curve.
 4. 4a/4b if nb/nn still misses its target.

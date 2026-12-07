@@ -1,4 +1,9 @@
-"""Deterministic UTF-8 byte and hashed character n-gram features."""
+"""Deterministic UTF-8 byte and hashed character n-gram features.
+
+The n-gram hash is part of every A1/A2 model: BLAKE2b, 8-byte digest, personalisation
+"langid32", little-endian, modulo the bucket count. It is kept fixed (decision of 2026-12-07)
+so that non-Python runtimes reproduce the same features; changing it means retraining.
+"""
 from __future__ import annotations
 
 import hashlib
