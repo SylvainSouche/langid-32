@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -50,8 +51,16 @@ def model_path(name: str) -> Path:
     """Download (or reuse) one pinned model file and verify its SHA-256."""
     from huggingface_hub import hf_hub_download
 
+    from huggingface_hub import constants as hf_constants
+
+    from .progress import Heartbeat, folder_size, human_bytes
+
     repo, filename, revision, expected = MODELS[name]
-    path = Path(hf_hub_download(repo, filename, revision=revision))
+    started = time.monotonic()
+    with Heartbeat(f"model {repo}/{filename}", lambda: folder_size(hf_constants.HF_HUB_CACHE)):
+        path = Path(hf_hub_download(repo, filename, revision=revision))
+    print(f"[language-check] {name}: {human_bytes(path.stat().st_size)} ready in "
+          f"{time.monotonic() - started:.0f}s", flush=True)
     if os.environ.get("LANGID32_SKIP_MODEL_HASH") != "1":
         digest = hashlib.sha256()
         with path.open("rb") as stream:
@@ -165,8 +174,11 @@ def scan_jsonl(check: LanguageCheck, paths, batch_size: int = 4096) -> dict[tupl
     import json
     import unicodedata
 
+    from .progress import Heartbeat
+
     drops: dict[tuple[str, str], str] = {}
     pending: dict[str, list[str]] = {}
+    seen = {"rows": 0}
 
     def flush(language):
         texts = pending.pop(language, [])
@@ -174,11 +186,13 @@ def scan_jsonl(check: LanguageCheck, paths, batch_size: int = 4096) -> dict[tupl
             if other is not None:
                 drops[text_key(language, text)] = other
 
+    heartbeat = Heartbeat("language-check pre-pass", lambda: seen["rows"], unit="rows").start()
     for path in paths:
         with open(path, encoding="utf-8") as stream:
             for line in stream:
                 if not line.strip():
                     continue
+                seen["rows"] += 1
                 row = json.loads(line)
                 language = str(row.get("language") or "")
                 if not check.applies(language) or not row.get("text"):
@@ -189,4 +203,5 @@ def scan_jsonl(check: LanguageCheck, paths, batch_size: int = 4096) -> dict[tupl
                     flush(language)
     for language in list(pending):
         flush(language)
+    heartbeat.stop()
     return drops

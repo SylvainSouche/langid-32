@@ -50,6 +50,19 @@ Bosnian/Croatian/Serbian continuum, Croatian also drops non-Croatian outlets (Dn
 SETimes editions other than Croatian) and FineWeb-2 pages on `.rs` domains.
 Croatian-language outlets in Bosnia and Herzegovina (Dnevni list, Radio Tomislavgrad) stay.
 
+### Progress in job logs
+
+GitHub Actions has no central log; each job's log, live on the run page, is where a running
+job can be watched. Long downloads print one line every `progress_interval_seconds`
+(120) with bytes, size, recent rate and time left, and a `STALL` line as soon as no bytes
+arrive for `stall_warning_seconds` (60), repeated every interval while stalled, then the
+stall's length once data flows again (`src/langid32/progress.py`). Each download attempt,
+connection time, failure and retry is logged; the first stall of a download and its first
+failed attempt are also raised as warnings on the run summary. This covers direct
+downloads (CLARIN, IGC and the other archives), Hugging Face files fetched by the
+waiting-source stage, and the language-check models and pre-pass. Only names, sizes,
+rates and durations are printed, never sentence text.
+
 ### Close-language agreement check
 
 The candidate stage drops a Bokmål or Nynorsk sentence when three detectors all name the

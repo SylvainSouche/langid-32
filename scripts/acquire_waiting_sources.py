@@ -25,9 +25,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target, source_quota_key
 from langid32.page_filters import page_excluder
+from langid32.progress import Heartbeat, folder_size, human_bytes, human_seconds
 from langid32.acquisition_batches import open_state, plan_file_batches, next_batch, finish_batch, add_eligible, retained_count, pending_batch_count, mark_exhausted, export_records, task_report
 from langid32.privacy import screen_text, sanitize_provenance
 EXECUTION = load_config()["execution"]
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 EMAIL = re.compile(r"(?i)\b[\w.+-]+@[\w.-]+\.[A-Z]{2,}\b")
@@ -174,6 +176,8 @@ def fetch(url, destination, max_attempts=None, *, connect_timeout_seconds=None, 
     probe_timeout_seconds = probe_timeout_seconds or execution["http_probe_timeout_seconds"]
     last_error = None
     expected = 0
+    name = Path(urlsplit(url).path).name or url
+    host = urlsplit(url).hostname or ""
     for attempt in range(max_attempts):
         try:
             if not expected:
@@ -194,9 +198,14 @@ def fetch(url, destination, max_attempts=None, *, connect_timeout_seconds=None, 
             if offset:
                 headers["Range"] = f"bytes={offset}-"
             request = Request(url, headers=headers)
+            print(f"[download] {name}: attempt {attempt + 1}/{max_attempts}, connecting to {host}"
+                  + (f", resuming at {human_bytes(offset)}" if offset else ""), flush=True)
+            connect_started = time.monotonic()
             # Bound connection establishment separately from body reads. A dead
             # CLARIN connection previously consumed five minutes per retry.
             with urlopen(request, timeout=connect_timeout_seconds) as response:
+                print(f"[download] {name}: connected in {time.monotonic() - connect_started:.1f}s"
+                      + (f", {human_bytes(expected)} expected" if expected else ""), flush=True)
                 raw_socket = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
                 if raw_socket is not None:
                     raw_socket.settimeout(EXECUTION["http_read_timeout_seconds"])
@@ -209,12 +218,17 @@ def fetch(url, destination, max_attempts=None, *, connect_timeout_seconds=None, 
                         raise IOError(f"unexpected Content-Range {content_range!r} at offset {offset}")
                 elif response.status != 200:
                     raise IOError(f"unexpected HTTP {response.status}")
-                with destination.open("ab" if offset else "wb") as output:
+                received = {"bytes": offset}
+                with destination.open("ab" if offset else "wb") as output, Heartbeat(
+                        name, lambda: received["bytes"], total=expected or None,
+                        interval=EXECUTION.get("progress_interval_seconds"),
+                        stall=EXECUTION.get("stall_warning_seconds")):
                     while True:
                         block = response.read(EXECUTION["download_chunk_bytes"])
                         if not block:
                             break
                         output.write(block)
+                        received["bytes"] += len(block)
             size = destination.stat().st_size
             if expected and size != expected:
                 raise IOError(f"incomplete download: {size}/{expected} bytes")
@@ -222,13 +236,25 @@ def fetch(url, destination, max_attempts=None, *, connect_timeout_seconds=None, 
             with destination.open("rb") as source:
                 for block in iter(lambda: source.read(EXECUTION["file_copy_chunk_bytes"]), b""):
                     digest.update(block)
+            print(f"[download] {name}: complete, {human_bytes(size)}, "
+                  f"{human_seconds(time.monotonic() - connect_started)} for this attempt", flush=True)
             return {"url": url, "bytes": size, "sha256": digest.hexdigest()}
         except Exception as exc:
             last_error = exc
             if getattr(exc, "code", None) == 416 and destination.exists():
                 destination.unlink()
+            reason = getattr(exc, "reason", None) or exc
             if attempt < max_attempts - 1:
-                time.sleep(min(60, 3 * (attempt + 1)))
+                pause = min(60, 3 * (attempt + 1))
+                message = (f"{name}: attempt {attempt + 1}/{max_attempts} failed "
+                           f"({type(exc).__name__}: {str(reason)[:160]}), retrying in {pause}s")
+                print(f"[download] {message}", flush=True)
+                if attempt == 0 and os.environ.get("GITHUB_ACTIONS") == "true":
+                    print(f"::warning title=Download retry::{message}", flush=True)
+                time.sleep(pause)
+            else:
+                print(f"[download] {name}: giving up after {max_attempts} attempts "
+                      f"({type(exc).__name__}: {str(reason)[:160]})", flush=True)
     raise last_error
 
 
@@ -783,10 +809,15 @@ def main():
             for filename in files:
                 if quota_reached(korean_bucket):
                     break
-                local_path = hf_hub_download(
-                    repo_id="wikimedia/wikipedia", repo_type="dataset",
-                    filename=filename, revision=revisions["wikipedia"]
-                )
+                from huggingface_hub import constants as hf_constants
+                with Heartbeat(f"HF wikimedia/wikipedia {filename}",
+                               lambda: folder_size(hf_constants.HF_HUB_CACHE),
+                               interval=EXECUTION.get("progress_interval_seconds"),
+                               stall=EXECUTION.get("stall_warning_seconds")):
+                    local_path = hf_hub_download(
+                        repo_id="wikimedia/wikipedia", repo_type="dataset",
+                        filename=filename, revision=revisions["wikipedia"]
+                    )
                 parquet = pq.ParquetFile(local_path)
                 columns = set(parquet.schema_arrow.names)
                 required = {"id", "text"}
