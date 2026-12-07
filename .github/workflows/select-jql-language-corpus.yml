@@ -48,7 +48,7 @@ jobs:
           case "$config" in
             config/langid32.toml) profile=release ;;
             config/langid32-debug.toml) profile=debug ;;
-            config/langid32-test.toml) profile=test ;;
+            config/langid32-test.toml) profile="test" ;;
             *) echo "::error::Unknown config $config"; exit 1 ;;
           esac
           echo "LANGID32_CONFIG=$config" >> "$GITHUB_ENV"
