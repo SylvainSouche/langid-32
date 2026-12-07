@@ -143,14 +143,6 @@
       "heartbeat_at": 1796654718.8482277,
       "owner": "47844526245-37-aedc2a2b"
     },
-    "6": {
-      "attempt": 1,
-      "claim_token": "31aee73a8735432faa55ab0594fdb2de",
-      "claimed_at": 1796654722.680246,
-      "expires_at": 1796658322.680246,
-      "heartbeat_at": 1796654722.680246,
-      "owner": "47844526245-33-e11a9007"
-    },
     "7": {
       "attempt": 1,
       "claim_token": "7d49cf47f8b242fbaebfdff4bdda1055",
@@ -176,7 +168,13 @@
       "owner": "47844526245-28-a59cd6c6"
     }
   },
-  "completed": {},
+  "completed": {
+    "6": {
+      "claim_token": "31aee73a8735432faa55ab0594fdb2de",
+      "completed_at": 1796655064.6886342,
+      "owner": "47844526245-33-e11a9007"
+    }
+  },
   "failed": {},
   "lease_seconds": 3600,
   "max_attempts": 3,
