@@ -102,3 +102,67 @@ def test_supervisor_retry_respects_deadline(monkeypatch):
 
     with pytest.raises(RuntimeError, match="deadline would expire"):
         jql_supervisor.get("/test", "token", deadline=120.0)
+
+
+def test_server_error_ignores_quota_reset_header(monkeypatch):
+    # Every API response carries X-RateLimit-Reset; a 502 must not wait for the quota reset.
+    headers = {"X-RateLimit-Reset": str(int(jql_supervisor.time.time()) + 2700), "X-RateLimit-Remaining": "4321"}
+    responses = [_http_error(502, "Server Error", headers), FakeResponse({"ok": True})]
+    sleeps = []
+    monkeypatch.setattr(jql_supervisor.urllib.request, "urlopen", _sequence_urlopen(responses))
+    monkeypatch.setattr(jql_supervisor.time, "sleep", sleeps.append)
+
+    assert jql_supervisor.get("/test", "token") == {"ok": True}
+    assert sleeps == [5.0]
+
+
+def test_spent_quota_waits_for_reset(monkeypatch):
+    monkeypatch.setattr(jql_supervisor.time, "time", lambda: 1000.0)
+    headers = {"X-RateLimit-Reset": "1060", "X-RateLimit-Remaining": "0"}
+    assert jql_supervisor._retry_delay(headers, 0) == 60.0
+
+
+def _queue(completed, claims=0, run_id="77"):
+    import base64
+    state = {"run_id": run_id, "completed": {str(i): {} for i in range(completed)},
+             "failed": {}, "claims": {f"c{i}": {"expires_at": 9e12} for i in range(claims)}}
+    return {"content": base64.b64encode(json.dumps(state).encode()).decode()}
+
+
+def _jobs(done):
+    return {"jobs": [{"name": "JQL FIFO worker 0", "status": "completed" if done else "in_progress"}]}
+
+
+def _run_main(monkeypatch, answers):
+    calls = []
+
+    def fake_get(path, token, deadline=None):
+        calls.append(path)
+        kind = "queue" if "contents" in path else "jobs"
+        return answers[kind].pop(0)
+    monkeypatch.setattr(jql_supervisor, "get", fake_get)
+    monkeypatch.setattr(jql_supervisor.time, "sleep", lambda _s: None)
+    for key, value in {"GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "77", "GH_TOKEN": "t",
+                       "EXPECTED_SHARDS": "4"}.items():
+        monkeypatch.setenv(key, value)
+    return jql_supervisor.main(), calls
+
+
+def test_queue_is_read_after_worker_status(monkeypatch):
+    # Run 47815722299: the queue was read before a slow job-list request; all workers had
+    # since finished and the stale queue looked unresolved. Now the queue is read afterwards.
+    code, calls = _run_main(monkeypatch, {"jobs": [_jobs(True)], "queue": [_queue(4)]})
+    assert code == 0
+    assert "jobs" in calls[0] and "contents" in calls[1]
+    assert f"per_page={jql_supervisor.JOBS_PER_PAGE}" in calls[0] and jql_supervisor.JOBS_PER_PAGE <= 50
+
+
+def test_workers_done_rechecks_a_lagging_queue(monkeypatch):
+    code, _ = _run_main(monkeypatch, {"jobs": [_jobs(True)], "queue": [_queue(3, claims=1), _queue(3, claims=1), _queue(4)]})
+    assert code == 0
+
+
+def test_workers_done_with_unresolved_shards_still_fails(monkeypatch):
+    queues = [_queue(3, claims=1) for _ in range(1 + jql_supervisor.STALE_QUEUE_RECHECKS)]
+    code, _ = _run_main(monkeypatch, {"jobs": [_jobs(True)], "queue": queues})
+    assert code == 1

@@ -12,6 +12,13 @@ import urllib.request
 API = "https://api.github.com"
 RETRYABLE_HTTP_STATUSES = {429, 500, 502, 503, 504}
 RATE_LIMIT_MARKERS = ("rate limit", "secondary rate limit", "abuse detection")
+STALE_QUEUE_RECHECKS = 4
+# 100 jobs per page (each job lists its steps) made GitHub answer 502 for a 131-job run;
+# 50 worked. Six pages of 25, fetched every JOBS_CHECK_SECONDS, keep the run's token near
+# 300 requests an hour (limit 1,000) with the queue read every 30 s.
+JOBS_PER_PAGE = 25
+JOBS_CHECK_SECONDS = 120
+STALE_QUEUE_RECHECK_SECONDS = 30
 
 
 def _error_message(error: urllib.error.HTTPError) -> str:
@@ -24,6 +31,12 @@ def _error_message(error: urllib.error.HTTPError) -> str:
 
 
 def _retry_delay(headers, attempt: int) -> float:
+    """Seconds to wait before retrying.
+
+    X-RateLimit-Reset is on every GitHub API response (when the hourly quota resets), so it
+    only applies when that quota is actually spent (X-RateLimit-Remaining == 0). Using it for
+    a 502 made the supervisor of run 47815722299 sleep 45 minutes.
+    """
     retry_after = headers.get("Retry-After")
     if retry_after:
         try:
@@ -31,7 +44,7 @@ def _retry_delay(headers, attempt: int) -> float:
         except ValueError:
             pass
     reset = headers.get("X-RateLimit-Reset")
-    if reset:
+    if reset and headers.get("X-RateLimit-Remaining") == "0":
         try:
             return max(0.0, float(reset) - time.time())
         except ValueError:
@@ -93,17 +106,51 @@ def main() -> int:
     expected = int(os.environ["EXPECTED_SHARDS"])
     deadline = time.monotonic() + int(os.environ.get("SUPERVISOR_TIMEOUT_MINUTES", "350")) * 60
     last_report = 0.0
+    last_jobs_check = float("-inf")
+    workers: list[dict] = []
+    all_workers_done = False
 
-    while time.monotonic() < deadline:
-        queue_response = get(
+    def read_queue():
+        response = get(
             f"/repos/{repo}/contents/.github/jql-shard-queue.json?ref=main",
             token,
             deadline=deadline,
         )
-        state = json.loads(base64.b64decode(queue_response["content"]).decode())
-        if str(state.get("run_id")) != run_id:
+        queue = json.loads(base64.b64decode(response["content"]).decode())
+        if str(queue.get("run_id")) != run_id:
             raise RuntimeError("JQL supervisor found a queue belonging to another run")
+        return queue
 
+    def resolved(queue):
+        return (len(queue.get("completed", {})) == expected and not queue.get("failed")
+                and not queue.get("claims"))
+
+    while time.monotonic() < deadline:
+        # Workers first, queue second: a "workers done" verdict is only ever compared with a
+        # queue read after it. In run 47815722299 the job list came back 45 minutes after the
+        # queue read (a retry), so every worker looked finished against a stale queue.
+        if time.monotonic() - last_jobs_check >= JOBS_CHECK_SECONDS:
+            jobs = []
+            page = 1
+            while True:
+                payload = get(
+                    f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page={JOBS_PER_PAGE}&page={page}",
+                    token,
+                    deadline=deadline,
+                )
+                batch = payload.get("jobs", [])
+                jobs.extend(batch)
+                if len(batch) < JOBS_PER_PAGE:
+                    break
+                page += 1
+            workers = [
+                job for job in jobs
+                if str(job.get("name", "")).startswith("JQL FIFO worker ")
+            ]
+            all_workers_done = bool(workers) and all(job.get("status") == "completed" for job in workers)
+            last_jobs_check = time.monotonic()
+
+        state = read_queue()
         completed = state.get("completed", {})
         failed = state.get("failed", {})
         claims = state.get("claims", {})
@@ -112,25 +159,6 @@ def main() -> int:
             shard for shard, lease in claims.items()
             if float(lease.get("expires_at", 0)) <= now
         ]
-
-        jobs = []
-        page = 1
-        while True:
-            payload = get(
-                f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&page={page}",
-                token,
-                deadline=deadline,
-            )
-            batch = payload.get("jobs", [])
-            jobs.extend(batch)
-            if len(batch) < 100:
-                break
-            page += 1
-        workers = [
-            job for job in jobs
-            if str(job.get("name", "")).startswith("JQL FIFO worker ")
-        ]
-        all_workers_done = bool(workers) and all(job.get("status") == "completed" for job in workers)
 
         if time.monotonic() - last_report >= 30:
             print(json.dumps({
@@ -145,11 +173,22 @@ def main() -> int:
             }, sort_keys=True), flush=True)
             last_report = time.monotonic()
 
-        if len(completed) == expected and not failed and not claims:
+        if resolved(state):
             print("JQL_SUPERVISOR_ALL_SHARDS_COMPLETE", flush=True)
             return 0
         if all_workers_done:
-            print("JQL_SUPERVISOR_WORKERS_FINISHED_WITH_UNRESOLVED_SHARDS", flush=True)
+            # The contents API can lag a fresh commit: give the last queue writes time to show.
+            for _ in range(STALE_QUEUE_RECHECKS):
+                time.sleep(STALE_QUEUE_RECHECK_SECONDS)
+                state = read_queue()
+                if resolved(state):
+                    print("JQL_SUPERVISOR_ALL_SHARDS_COMPLETE", flush=True)
+                    return 0
+            print(json.dumps({
+                "event": "JQL_SUPERVISOR_WORKERS_FINISHED_WITH_UNRESOLVED_SHARDS",
+                "completed": len(state.get("completed", {})), "expected": expected,
+                "failed": len(state.get("failed", {})), "claims": len(state.get("claims", {})),
+            }, sort_keys=True), flush=True)
             return 1
         time.sleep(30)
 
