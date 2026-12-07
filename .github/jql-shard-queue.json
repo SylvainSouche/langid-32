@@ -97,7 +97,8 @@
     "94": 1,
     "95": 1,
     "96": 1,
-    "97": 1
+    "97": 1,
+    "98": 1
   },
   "batch_size": 1,
   "batch_work_budget_seconds": 21000,
@@ -245,6 +246,14 @@
       "expires_at": 1796660225.9141257,
       "heartbeat_at": 1796656625.9141257,
       "owner": "47844526245-32-801fc882"
+    },
+    "98": {
+      "attempt": 1,
+      "claim_token": "b2a965d37a134b2eb85c818085b76ea0",
+      "claimed_at": 1796656633.7027347,
+      "expires_at": 1796660233.7027347,
+      "heartbeat_at": 1796656633.7027347,
+      "owner": "47844526245-37-aedc2a2b"
     }
   },
   "completed": {
