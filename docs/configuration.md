@@ -72,7 +72,9 @@ detectors = ["glotlid-v4", "openlid-v3", "slide-fast"]
 | `slide-fast` | SLIDE-fast (ltg, University of Oslo), MLP over GlotLID v3 sentence vectors; no answer below 0.5 | Apache-2.0 |
 
 The models (about 3.7 GB) are downloaded from Hugging Face at pinned revisions, checked
-by SHA-256 and cached between runs. The detectors only decide which sentences to drop; no
+by SHA-256 and cached between runs. The detectors run in a pre-pass over the candidate
+inputs that keeps only the hashes of sentences to drop; the models are unloaded before the
+build, so they never share memory with the merge and deduplication. The detectors only decide which sentences to drop; no
 model output is published. The check is off in the debug and test profiles.
 
 On the release published 2026-12-07 the rule matched 461 nn sentences read as Bokmål

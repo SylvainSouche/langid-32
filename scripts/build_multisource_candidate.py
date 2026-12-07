@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import json
 import os
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target, source_quota_key
 from langid32.privacy import screen_record, sanitize_provenance
-from langid32.language_check import from_config as check_from_config
+from langid32.language_check import from_config as check_from_config, scan_jsonl, text_key
 
 FAMILY_PREFIXES = (
     "temu_cc0",
@@ -58,7 +59,7 @@ def source_family(raw_source: str) -> tuple[str, str | None]:
     return raw_source, None
 
 
-def normalize_file(source_path: Path, destination: Path, *, config=None, source_language_counts=None, source_language_seen=None, filter_superseded=False, language_check=None):
+def normalize_file(source_path: Path, destination: Path, *, config=None, source_language_counts=None, source_language_seen=None, filter_superseded=False, language_drops=None):
     if config is None:
         config = load_config()
     rows_in = 0
@@ -129,10 +130,10 @@ def normalize_file(source_path: Path, destination: Path, *, config=None, source_
                 reason = ("source_excluded_by_policy" if "excluded by source policy" in str(exc) else "source_not_registered" if "not registered" in str(exc) else "source_language_not_approved")
                 filtered[reason] += 1
                 continue
-            if language_check is not None and language_check.applies(language):
-                # Close-language agreement check (config [acquisition.language_check]): drop the
-                # sentence when every detector names the same other language of the group.
-                other = language_check.check([normalized_text], language)[0]
+            if language_drops:
+                # Close-language agreement check (config [acquisition.language_check]), decided
+                # in a pre-pass: every detector named the same other language of the group.
+                other = language_drops.get(text_key(language, normalized_text))
                 if other is not None:
                     filtered[f"language_check_{language}_as_{other}"] += 1
                     continue
@@ -253,10 +254,18 @@ def main():
     ] + [(f"waiting-{index:02d}", path, False)
          for index, path in enumerate(waiting_records, 1)]
 
+    # Run the close-language check as a pre-pass, then release its models (several GB)
+    # before the memory-heavy normalization, merge and deduplication.
+    language_drops = {}
     language_check = check_from_config(cfg)
     if language_check is not None:
         print(f"[candidate-stage] language_check languages={sorted(language_check.languages)} "
               f"detectors={language_check.names}", flush=True)
+        language_drops = scan_jsonl(language_check, [path for _, path, _ in sources])
+        del language_check
+        gc.collect()
+        print(f"[candidate-stage] language_check flagged={len(language_drops)} "
+              f"by_pair={dict(Counter(f'{k[0]}_as_{v}' for k, v in language_drops.items()))}", flush=True)
     reports = []
     merge_inputs = []
     source_language_counts = Counter()
@@ -274,7 +283,7 @@ def main():
             source_language_counts=source_language_counts,
             source_language_seen=source_language_seen,
             filter_superseded=filter_superseded,
-            language_check=language_check,
+            language_drops=language_drops,
         )
         reports.append(report)
         if destination.stat().st_size:

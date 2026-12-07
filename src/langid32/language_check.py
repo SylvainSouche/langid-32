@@ -148,3 +148,45 @@ def from_config(config: dict) -> LanguageCheck | None:
     if not rule.get("enabled", False):
         return None
     return LanguageCheck(rule)
+
+
+def text_key(language: str, text: str) -> tuple[str, str]:
+    """Key of one normalized sentence; the builder looks dropped sentences up by it."""
+    return language, hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def scan_jsonl(check: LanguageCheck, paths, batch_size: int = 4096) -> dict[tuple[str, str], str]:
+    """Run the check over JSONL candidate files before the build.
+
+    Returns {(language, sha256 of the NFC, whitespace-collapsed text): agreed other language}
+    for the sentences to drop. Running it as a separate pass lets the caller release the
+    models (several GB) before the memory-heavy build and merge.
+    """
+    import json
+    import unicodedata
+
+    drops: dict[tuple[str, str], str] = {}
+    pending: dict[str, list[str]] = {}
+
+    def flush(language):
+        texts = pending.pop(language, [])
+        for text, other in zip(texts, check.check(texts, language)):
+            if other is not None:
+                drops[text_key(language, text)] = other
+
+    for path in paths:
+        with open(path, encoding="utf-8") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                language = str(row.get("language") or "")
+                if not check.applies(language) or not row.get("text"):
+                    continue
+                text = unicodedata.normalize("NFC", " ".join(str(row["text"]).split()))
+                pending.setdefault(language, []).append(text)
+                if len(pending[language]) >= batch_size:
+                    flush(language)
+    for language in list(pending):
+        flush(language)
+    return drops
