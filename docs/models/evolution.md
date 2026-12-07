@@ -1,0 +1,58 @@
+# Evolution: lighter, smaller, faster
+
+The round-1 models are already small (3–9 MB), but they need PyTorch (~600 MB installed)
+and run a few hundred texts per second. The "with less" goals (C5, C6 in
+[objectives](objectives.md)) need the runtime and the file size to shrink further. The
+steps below are ordered by expected gain for effort. None changes what the models learn,
+so each can be checked by re-scoring the test split: the result must stay within
+measurement noise of the FP32 PyTorch model.
+
+## 1. Remove PyTorch from inference
+
+| Step | What | Expected effect |
+|---|---|---|
+| 1a | **NumPy inference for A1 and A2.** A1 is a sum of weight rows for the hashed n-grams; A2 is an average of embedding rows then a 32 × 35 product. Both are a few lines of NumPy. | Runtime: NumPy (~30 MB) instead of PyTorch (~600 MB). |
+| 1b | **Faster feature hashing.** BLAKE2b per n-gram in Python dominates the time today. Replace it with a fast non-cryptographic hash (for example FNV-1a or MurmurHash3, as fastText and CLD3 do) computed in vectorised or compiled code. Changing the hash means retraining. | 10× or more on throughput (estimate). |
+| 1c | **ONNX export for B.** A 4-layer encoder exports cleanly to ONNX and runs with ONNX Runtime (~15–50 MB) on CPU, in browsers (WebAssembly) and on mobile. | Runtime without PyTorch; one file. |
+| 1d | **Pure library**: a small C, Rust or JavaScript implementation of A1/A2 (hash, look up, add, threshold). | No dependency at all; embeddable like CLD2. |
+
+## 2. Quantise the weights
+
+| Step | What | Expected effect |
+|---|---|---|
+| 2a | **8-bit weights, post-training** [Jacob2018]: one scale per row (A1, A2) or per tensor (B). | 4× smaller: A1 ≈ 2.3 MB, A2 ≈ 1.1 MB, B ≈ 0.8 MB. Accuracy loss expected to be small for linear and embedding layers. |
+| 2b | **Quantisation-aware training**, if 2a loses more than the noise interval. | Recovers the 8-bit loss. |
+| 2c | **Product quantisation of embeddings** (A2), as fastText.zip does for `.ftz` [Joulin2016zip]. | A2 below 0.5 MB. |
+| 2d | **4-bit weights** for B (per-group scales). | B ≈ 0.4 MB; needs checking on nb/nn. |
+
+## 3. Prune what is not used
+
+| Step | What | Expected effect |
+|---|---|---|
+| 3a | **Bucket pruning** (A1, A2): drop hash buckets whose weights are near zero across all languages, keep a small index of the survivors (the fastText.zip recipe). | A1's 65,536 buckets likely compress severalfold. |
+| 3b | **Fewer buckets / smaller embedding**, chosen by a learning curve on validation (16,384 buckets, 16 dimensions). | Smaller A2 at a measured cost. |
+| 3c | **Shorter input for B** (256 bytes instead of 512) for short-text use. | Attention cost drops 4×. |
+
+## 4. Make the small models smarter
+
+| Step | What | Expected effect |
+|---|---|---|
+| 4a | **Distillation** [Hinton2015]: train A2 on B's scores (or on an ensemble), in addition to the labels. | A2 gains on mixes and close pairs at the same size. |
+| 4b | **Close-pair specialists**: a tiny second-stage model for nb/nn/da/sv only, called when one of them is detected (SLIDE's approach [Fedorova2025]). | Targets the weakest criterion without growing the main model. |
+| 4c | **Span output for B**: per-byte presence scores, giving where each language is. | Language boundaries in mixed text, which no compared tool provides. |
+| 4d | **Calibrated scores**: temperature per language on validation [Guo2017], so scores can be read as probabilities. | Better threshold portability. |
+
+## 5. Evaluation still to add
+
+- `lid.176.ftz` (0.9 MB) and GlotLID `v4_small.ftz` (35 MB): the size-matched baselines.
+- OpenLID-v3 on the test split.
+- Latency on one CPU core with no GPU, for every model, with the same harness.
+- Real-world inputs (short social text, mixed emails), annotated, to calibrate the leeway
+  in the targets with evidence instead of guesses.
+
+## Order of work after round 2
+
+1. 1a and 2a for A1/A2 (no retraining), re-score, publish alongside the FP32 weights.
+2. 1c for B.
+3. 1b with a retrain, then 3a/3b on the learning curve.
+4. 4a/4b if nb/nn still misses its target.

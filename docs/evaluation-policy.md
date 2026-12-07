@@ -130,6 +130,7 @@ local copies of widely used tools (`src/langid32/baselines.py`):
 | `langid-py` | langid.py, 97 languages |
 | `lingua` | Lingua 2.x, 75 languages (no Maltese) |
 | `cld2` | Compact Language Detector 2, up to three languages with text shares |
+| `cld3` | Compact Language Detector 3 (Google), 107 languages, up to three languages with text shares |
 
 Each tool's labels are mapped onto our columns (summing a tool's variants of one language,
 e.g. Norwegian `no`/`nob` → nb, Arabic varieties → ar); every other language it can name goes
@@ -139,8 +140,14 @@ split by the same rule as our models, which lets it report several languages for
 
 Caveats: these tools were trained on other data and label sets. FLORES+ is the standard
 benchmark several of them were developed against, so their FLORES+ figures may be
-optimistic; our test split and the Wikipedia article are new to all of them. CLD3 is not
-included because it does not build on macOS without extra system tools.
+optimistic; our test split and the Wikipedia article are new to all of them.
+
+CLD3's Python binding (`gcld3`) has no wheels for current Python versions and needs
+protobuf and the Python headers to build. Where it is not installed, CLD3 is scored on another
+machine and its answers looked up by text (`src/langid32/cld3_remote.py`): record the texts
+with `LANGID32_CLD3_RECORD=<file>`, score them there with `python cld3_remote.py texts.jsonl
+table.jsonl`, then rerun the usual commands with `LANGID32_CLD3_TABLE=<table>`. Round 1 was
+scored that way on a Windows 10 machine under Cygwin; its throughput is the one measured there.
 
     .venv/bin/python scripts/tune_baseline_thresholds.py
     .venv/bin/python scripts/evaluate_model.py --checkpoint baseline:glotlid-v4 --data runs/training-data --output runs/baselines/glotlid-v4/test-report

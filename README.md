@@ -128,6 +128,11 @@ out-of-corpus tests (Wikipedia, FLORES+) are defined in the
 [evaluation policy](docs/evaluation-policy.md); commands are in the
 [training pipeline](docs/training-pipeline.md).
 
+The [model documentation](docs/models/README.md) states the objectives with their numeric
+targets and allowed leeway, compares the models with existing identifiers (lid.176,
+GlotLID, OpenLID, NLLB, langid.py, Lingua, CLD2) on accuracy and on what they need to run,
+describes each route's design and lineage, and lists the next steps to make them lighter.
+
 ## Contact
 
 For project questions and rights notices: [abuse@souche.fr](mailto:abuse@souche.fr).

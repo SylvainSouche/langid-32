@@ -46,6 +46,9 @@ BASELINES = {
     "langid-py": {"kind": "langid", "labels": "iso1", "about": "langid.py (Lui & Baldwin), 97 languages"},
     "lingua": {"kind": "lingua", "labels": "iso1", "about": "Lingua 2.x, 75 languages (no Maltese)"},
     "cld2": {"kind": "cld2", "labels": "iso1", "about": "Compact Language Detector 2 (Google), up to 3 languages with text shares"},
+    "cld3": {"kind": "cld3", "labels": "iso1",
+             "about": "Compact Language Detector 3 (Google), 107 languages, small neural network over hashed "
+                      "character n-grams; gcld3 binding, or a table scored elsewhere (langid32.cld3_remote)"},
 }
 
 # ISO 639-3 codes per class; any script suffix is ignored. Arabic varieties written in Arabic
@@ -141,6 +144,8 @@ class BaselineIdentifier:
         elif kind == "cld2":
             import pycld2
             self._model = pycld2
+        elif kind == "cld3":
+            self._model = _Cld3Source()
         self.load_seconds = time.perf_counter() - started
         return self._model
 
@@ -165,6 +170,8 @@ class BaselineIdentifier:
                     result.append([(code, percent / 100.0) for _, code, percent, _ in details if percent])
                 except Exception:   # CLD2 rejects some byte sequences
                     result.append([])
+        elif kind == "cld3":
+            result = [model.pairs(text) for text in texts]
         return result
 
     def _matrix(self, texts: list[str]) -> np.ndarray:
@@ -190,7 +197,7 @@ class BaselineIdentifier:
 
     def scores(self, texts: list[str], batch_size: int = 0) -> np.ndarray:
         """Score matrix; raw distributions are cached per text set on disk."""
-        if not self.use_cache:
+        if not self.use_cache or (self.spec["kind"] == "cld3" and os.environ.get("LANGID32_CLD3_RECORD")):
             return self._matrix(texts)
         digest = hashlib.sha256(("\0".join([self.name, self.mode, *self.classes, ""]) + "\0".join(texts))
                                 .encode("utf-8", "surrogatepass")).hexdigest()[:24]
@@ -207,6 +214,48 @@ class BaselineIdentifier:
     def detect(self, texts: list[str]) -> list[dict[str, float]]:
         return [{self.classes[i]: float(row[i]) for i in np.flatnonzero(row >= self.thresholds)}
                 for row in self.scores(texts)]
+
+
+class _Cld3Source:
+    """gcld3 when installed; otherwise LANGID32_CLD3_RECORD / LANGID32_CLD3_TABLE (see cld3_remote)."""
+
+    def __init__(self):
+        from . import cld3_remote
+        self.remote = cld3_remote
+        self.record = os.environ.get("LANGID32_CLD3_RECORD")
+        self.table_path = os.environ.get("LANGID32_CLD3_TABLE")
+        self.model, self.table, self.meta, self.recorded = None, None, None, set()
+        if self.record:
+            return
+        if self.table_path:
+            self.table = {}
+            with open(self.table_path, encoding="utf-8") as stream:
+                for line in stream:
+                    row = json.loads(line)
+                    if "meta" in row:
+                        self.meta = row["meta"]
+                    else:
+                        self.table[row["k"]] = [tuple(pair) for pair in row["p"]]
+            return
+        try:
+            self.model = cld3_remote.detector()
+        except ImportError as error:
+            raise RuntimeError("cld3 needs gcld3, or LANGID32_CLD3_RECORD / LANGID32_CLD3_TABLE "
+                               "(see langid32.cld3_remote)") from error
+
+    def pairs(self, text: str) -> list[tuple[str, float]]:
+        if self.model is not None:
+            return self.remote.cld3_pairs(self.model, text)
+        key = self.remote.text_key(text)
+        if self.record:
+            if key not in self.recorded:
+                self.recorded.add(key)
+                with open(self.record, "a", encoding="utf-8") as out:
+                    out.write(json.dumps(text) + "\n")
+            return []
+        if key not in self.table:
+            raise KeyError("text missing from the CLD3 table: record it first (langid32.cld3_remote)")
+        return self.table[key]
 
 
 def load_identifier(spec: str | Path, classes: list[str] | None = None, device: str | None = None):
