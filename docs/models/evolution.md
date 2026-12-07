@@ -1,7 +1,8 @@
 # Evolution: lighter, smaller, faster
 
-The round-1 models are already small (3–9 MB), but they need PyTorch (~600 MB installed)
-and run a few hundred texts per second. The "with less" goals (C5, C6 in
+The round-1 models are already small (3–9 MB), but they need PyTorch (~600 MB installed).
+On one CPU core they run at 2,900 (A1), 4,400 (A2) and 230 (B) texts per second on an Apple M3,
+about half that on an Intel i7-11800H. The "with less" goals (C5, C6 in
 [objectives](objectives.md)) need the runtime and the file size to shrink further. The
 steps below are ordered by expected gain for effort. None changes what the models learn,
 so each can be checked by re-scoring the test split: the result must stay within
@@ -11,8 +12,9 @@ measurement noise of the FP32 PyTorch model.
 
 | Step | What | Expected effect |
 |---|---|---|
-| 1a | **NumPy inference for A1 and A2.** A1 is a sum of weight rows for the hashed n-grams; A2 is an average of embedding rows then a 32 × 35 product. Both are a few lines of NumPy. | Runtime: NumPy (~30 MB) instead of PyTorch (~600 MB). |
-| 1b | **Faster feature hashing.** BLAKE2b per n-gram in Python dominates the time today. Replace it with a fast non-cryptographic hash (for example FNV-1a or MurmurHash3, as fastText and CLD3 do) computed in vectorised or compiled code. Changing the hash means retraining. | 10× or more on throughput (estimate). |
+| 1a | **Standard-library inference for A1 and A2.** A1 is a sum of weight rows for the hashed n-grams; A2 is an average of embedding rows then a 32 × 35 product; BLAKE2b is in Python's `hashlib`. Weights in a plain file (JSON header + raw arrays) instead of a PyTorch pickle. A prototype gives the same decisions as PyTorch on 3,000 test texts (scores within 3 × 10⁻⁶) at 1,550 texts/s on one M3 core. | No dependency at all; no retraining. |
+| 1a' | **NumPy inference** for A1 and A2, same file format. | NumPy (~30 MB) instead of PyTorch (~600 MB), at the current speed. |
+| 1b | **Faster feature hashing.** Hashing takes 94% (A1) and 99% (A2) of the time with PyTorch. Compute it in compiled code; optionally replace BLAKE2b with a simpler non-cryptographic hash (FNV-1a, MurmurHash3, as fastText and CLD3 do), which is cheaper in C and JavaScript but means retraining (free if done before a planned retrain). | 10× or more on throughput (estimate; compiled CLD2 and CLD3 run at 265,000 and 25,000 texts/s on one M3 core). |
 | 1c | **ONNX export for B.** A 4-layer encoder exports cleanly to ONNX and runs with ONNX Runtime (~15–50 MB) on CPU, in browsers (WebAssembly) and on mobile. | Runtime without PyTorch; one file. |
 | 1d | **Pure library**: a small C, Rust or JavaScript implementation of A1/A2 (hash, look up, add, threshold). | No dependency at all; embeddable like CLD2. |
 

@@ -70,15 +70,22 @@ readings and every criterion, is `runs/compare/comparison.md`.
 | Wikipedia: out of scope rejected, mean | 76.5 | 92.8 | **93.6** | 91.7 | 76.0 | 67.0 | 85.1 | 79.4 |
 | Macro-F1 (test split) | 0.740 | **0.852** | 0.839 | 0.833 | 0.727 | 0.740 | 0.852 | 0.775 |
 | Blocking criteria passed (of 75) | 42 | **63** | 51 | 59 | 48 | 43 | 46 | 41 |
-| Texts per second, one process on CPU | 9,523 | 1,148 | 1,760 | 254 | 571 | 1,724 | **122,819** | 5,301* |
+| Texts per second, one process on CPU | 9,523 | 1,148 | 1,760 | 254 | 571 | 1,724 | **122,819** | ~22,800* |
 
 Values are percentages unless noted. Lingua's 0% on Maltese and CLD3's 0% on Nynorsk are
 coverage gaps (Lingua has no Maltese; CLD3 has one Norwegian label, counted as Bokmål). CLD3's
 Croatian (63% detected) suffers from the same split: it often answers Bosnian or Serbian,
 which count as "other" here because hr means standard Croatian. Throughput was measured on an Apple M3 laptop, through each tool's Python
-binding, including our label mapping; it is a ranking, not a benchmark. \* CLD3 was
-measured on a different machine (Intel i7-11800H, Windows 10, Cygwin Python 3.12, one thread,
-596,651 texts), through `gcld3` 3.0.13.
+binding, including our label mapping; it is a ranking, not a benchmark. \* CLD3's Python
+binding does not build on the Mac (see [evaluation policy](../evaluation-policy.md)), so its
+accuracy comes from another machine and its speed from CLD3's C++ code compiled on the Mac
+(`tools/bench/bench_cld3.cc`): 25,450 texts/s on 20,000 test texts, one thread, plus the
+per-text cost of a Python binding and of our wrapper as measured for CLD2 (0.8 and 3.7 µs).
+
+The same benchmarks on a second machine (Intel i7-11800H, Windows 10, programs compiled
+natively with MinGW, one thread) give the machine gap: CLD2 runs 1.5 times faster on the M3,
+fastText 2.4 times (its 131 MB model makes it memory-bound), our models about 2 times. Run
+under Cygwin instead, CLD3 lost a further factor of 3, so Cygwin timings are not used.
 
 ## What the comparison shows
 
@@ -97,7 +104,7 @@ measured on a different machine (Intel i7-11800H, Windows 10, Cygwin Python 3.12
 - **Size and accuracy do not move together.** The 1.2 GB models are not more accurate on
   our scope than GlotLID v4, and CLD2 (a few MB, compiled tables) is close to them on mixes.
 - **CLD3, the closest published design to A2, sits mid-table.** Its small hashed n-gram
-  network is fast (5,300 texts/s on one core) and above langid.py and Lingua on macro-F1, but
+  network is fast (about 23,000 texts/s on one core) and above langid.py and Lingua on macro-F1, but
   its label set costs it here: one Norwegian label (Nynorsk 0%), and Croatian often answered
   as Bosnian or Serbian (63%). On mixes it detects 54% of the languages in 2-language
   excerpts, against 89% for A1 and 88% for A2: the same kind of model, trained on this task and

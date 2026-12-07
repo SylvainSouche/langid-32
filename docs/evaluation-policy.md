@@ -147,7 +147,12 @@ protobuf and the Python headers to build. Where it is not installed, CLD3 is sco
 machine and its answers looked up by text (`src/langid32/cld3_remote.py`): record the texts
 with `LANGID32_CLD3_RECORD=<file>`, score them there with `python cld3_remote.py texts.jsonl
 table.jsonl`, then rerun the usual commands with `LANGID32_CLD3_TABLE=<table>`. Round 1 was
-scored that way on a Windows 10 machine under Cygwin; its throughput is the one measured there.
+scored that way on a Windows 10 machine under Cygwin. Its throughput is not taken from
+that machine: CLD3's C++ sources are compiled on the reference Mac and timed directly
+(`tools/bench/`), and the per-text cost of a Python binding and of our wrapper, measured for
+CLD2, is added. `scripts/speed_probe.py` (tools through Python) and `tools/bench` (pure C++)
+time the same texts on several machines; `scripts/time_models.py` does the same for our
+checkpoints on CPU.
 
     .venv/bin/python scripts/tune_baseline_thresholds.py
     .venv/bin/python scripts/evaluate_model.py --checkpoint baseline:glotlid-v4 --data runs/training-data --output runs/baselines/glotlid-v4/test-report
