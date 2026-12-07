@@ -64,6 +64,14 @@ def request(method, path, token, payload=None):
                     or "rate limit exceeded" in body.lower()
                 )
             )
+            # Transient server errors (seen: 502 Bad Gateway ended worker 18 of run
+            # 47708645564). Retrying is safe: queue writes carry the file SHA, so a write
+            # that did land makes the retry fail with 409 and the caller re-reads the queue.
+            if error.code in (500, 502, 503, 504) and rate_attempt < 11:
+                delay = min(120.0, 5.0 * (2 ** min(rate_attempt, 5))) * random.uniform(0.85, 1.15)
+                print(f"JQL_GITHUB_SERVER_ERROR status={error.code} retry_in={delay:.1f}s", flush=True)
+                time.sleep(delay)
+                continue
             if limited and rate_attempt < 11:
                 if retry_after:
                     delay = float(retry_after)
@@ -76,6 +84,13 @@ def request(method, path, token, payload=None):
                 time.sleep(delay)
                 continue
             raise RuntimeError(f"GitHub API {error.code}: {body}") from error
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            if rate_attempt >= 11:
+                raise
+            delay = min(120.0, 5.0 * (2 ** min(rate_attempt, 5))) * random.uniform(0.85, 1.15)
+            print(f"JQL_GITHUB_NETWORK_ERROR {type(error).__name__} retry_in={delay:.1f}s", flush=True)
+            time.sleep(delay)
+    raise RuntimeError(f"GitHub API {method} {path}: retries exhausted")
 
 
 def get_queue(repo, branch, token):

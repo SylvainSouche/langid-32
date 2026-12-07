@@ -212,3 +212,44 @@ def test_jql_batch_scores_combined_input_then_splits_verified_shard_manifests(tm
         assert manifest["input_sha256"] == hashlib.sha256(input_path.read_bytes()).hexdigest()
         assert manifest["input_rows"] == manifest["scored_rows"] == 2
     assert not list((output_dir / "_work").rglob("batch-input.parquet"))
+
+
+def test_github_request_retries_transient_server_errors(monkeypatch):
+    import io
+    import urllib.error
+
+    calls = []
+
+    class Response(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def urlopen(req, timeout):
+        calls.append(req.full_url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, io.BytesIO(b"bad gateway"))
+        if len(calls) == 2:
+            raise urllib.error.URLError("connection reset")
+        return Response(b'{"ok": true}')
+
+    monkeypatch.setattr(queue.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(queue.time, "sleep", lambda _seconds: None)
+    assert queue.request("GET", "/x", "token") == (200, {"ok": True})
+    assert len(calls) == 3
+
+
+def test_github_request_still_returns_conflicts(monkeypatch):
+    import io
+    import urllib.error
+
+    def urlopen(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 409, "Conflict", {}, io.BytesIO(b"sha mismatch"))
+
+    monkeypatch.setattr(queue.urllib.request, "urlopen", urlopen)
+    status, _ = queue.request("PUT", "/x", "token", {"a": 1})
+    assert status == 409
