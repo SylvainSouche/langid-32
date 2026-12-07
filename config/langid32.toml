@@ -22,6 +22,18 @@ privacy_filter_before_quota = true
 reject_unregistered_sources = true
 seed = "langid-32-fineweb2-v1"
 # No override currently approved. Keys are source identifiers, then language.
+[acquisition.language_check]
+# Close-language agreement check in the candidate stage (src/langid32/language_check.py):
+# a sentence labelled with one of these languages is dropped when every detector names the
+# same *other* language of the group (Bokmål filed as Nynorsk and the reverse).
+# Only nb/nn: on Danish and Swedish the three detectors mostly flag correct sentences
+# (Danish read as Bokmål), so da and sv are left out (review of 2026-12-07).
+# Applied after the privacy screen and before source quotas. Models (about 3.7 GB) are
+# downloaded at pinned revisions and checked by SHA-256. Off in the debug and test profiles.
+enabled = true
+languages = ["nb", "nn"]
+detectors = ["glotlid-v4", "openlid-v3", "slide-fast"]
+
 [acquisition.source_language_overrides]
 # Example: "leipzig_news.hr" = 15000
 # Example: "common_voice_v22.is" = 18000

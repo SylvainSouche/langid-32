@@ -49,6 +49,38 @@ excluded from Leipzig News for every language. Because `hr` means standard Croat
 Bosnian/Croatian/Serbian continuum, Croatian also drops non-Croatian outlets (Dnevni avaz,
 SETimes editions other than Croatian) and FineWeb-2 pages on `.rs` domains.
 Croatian-language outlets in Bosnia and Herzegovina (Dnevni list, Radio Tomislavgrad) stay.
+
+### Close-language agreement check
+
+The candidate stage drops a Bokmål or Nynorsk sentence when three detectors all name the
+other of the two (`src/langid32/language_check.py`): Bokmål text in a Nynorsk source, or
+the reverse. It runs after the privacy screen and before source quotas, so a dropped
+sentence does not use up its source's quota. The candidate build report counts each case
+as `language_check_<label>_as_<detected>`.
+
+```toml
+[acquisition.language_check]
+enabled = true
+languages = ["nb", "nn"]
+detectors = ["glotlid-v4", "openlid-v3", "slide-fast"]
+```
+
+| Detector | Model | Licence |
+|---|---|---|
+| `glotlid-v4` | GlotLID v4 (cis-lmu), fastText, top-1 label | Apache-2.0 |
+| `openlid-v3` | OpenLID-v3 (HPLT), fastText, top-1 label | GPL-3.0 |
+| `slide-fast` | SLIDE-fast (ltg, University of Oslo), MLP over GlotLID v3 sentence vectors; no answer below 0.5 | Apache-2.0 |
+
+The models (about 3.7 GB) are downloaded from Hugging Face at pinned revisions, checked
+by SHA-256 and cached between runs. The detectors only decide which sentences to drop; no
+model output is published. The check is off in the debug and test profiles.
+
+On the release published 2026-12-07 the rule matched 461 nn sentences read as Bokmål
+(mostly Målfrid and Leipzig Wikipedia) and 304 nb sentences read as Nynorsk (mostly
+Leipzig News), out of about 25,000 each. A sample review found nearly all of them
+correctly flagged. The same rule applied to Danish and Swedish would mostly have removed
+correct sentences (Danish read as Bokmål, Swedish read as Danish or Bokmål), so those two
+languages are not checked.
 Note that the key `exclude = true` on a source rule means something else: the whole
 source is excluded by source policy.
 

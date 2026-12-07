@@ -386,6 +386,15 @@ jobs:
         with:
           python-version: "${{ steps.runtime.outputs.python_version }}"
       - run: python -m pip install -e . -r requirements-corpus.txt cryptography
+      - name: Install language-check dependencies (CPU only)
+        run: |
+          python -m pip install fasttext-wheel numpy huggingface_hub
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Cache language-check models (pinned revisions, checked by SHA-256)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: language-check-models-glotlid-e9592e0-openlid-6b95604-slide-742756a
       - uses: actions/download-artifact@v4
         with:
           pattern: "acquisition-*"

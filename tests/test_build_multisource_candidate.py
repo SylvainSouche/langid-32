@@ -88,3 +88,27 @@ def test_input_manifest_documents_encrypted_text_retention():
     source = SCRIPT.read_text(encoding="utf-8")
     assert '"acquisition_mode": "fresh upstream acquisition in this workflow run; successful source checkpoints are AES-256-GCM encrypted"' in source
     assert "candidate text removed before artifact upload" not in source
+
+
+def test_language_check_drops_before_source_quota(tmp_path):
+    from langid32.language_check import LanguageCheck
+
+    config = load_config()
+    config["acquisition"]["source_language_overrides"].update({"maalfrid2026.nn": 2})
+    rows = [_row("maalfrid2026", "nn", i) for i in range(4)]
+    rows[0]["text"] = "Dette er en setning skrevet på bokmål, ikke nynorsk."
+    rows[1]["text"] = "Dette er ei setning skriven på nynorsk, ikkje bokmål."
+    source = tmp_path / "input.jsonl"
+    destination = tmp_path / "normalized.jsonl"
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    answer = lambda texts: ["nb" if "skrevet" in t else None for t in texts]
+    check = LanguageCheck({"languages": ["nb", "nn"]},
+                          detectors={n: answer for n in ("glotlid-v4", "openlid-v3", "slide-fast")})
+
+    report = MODULE.normalize_file(source, destination, config=config, language_check=check)
+    retained = [json.loads(line)["text"] for line in destination.read_text(encoding="utf-8").splitlines()]
+
+    assert report["filtered_superseded_sources"]["language_check_nn_as_nb"] == 1
+    assert rows[0]["text"] not in retained
+    # The dropped sentence did not use up the quota of 2: the next rows fill it.
+    assert len(retained) == 2 and rows[1]["text"] in retained

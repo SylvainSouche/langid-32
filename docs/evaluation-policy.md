@@ -162,6 +162,8 @@ every corpus sentence to find labels that may be wrong:
 Only tools able to name a sentence's language vote on it; an "unknown" answer abstains.
 RoBERTo-v2 (bs/hr/sr) was tried and dropped: it leans to Serbian on plain Croatian text.
 NLLB calls many Chinese and Japanese sentences Cantonese and should not vote on zh or ja.
+The pipeline acts on one result of this review: the close-language agreement check for
+nb/nn ([configuration](configuration.md#close-language-agreement-check)).
 The `Export sentence provenance` workflow recovers each sentence's source URL or document
 id from the encrypted candidate checkpoint, for judging labels by where the text came from.
 

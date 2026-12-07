@@ -63,7 +63,9 @@ Both pools are sampled uniformly at random without replacement. Selection does n
 `hr` is standard Croatian, not the Bosnian/Croatian/Serbian continuum. Acquisition drops
 Croatian-labelled pages that are clearly not Croatian: Serbian (`.rs`) web pages in
 FineWeb-2, and non-Croatian outlets plus reader comments and forums in Leipzig News.
-`nb` and `nn` are Norwegian Bokmål and Nynorsk.
+`nb` and `nn` are Norwegian Bokmål and Nynorsk. Acquisition drops a
+Bokmål- or Nynorsk-labelled sentence when GlotLID v4, OpenLID-v3 and SLIDE all read it as the
+other written standard.
 
 ## Data layout
 
