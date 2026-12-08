@@ -1,0 +1,935 @@
+{
+ "basis": "frozen in-scope test split of round 2 (release a6bc1a9f, unchanged in round 3, d0051d6e); tools with thresholds tuned on its validation split",
+ "built": "2026-12-08",
+ "tools": [
+  "cld2",
+  "fasttext-lid176",
+  "glotlid-v4",
+  "langid-py",
+  "lingua",
+  "nllb-lid218",
+  "openlid-v2",
+  "openlid-v3"
+ ],
+ "rule": "detection-type: min(ambition, best tool - noise); false positive rate: max(budget, best tool + noise); noise = 95% half-width of the best tool's value",
+ "detection_rate": {
+  "ar": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9991,
+   "noise": 0.0012,
+   "n": 2232
+  },
+  "bg": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.9982,
+   "noise": 0.0018,
+   "n": 2206
+  },
+  "ca": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9987,
+   "noise": 0.0015,
+   "n": 2328
+  },
+  "cs": {
+   "target": 0.9744,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9803,
+   "noise": 0.0058,
+   "n": 2179
+  },
+  "da": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9939,
+   "noise": 0.0032,
+   "n": 2291
+  },
+  "de": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.9979,
+   "noise": 0.0018,
+   "n": 2371
+  },
+  "el": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "cld2",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 2247
+  },
+  "en": {
+   "target": 0.9893,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9929,
+   "noise": 0.0036,
+   "n": 2117
+  },
+  "es": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9972,
+   "noise": 0.0021,
+   "n": 2457
+  },
+  "et": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9947,
+   "noise": 0.003,
+   "n": 2259
+  },
+  "fi": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9991,
+   "noise": 0.0012,
+   "n": 2231
+  },
+  "fr": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9973,
+   "noise": 0.0021,
+   "n": 2264
+  },
+  "ga": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9971,
+   "noise": 0.0022,
+   "n": 2373
+  },
+  "hr": {
+   "target": 0.9545,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9625,
+   "noise": 0.0079,
+   "n": 2211
+  },
+  "hu": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 2256
+  },
+  "is": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 2539
+  },
+  "it": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9975,
+   "noise": 0.002,
+   "n": 2411
+  },
+  "ja": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "cld2",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 1509
+  },
+  "ko": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9972,
+   "noise": 0.0027,
+   "n": 1451
+  },
+  "lt": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9991,
+   "noise": 0.0013,
+   "n": 2214
+  },
+  "lv": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9983,
+   "noise": 0.0017,
+   "n": 2296
+  },
+  "mt": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9992,
+   "noise": 0.0012,
+   "n": 2370
+  },
+  "nb": {
+   "target": 0.9852,
+   "ambition": 0.99,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9894,
+   "noise": 0.0042,
+   "n": 2263
+  },
+  "nl": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9996,
+   "noise": 0.0008,
+   "n": 2318
+  },
+  "nn": {
+   "target": 0.9812,
+   "ambition": 0.99,
+   "best_tool": "openlid-v3",
+   "best_value": 0.9861,
+   "noise": 0.0049,
+   "n": 2228
+  },
+  "pl": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9991,
+   "noise": 0.0012,
+   "n": 2267
+  },
+  "pt": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9976,
+   "noise": 0.0021,
+   "n": 2118
+  },
+  "ro": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9953,
+   "noise": 0.0029,
+   "n": 2122
+  },
+  "ru": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "fasttext-lid176",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 2145
+  },
+  "sk": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9959,
+   "noise": 0.0027,
+   "n": 2185
+  },
+  "sl": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 2323
+  },
+  "sv": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9986,
+   "noise": 0.0016,
+   "n": 2177
+  },
+  "tr": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9979,
+   "noise": 0.0019,
+   "n": 2346
+  },
+  "zh": {
+   "target": 0.99,
+   "ambition": 0.99,
+   "best_tool": "cld2",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 925
+  }
+ },
+ "short_text_detection_rate": {
+  "ar": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 353
+  },
+  "bg": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9975,
+   "noise": 0.0049,
+   "n": 397
+  },
+  "ca": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9898,
+   "noise": 0.0099,
+   "n": 394
+  },
+  "cs": {
+   "target": 0.9199,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9434,
+   "noise": 0.0235,
+   "n": 371
+  },
+  "da": {
+   "target": 0.8967,
+   "ambition": 0.95,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9242,
+   "noise": 0.0275,
+   "n": 356
+  },
+  "de": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.9762,
+   "noise": 0.0206,
+   "n": 210
+  },
+  "el": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "cld2",
+   "best_value": 0.9967,
+   "noise": 0.0065,
+   "n": 302
+  },
+  "en": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "cld2",
+   "best_value": 0.9717,
+   "noise": 0.0141,
+   "n": 530
+  },
+  "es": {
+   "target": 0.9106,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9414,
+   "noise": 0.0309,
+   "n": 222
+  },
+  "et": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9954,
+   "noise": 0.0089,
+   "n": 219
+  },
+  "fi": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9924,
+   "noise": 0.0105,
+   "n": 264
+  },
+  "fr": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9818,
+   "noise": 0.0145,
+   "n": 329
+  },
+  "ga": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 153
+  },
+  "hr": {
+   "target": 0.6186,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.6882,
+   "noise": 0.0696,
+   "n": 170
+  },
+  "hu": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 335
+  },
+  "is": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 147
+  },
+  "it": {
+   "target": 0.898,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.93,
+   "noise": 0.0321,
+   "n": 243
+  },
+  "ja": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "cld2",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 783
+  },
+  "ko": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "cld2",
+   "best_value": 0.9945,
+   "noise": 0.0048,
+   "n": 908
+  },
+  "lt": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9924,
+   "noise": 0.0086,
+   "n": 395
+  },
+  "lv": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 1.0,
+   "noise": 0.0,
+   "n": 313
+  },
+  "mt": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9879,
+   "noise": 0.0137,
+   "n": 247
+  },
+  "nb": {
+   "target": 0.8172,
+   "ambition": 0.95,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.8622,
+   "noise": 0.045,
+   "n": 225
+  },
+  "nl": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9904,
+   "noise": 0.0108,
+   "n": 313
+  },
+  "nn": {
+   "target": 0.8831,
+   "ambition": 0.95,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9177,
+   "noise": 0.0346,
+   "n": 243
+  },
+  "pl": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9912,
+   "noise": 0.0122,
+   "n": 227
+  },
+  "pt": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9781,
+   "noise": 0.0141,
+   "n": 411
+  },
+  "ro": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9778,
+   "noise": 0.0124,
+   "n": 540
+  },
+  "ru": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.9982,
+   "noise": 0.0036,
+   "n": 551
+  },
+  "sk": {
+   "target": 0.936,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9577,
+   "noise": 0.0217,
+   "n": 331
+  },
+  "sl": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9767,
+   "noise": 0.0184,
+   "n": 258
+  },
+  "sv": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9915,
+   "noise": 0.0096,
+   "n": 351
+  },
+  "tr": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9845,
+   "noise": 0.0151,
+   "n": 258
+  },
+  "zh": {
+   "target": 0.95,
+   "ambition": 0.95,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.9948,
+   "noise": 0.0042,
+   "n": 1150
+  }
+ },
+ "false_positive_rate": {
+  "ar": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 5e-05,
+   "noise": 3e-05,
+   "n": 160054
+  },
+  "bg": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "cld2",
+   "best_value": 0.00023,
+   "noise": 7e-05,
+   "n": 160072
+  },
+  "ca": {
+   "target": 0.00103,
+   "budget": 0.001,
+   "best_tool": "lingua",
+   "best_value": 0.00089,
+   "noise": 0.00015,
+   "n": 159918
+  },
+  "cs": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "openlid-v2",
+   "best_value": 0.00082,
+   "noise": 0.00014,
+   "n": 160027
+  },
+  "da": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.00076,
+   "noise": 0.00014,
+   "n": 159963
+  },
+  "de": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00037,
+   "noise": 9e-05,
+   "n": 159965
+  },
+  "el": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "lingua",
+   "best_value": 4e-05,
+   "noise": 3e-05,
+   "n": 160114
+  },
+  "en": {
+   "target": 0.00101,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00087,
+   "noise": 0.00015,
+   "n": 158146
+  },
+  "es": {
+   "target": 0.00112,
+   "budget": 0.001,
+   "best_tool": "openlid-v3",
+   "best_value": 0.00096,
+   "noise": 0.00015,
+   "n": 159906
+  },
+  "et": {
+   "target": 0.00101,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00087,
+   "noise": 0.00014,
+   "n": 160116
+  },
+  "fi": {
+   "target": 0.00135,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00118,
+   "noise": 0.00017,
+   "n": 160102
+  },
+  "fr": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00036,
+   "noise": 9e-05,
+   "n": 159962
+  },
+  "ga": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.00036,
+   "noise": 9e-05,
+   "n": 160033
+  },
+  "hr": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00073,
+   "noise": 0.00013,
+   "n": 160200
+  },
+  "hu": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.0008,
+   "noise": 0.00014,
+   "n": 159960
+  },
+  "is": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00066,
+   "noise": 0.00013,
+   "n": 159850
+  },
+  "it": {
+   "target": 0.00173,
+   "budget": 0.001,
+   "best_tool": "lingua",
+   "best_value": 0.00154,
+   "noise": 0.00019,
+   "n": 159913
+  },
+  "ja": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "openlid-v3",
+   "best_value": 0.00013,
+   "noise": 6e-05,
+   "n": 160062
+  },
+  "ko": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "lingua",
+   "best_value": 0.0,
+   "noise": 0.0,
+   "n": 160157
+  },
+  "lt": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00074,
+   "noise": 0.00013,
+   "n": 159966
+  },
+  "lv": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.00073,
+   "noise": 0.00013,
+   "n": 159970
+  },
+  "mt": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "lingua",
+   "best_value": 0.0,
+   "noise": 0.0,
+   "n": 159953
+  },
+  "nb": {
+   "target": 0.00108,
+   "budget": 0.001,
+   "best_tool": "openlid-v3",
+   "best_value": 0.00093,
+   "noise": 0.00015,
+   "n": 160073
+  },
+  "nl": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "openlid-v3",
+   "best_value": 0.00064,
+   "noise": 0.00012,
+   "n": 159948
+  },
+  "nn": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.00078,
+   "noise": 0.00014,
+   "n": 160132
+  },
+  "pl": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "openlid-v3",
+   "best_value": 0.00082,
+   "noise": 0.00014,
+   "n": 160142
+  },
+  "pt": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "lingua",
+   "best_value": 0.00071,
+   "noise": 0.00013,
+   "n": 160061
+  },
+  "ro": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.00085,
+   "noise": 0.00014,
+   "n": 159883
+  },
+  "ru": {
+   "target": 0.00131,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00114,
+   "noise": 0.00017,
+   "n": 159935
+  },
+  "sk": {
+   "target": 0.00107,
+   "budget": 0.001,
+   "best_tool": "openlid-v2",
+   "best_value": 0.00092,
+   "noise": 0.00015,
+   "n": 160082
+  },
+  "sl": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "cld2",
+   "best_value": 0.00039,
+   "noise": 0.0001,
+   "n": 160001
+  },
+  "sv": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "fasttext-lid176",
+   "best_value": 0.00071,
+   "noise": 0.00013,
+   "n": 160108
+  },
+  "tr": {
+   "target": 0.0019,
+   "budget": 0.001,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.00169,
+   "noise": 0.0002,
+   "n": 159970
+  },
+  "zh": {
+   "target": 0.001,
+   "budget": 0.001,
+   "best_tool": "cld2",
+   "best_value": 6e-05,
+   "noise": 4e-05,
+   "n": 158622
+  }
+ },
+ "pair_accuracy": {
+  "ca/pt": {
+   "target": 0.98,
+   "ambition": 0.98,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9936,
+   "noise": 0.0023,
+   "n": 4446
+  },
+  "cs/sk": {
+   "target": 0.9727,
+   "ambition": 0.98,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9772,
+   "noise": 0.0044,
+   "n": 4364
+  },
+  "da/nb": {
+   "target": 0.9721,
+   "ambition": 0.98,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9765,
+   "noise": 0.0044,
+   "n": 4554
+  },
+  "da/sv": {
+   "target": 0.98,
+   "ambition": 0.98,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9881,
+   "noise": 0.0032,
+   "n": 4468
+  },
+  "es/ca": {
+   "target": 0.98,
+   "ambition": 0.98,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9891,
+   "noise": 0.0029,
+   "n": 4785
+  },
+  "es/pt": {
+   "target": 0.9796,
+   "ambition": 0.98,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9833,
+   "noise": 0.0037,
+   "n": 4575
+  },
+  "hr/sl": {
+   "target": 0.9594,
+   "ambition": 0.98,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9648,
+   "noise": 0.0054,
+   "n": 4534
+  },
+  "nb/nn": {
+   "target": 0.9688,
+   "ambition": 0.98,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9735,
+   "noise": 0.0047,
+   "n": 4491
+  },
+  "nb/sv": {
+   "target": 0.98,
+   "ambition": 0.98,
+   "best_tool": "glotlid-v4",
+   "best_value": 0.9847,
+   "noise": 0.0036,
+   "n": 4440
+  },
+  "ru/bg": {
+   "target": 0.98,
+   "ambition": 0.98,
+   "best_tool": "nllb-lid218",
+   "best_value": 0.9877,
+   "noise": 0.0033,
+   "n": 4351
+  },
+  "zh/ja": {
+   "target": 0.98,
+   "ambition": 0.98,
+   "best_tool": "lingua",
+   "best_value": 0.9967,
+   "noise": 0.0023,
+   "n": 2434
+  }
+ },
+ "single_language_exact_match": {
+  "target": 0.98,
+  "ambition": 0.98,
+  "best_tool": "glotlid-v4",
+  "best_value": 0.9846,
+  "noise": 0.0008,
+  "n": 88254
+ }
+}

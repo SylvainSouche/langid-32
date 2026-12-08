@@ -483,8 +483,15 @@ out_of_scope_detection_min = 0.95
 out_of_scope_held_out_detection_min = 0.80
 names_only_rejection_min = 0.95
 names_injected_exact_match_min = 0.95
-# Reported, not blocking.
+# Short text: reported only without per-language targets; blocking with them.
 short_text_detection_rate_min = 0.95
+# Every close pair of [evaluation].confusion_pairs, capped per pair like the others.
+pair_accuracy_min = 0.98
+# Per-language targets (decided 2026-12-08, docs/models/objectives.md): each value above is
+# an ambition, capped per language and per close pair at the best existing tool on the same
+# test split minus measurement noise (scripts/build_targets.py). When set, this file
+# replaces the global detection, short-text, false-positive, exact-match and pair targets.
+per_language_file = "config/targets-per-language.json"
 
 [evaluation.out_of_corpus]
 wikipedia_article = "Wikipedia"

@@ -59,7 +59,7 @@ def test_targets_fail_on_the_toy_report():
     checks = check_targets(_toy_report(), load_config()["evaluation"]["targets"])
     names = {c["criterion"]: c for c in checks}
     assert not names["false_positive_rate[nn]"]["passed"]
-    assert names["short_text_detection_rate[nn]"]["blocking"] is False
+    assert names["short_text_detection_rate[nn]"]["blocking"] is True   # per-language targets in use
     assert not accepted(checks)
 
 

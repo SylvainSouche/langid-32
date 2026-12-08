@@ -304,7 +304,10 @@ def validate_evaluation_policy(config: dict[str, Any]) -> None:
     if not edges or edges != sorted(set(edges)) or edges[0] < 1:
         raise ValueError("evaluation.length_bucket_edges must be increasing positive integers")
     for name, value in evaluation.get("targets", {}).items():
-        if name == "detection_min_characters":
+        if name == "per_language_file":
+            if not (Path(__file__).resolve().parents[2] / str(value)).is_file() and not Path(str(value)).is_file():
+                raise ValueError(f"evaluation.targets.per_language_file not found: {value}")
+        elif name == "detection_min_characters":
             if int(value) < 1:
                 raise ValueError("evaluation.targets.detection_min_characters must be positive")
         elif not 0.0 <= float(value) <= 1.0:

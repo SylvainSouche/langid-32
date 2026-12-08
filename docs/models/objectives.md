@@ -31,24 +31,61 @@ the [evaluation policy](../evaluation-policy.md).
 Measured once on the frozen test split. The values are in `[evaluation.targets]` of
 `config/langid32.toml`.
 
-| # | Criterion | Target | Blocking |
+| # | Criterion | Target (ambition) | Blocking |
 |---|---|---|---|
-| T1 | Detection rate, every language, sentences ≥ 50 characters | ≥ 99% | yes |
-| T2 | False positive rate, every language | ≤ 0.1% | yes |
-| T3 | Single-language exact match (right language, nothing else) | ≥ 98% | yes |
+| T1 | Detection rate, every language, sentences ≥ 50 characters | ≥ 99%, per language* | yes |
+| T2 | False positive rate, every language | ≤ 0.1%, per language* | yes |
+| T3 | Single-language exact match (right language, nothing else) | ≥ 98%* | yes |
 | T4 | 2-language mixes: languages detected | ≥ 95% | yes |
 | T5 | 2-language mixes: exact set | ≥ 85% | yes |
 | T6 | 3-, 4- and 5-language mixes: languages detected | ≥ 90% each | yes |
-| T7 | nb/nn pair accuracy | ≥ 90% | yes |
+| T7 | Pair accuracy, every close pair (nb/nn, da/nb, cs/sk, hr/sl, ...) | ≥ 98%, per pair* | yes |
 | T8 | `other` detected, out-of-scope languages seen in training | ≥ 95% | yes* |
 | T9 | `other` detected, out-of-scope languages never seen | ≥ 80% | yes* |
 | T10 | Name-only fragments: nothing detected | ≥ 95% | yes* |
 | T11 | Sentences with 1–2 foreign names inserted: exact match | ≥ 95% | yes* |
-| R1 | Detection rate, sentences of 20–49 characters | ≥ 95% | reported |
+| T12 | Detection rate, sentences under 50 characters | ≥ 95%, per language* | yes |
 | R2 | Other close pairs, calibration, by source, by length, first 20/50 characters | — | reported |
 
-\* For models trained with the out-of-scope set and augmentation, which is the case from
-the 2026-12-07 release on.
+T8–T11 apply to models trained with the out-of-scope set and augmentation, which is the case
+from the 2026-12-07 release on.
+
+\* **Per language, capped at the best existing tool** (decided 2026-12-08). Demanding 99%
+where the best tool in the world reaches 96% says nothing about our models. So each starred
+value is an ambition, and the target actually applied to a language (or pair) is
+
+- detection, short text, exact match, pairs: **min(ambition, best tool − noise)**
+- false positives: **max(0.1%, best tool + noise)**
+
+"Best tool" is the best value any of eight tools reaches on that cell (GlotLID v4, OpenLID
+v3 and v2, NLLB-218, fastText lid.176, CLD2, langid.py, Lingua), each with thresholds tuned
+on our validation split by the same rule as our models. "Noise" is the 95% half-width of
+that value, so sampling noise alone never fails a model. The values are in
+`config/targets-per-language.json`, built by `scripts/build_targets.py` from the frozen test
+split of round 2 (unchanged in round 3). Where the ambition is lower than the best tool, the
+ambition applies: matching the tools is the floor of "better", not the goal.
+
+Where the cap applies (2026-12-08):
+
+| Measure | Languages capped below the ambition |
+|---|---|
+| Detection, ≥ 50 characters (99%) | hr 95.5, cs 97.4, nn 98.1, nb 98.5, en 98.9 |
+| Detection, < 50 characters (95%) | hr 61.9, nb 81.7, nn 88.3, da 89.7, it 89.8, es 91.1, cs 92.0, sk 93.6 |
+| False positives (0.1%) | tr 0.19, it 0.17, fi 0.14, ru 0.13, es 0.11, nb 0.11, sk 0.11, ca, en, et 0.10 |
+| Pair accuracy (98%) | hr/sl 95.9, nb/nn 96.9, da/nb 97.2, cs/sk 97.3, es/pt 98.0 |
+
+The best value comes from different tools in different cells (GlotLID for hr, NLLB for
+nb/nn, OpenLID-v3 for nn), so meeting every target means beating the best of eight tools on
+each measure, a stricter bar than beating any one of them.
+
+Mixed-language text (T4–T6), names (T10, T11) and out-of-scope rejection (T8, T9) keep
+absolute targets: the tools are not built for them, so they give no meaningful cap.
+
+**Known limit of the pair measure.** A sentence correct in both Bokmål and Nynorsk is
+labelled with one of them, and pair accuracy counts "both detected" as an error. The
+model itself is allowed to say both (its scores are independent); the measure is not yet.
+Scoring it fairly needs to know which test sentences are valid in both standards, e.g.
+from the Bokmål and Nynorsk word lists of Norsk ordbank.
 
 ### Comparative goals (proposed)
 
@@ -128,7 +165,7 @@ for us alone: whatever value is used is applied to every model in the comparison
 
 | Date | Target | Old → new | Evidence |
 |---|---|---|---|
-| — | — | — | No change yet. |
+| 2026-12-08 | T1, T2, T3, T7, T12 (was R1) | Fixed values → per-language ambition capped at the best tool on the same split (see above); all close pairs and short text become blocking | Eight tools scored on the round-2 test split; the user's decision that a target above the best tool in class is meaningless. The leeway bands above no longer apply to the starred targets. |
 
 ## What happens when a model falls short
 
