@@ -6,6 +6,9 @@ same code serves validation during training, the frozen test split and out-of-co
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 
 OTHER = "other"
@@ -103,7 +106,9 @@ def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str
             "detection_rate": _rate(predicted[long_rows, j].sum(), long_rows.sum()),
             "detection_support": int(long_rows.sum()),
             "short_text_detection_rate": _rate(predicted[short_rows, j].sum(), short_rows.sum()),
+            "short_text_support": int(short_rows.sum()),
             "false_positive_rate": _rate(fp, negatives.sum()),
+            "false_positive_support": int(negatives.sum()),
             "single_language_exact_match": _rate(exact[rows].sum(), rows.sum()),
             "f1": float(_f1(np.array([tp], float), np.array([fp], float), np.array([fn], float))[0]),
         }
@@ -207,6 +212,17 @@ def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str
     }
 
 
+def load_language_targets(targets: dict) -> dict | None:
+    """Per-language targets (scripts/build_targets.py) named by targets.per_language_file."""
+    name = targets.get("per_language_file")
+    if not name:
+        return None
+    path = Path(name)
+    if not path.is_absolute():
+        path = Path(__file__).resolve().parents[2] / path
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def check_targets(result: dict, targets: dict) -> list[dict]:
     """Compare a test report with the acceptance targets; one row per criterion."""
     checks = []
@@ -216,23 +232,30 @@ def check_targets(result: dict, targets: dict) -> list[dict]:
                        "passed": bool(passed) if value is not None else False,
                        "blocking": blocking})
 
+    per = load_language_targets(targets)
+
+    def own(measure, key, default):
+        entry = (per.get(measure) or {}).get(key) if per else None
+        return entry["target"] if entry else default
+
     languages = result["per_language"]
     for language, item in languages.items():
         fpr = item["false_positive_rate"]
-        add(f"false_positive_rate[{language}]", fpr, f"<= {targets['false_positive_rate_max']}",
-            fpr is not None and fpr <= targets["false_positive_rate_max"])
+        limit = own("false_positive_rate", language, targets["false_positive_rate_max"])
+        add(f"false_positive_rate[{language}]", fpr, f"<= {limit}", fpr is not None and fpr <= limit)
         if language == OTHER:
             continue   # "other" has its own detection criteria below
         rate = item["detection_rate"]
-        add(f"detection_rate[{language}]", rate, f">= {targets['detection_rate_min']}",
-            rate is not None and rate >= targets["detection_rate_min"])
+        floor = own("detection_rate", language, targets["detection_rate_min"])
+        add(f"detection_rate[{language}]", rate, f">= {floor}", rate is not None and rate >= floor)
         short = item["short_text_detection_rate"]
-        add(f"short_text_detection_rate[{language}]", short,
-            f">= {targets['short_text_detection_rate_min']}",
-            short is not None and short >= targets["short_text_detection_rate_min"], blocking=False)
+        floor = own("short_text_detection_rate", language, targets["short_text_detection_rate_min"])
+        add(f"short_text_detection_rate[{language}]", short, f">= {floor}",
+            short is not None and short >= floor, blocking=bool(per))
     value = result["single_language_exact_match"]
-    add("single_language_exact_match", value, f">= {targets['single_language_exact_match_min']}",
-        value is not None and value >= targets["single_language_exact_match_min"])
+    entry = (per or {}).get("single_language_exact_match")
+    floor = entry["target"] if entry else targets["single_language_exact_match_min"]
+    add("single_language_exact_match", value, f">= {floor}", value is not None and value >= floor)
     mix2 = result["mixes"].get("2", {})
     add("mix2_language_recall", mix2.get("language_recall"), f">= {targets['mix2_language_recall_min']}",
         (mix2.get("language_recall") or 0) >= targets["mix2_language_recall_min"])
@@ -242,9 +265,14 @@ def check_targets(result: dict, targets: dict) -> list[dict]:
         recall = result["mixes"].get(cardinality, {}).get("language_recall")
         add(f"mix{cardinality}_language_recall", recall, f">= {targets['mix3to5_language_recall_min']}",
             (recall or 0) >= targets["mix3to5_language_recall_min"])
-    pair = result["confusion_pairs"].get("nb/nn", {}).get("pair_accuracy")
-    add("nb_nn_pair_accuracy", pair, f">= {targets['nb_nn_pair_accuracy_min']}",
-        (pair or 0) >= targets["nb_nn_pair_accuracy_min"])
+    if per and per.get("pair_accuracy"):
+        for name, entry in per["pair_accuracy"].items():
+            pair = result["confusion_pairs"].get(name, {}).get("pair_accuracy")
+            add(f"pair_accuracy[{name}]", pair, f">= {entry['target']}", (pair or 0) >= entry["target"])
+    else:
+        pair = result["confusion_pairs"].get("nb/nn", {}).get("pair_accuracy")
+        add("nb_nn_pair_accuracy", pair, f">= {targets['nb_nn_pair_accuracy_min']}",
+            (pair or 0) >= targets["nb_nn_pair_accuracy_min"])
     oos = result.get("out_of_scope")
     if oos and "out_of_scope_detection_min" in targets:
         add("out_of_scope_detection", oos["seen"]["other_detected"],
@@ -277,7 +305,8 @@ READINESS_GROUPS = {
     "mix2_recall": "mix2_language_recall",
     "mix2_exact_set": "mix2_exact_set",
     "mix3to5_recall": ("mix3_language_recall", "mix4_language_recall", "mix5_language_recall"),
-    "nb_nn": "nb_nn_pair_accuracy",
+    "close_pairs": ("nb_nn_pair_accuracy", "pair_accuracy["),
+    "short_text": "short_text_detection_rate[",   # blocking only with per-language targets
     "out_of_scope": ("out_of_scope_detection", "out_of_scope_held_out_detection"),
     "names": ("names_only_rejection", "names_injected_exact_match"),
 }
@@ -309,7 +338,7 @@ def readiness(checks: list[dict]) -> dict:
         prefixes = (prefixes,) if isinstance(prefixes, str) else prefixes
         credits = [criterion_credit(c["value"], c["target"]) for c in checks
                    if c["blocking"] and c["criterion"].startswith(prefixes)]
-        if not credits and group in ("out_of_scope", "names"):
-            continue   # models trained without out-of-scope data or augmentation
+        if not credits and group in ("out_of_scope", "names", "short_text"):
+            continue   # no out-of-scope data or augmentation; short text not blocking
         groups[group] = 100.0 * float(np.mean(credits)) if credits else 0.0
     return {"score": float(np.mean(list(groups.values()))), "groups": groups}

@@ -100,4 +100,32 @@ def test_criterion_credit_and_readiness():
               {"criterion": "short_text_detection_rate[en]", "value": 0.0, "target": ">= 0.95", "blocking": False}]
     result = readiness(checks)
     assert result["groups"]["detection"] == 100.0
-    assert result["groups"]["nb_nn"] == 0.0   # missing group counts as not met
+    assert result["groups"]["close_pairs"] == 0.0   # missing group counts as not met
+    assert "short_text" not in result["groups"]   # reported only, so not part of the score
+
+
+def test_per_language_targets_replace_global_ones(tmp_path):
+    import json
+    from langid32.evaluation import check_targets
+
+    per = {"detection_rate": {"nb": {"target": 0.93}}, "short_text_detection_rate": {"nb": {"target": 0.70}},
+           "false_positive_rate": {"fi": {"target": 0.004}},
+           "pair_accuracy": {"nb/nn": {"target": 0.92}}, "single_language_exact_match": {"target": 0.97}}
+    path = tmp_path / "targets.json"
+    path.write_text(json.dumps(per))
+    targets = {"detection_rate_min": 0.99, "false_positive_rate_max": 0.001, "short_text_detection_rate_min": 0.95,
+               "single_language_exact_match_min": 0.98, "mix2_language_recall_min": 0.95,
+               "mix2_exact_set_min": 0.85, "mix3to5_language_recall_min": 0.9, "nb_nn_pair_accuracy_min": 0.9,
+               "per_language_file": str(path)}
+    result = {"per_language": {
+                  "nb": {"false_positive_rate": 0.0005, "detection_rate": 0.94, "short_text_detection_rate": 0.72},
+                  "fi": {"false_positive_rate": 0.003, "detection_rate": 0.985, "short_text_detection_rate": 0.9}},
+              "single_language_exact_match": 0.975, "mixes": {},
+              "confusion_pairs": {"nb/nn": {"pair_accuracy": 0.91}}}
+    checks = {c["criterion"]: c for c in check_targets(result, targets)}
+    assert checks["detection_rate[nb]"]["passed"]                 # 0.94 >= its own 0.93
+    assert not checks["detection_rate[fi]"]["passed"]             # no own target: global 0.99
+    assert checks["false_positive_rate[fi]"]["passed"]            # 0.003 <= its own 0.004
+    assert checks["short_text_detection_rate[nb]"]["blocking"]    # blocking once per-language
+    assert checks["single_language_exact_match"]["passed"]
+    assert not checks["pair_accuracy[nb/nn]"]["passed"] and "nb_nn_pair_accuracy" not in checks
