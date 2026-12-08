@@ -1,6 +1,7 @@
 """Build, load and run the three model routes on raw text."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,9 @@ SCORE_BATCH_BYTES = 65536
 
 
 def pick_device(requested: str | None = None) -> torch.device:
+    """The requested device, else LANGID32_DEVICE, else CUDA, MPS or CPU, whichever is available."""
+    if requested in (None, "", "auto"):
+        requested = os.environ.get("LANGID32_DEVICE")
     if requested not in (None, "", "auto"):
         return torch.device(requested)
     if torch.cuda.is_available():

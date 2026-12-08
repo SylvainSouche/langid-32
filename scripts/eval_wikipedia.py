@@ -3,7 +3,8 @@
 
 Article titles come from the English article's language links. Each article's plain text
 and revision ID are cached in --cache-dir, so later runs score exactly the same text
-(pass --refresh to fetch current revisions). Sentences found in the training corpus are
+(pass --refresh to fetch current revisions); Wikipedia is contacted only for articles not
+cached yet, so a complete cache runs offline. Sentences found in the training corpus are
 removed before scoring. Wikipedia text is CC BY-SA 4.0; it is used here only as test data.
 """
 from __future__ import annotations
@@ -87,7 +88,7 @@ def main():
     out_scope = list(settings["out_of_scope_languages"])
     domains = dict(settings.get("wikipedia_domains", {}))
     minimum = int(settings["minimum_sentence_characters"])
-    titles = article_titles(settings["wikipedia_source_wiki"], settings["wikipedia_article"])
+    titles: dict[str, str] | None = None   # asked of Wikipedia only for an article not cached yet
     known = corpus_hashes(args.corpus_dir)
     models = {}
     for path in args.checkpoints:
@@ -97,8 +98,11 @@ def main():
     report = {"article": settings["wikipedia_article"], "models": list(models), "languages": {}}
     for language in in_scope + out_scope:
         domain = domains.get(language, language)
-        title = titles.get(language) or titles.get(domain)
-        if title is None:
+        cached = (args.cache_dir / f"{language}.json").is_file() and not args.refresh
+        if not cached and titles is None:
+            titles = article_titles(settings["wikipedia_source_wiki"], settings["wikipedia_article"])
+        title = None if cached else titles.get(language) or titles.get(domain)
+        if not cached and title is None:
             report["languages"][language] = {"scope": "in" if language in in_scope else "out",
                                              "error": "no language link", "sentence_count": 0, "sentences": {}}
             continue
