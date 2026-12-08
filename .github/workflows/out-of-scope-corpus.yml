@@ -32,9 +32,9 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 12
       matrix:
-        chunk: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
+        chunk: ["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

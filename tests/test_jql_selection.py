@@ -20,6 +20,7 @@ def _config():
  c=load_config(ROOT/"config/langid32.toml"); c["project"]["languages"]=["fr"]
  c["candidate"]["selection"]["first_pool_per_language"]=6
  c["candidate"]["selection"]["second_pool_per_language"]=6
+ c["candidate"]["selection"].pop("train_extra",None)
  return c
 
 def _input(path,n=24):
@@ -53,3 +54,21 @@ def test_selection_fails_if_second_pool_cannot_be_filled(tmp_path):
  try: SELECT.run_selection(src,tmp_path/"out",_config())
  except SystemExit as exc: assert "cannot fill both pools" in str(exc)
  else: raise AssertionError("selection must fail rather than underfill")
+
+def test_train_extra_adds_unused_rows_and_keeps_two_pools(tmp_path):
+ src=tmp_path/"pool.parquet"; _input(src); base=tmp_path/"base"; extra=tmp_path/"extra"
+ SELECT.run_selection(src,base,_config(),"1")
+ c=_config(); c["candidate"]["selection"]["train_extra"]={"languages":{"fr":5},"seed":"extra-v1"}
+ m=SELECT.run_selection(src,extra,c,"1")
+ x=pd.read_parquet(base/"fr.parquet"); y=pd.read_parquet(extra/"fr.parquet")
+ assert len(y)==17 and y.id.is_unique and m["languages"]["fr"]["train_extra_rows"]==5
+ two=y[y.selection_pool!="third_train_extra"].sort_values("id").reset_index(drop=True)
+ pd.testing.assert_frame_equal(two,x.sort_values("id").reset_index(drop=True))   # pools unchanged
+ assert set(y[y.selection_pool=="third_train_extra"].id).isdisjoint(set(x.id))
+
+def test_train_extra_fails_when_too_few_unused_rows(tmp_path):
+ src=tmp_path/"pool.parquet"; _input(src); c=_config()
+ c["candidate"]["selection"]["train_extra"]={"languages":{"fr":13}}
+ try: SELECT.run_selection(src,tmp_path/"out",c)
+ except SystemExit as exc: assert "unused" in str(exc)
+ else: raise AssertionError("must fail rather than underfill the extra pool")

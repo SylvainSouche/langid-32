@@ -137,7 +137,7 @@ jobs:
           for lang,item in m["languages"].items():
               profile=os.environ["SELECTION_PROFILE"]
               expected=20 if profile=="test" else 2000 if profile=="debug" else 30000
-              assert item["selected_rows"]==expected, (lang,item["selected_rows"])
+              assert item["selected_rows"]==expected+item.get("train_extra_rows",0), (lang,item["selected_rows"])
               assert Path("selection-work/out/languages",item["file"]).is_file()
           print(json.dumps({"languages":len(m["languages"]),"total_rows":sum(x["selected_rows"] for x in m["languages"].values()),"source_scoring_run_id":m["source_scoring_run_id"]},indent=2))
           PY

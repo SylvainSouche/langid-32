@@ -148,6 +148,11 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
         raise ValueError("The second pool must be proportional to candidates remaining after the first pool")
     if selection.get("sampling") != "uniform_without_replacement" or not selection.get("seed"):
         raise ValueError("Selection must use seeded uniform sampling without replacement")
+    extra = selection.get("train_extra", {})
+    if extra:
+        unknown = set(extra.get("languages", {})) - set(config["project"]["languages"])
+        if unknown or any(int(n) <= 0 for n in extra.get("languages", {}).values()):
+            raise ValueError(f"train_extra must give positive row counts for project languages: {sorted(unknown)}")
     if jql.get("final_selection_requires_user_approval") is not True or balance.get("enabled") is not False:
         raise ValueError("Selection remains a separate approved action; legacy source-share balancing stays disabled")
     if float(balance.get("preferred_share", -1)) != 0.30 or float(balance.get("hard_max_share", -1)) != 0.50:

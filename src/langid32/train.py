@@ -26,6 +26,8 @@ from .models import parameter_count
 from .settings import load_config
 from .training_data import AUGMENTED_SOURCES
 
+OTHER = "other"
+
 HYPER_KEYS = ("max_bytes", "ngram_buckets", "embedding_dimension", "dimension", "layers",
               "heads", "feedforward_dimension", "dropout")
 
@@ -129,6 +131,47 @@ def limit_per_language(rows: Rows, cap: int, fraction: float, seed: int) -> Rows
     return rows.take(sorted(kept))
 
 
+def short_crops(rows: Rows, share: float, min_chars: int, max_chars: int, rng: random.Random) -> Rows:
+    """Short excerpts of single-language training rows, drawn afresh every epoch.
+
+    ``share`` x len(rows) excerpts of min_chars..max_chars characters keep their row's labels.
+    In text with spaces an excerpt starts at a word and is cut back to the last whole word
+    (never below min_chars); otherwise (Chinese, Japanese) it is cut at characters. Name-only
+    and other augmented rows are not cropped.
+    """
+    if share <= 0:
+        return Rows([], np.zeros((0, rows.labels.shape[1]), dtype=np.int8), [], [])
+    single = (rows.labels == 1).sum(1) == 1
+    eligible = [i for i in np.flatnonzero(single).tolist()
+                if len(rows.texts[i]) > min_chars and rows.sources[i] not in AUGMENTED_SOURCES]
+    if not eligible:
+        return Rows([], np.zeros((0, rows.labels.shape[1]), dtype=np.int8), [], [])
+    chosen = [eligible[rng.randrange(len(eligible))] for _ in range(round(share * len(rows)))]
+    texts, ids = [], []
+    for i in chosen:
+        text = rows.texts[i]
+        length = rng.randint(min_chars, min(max_chars, len(text) - 1))
+        if " " in text:
+            starts = [0] + [k + 1 for k, c in enumerate(text) if c == " " and k + 1 + min_chars <= len(text)]
+            start = rng.choice(starts)
+            end = start + length
+            if end < len(text) and text[end] != " ":   # mid-word: back to the last whole word,
+                back = text.rfind(" ", start, end)     # or on to the end of this one if that fits
+                forward = text.find(" ", end)
+                forward = len(text) if forward < 0 else forward
+                if back - start >= min_chars:
+                    end = back
+                elif forward - start <= max_chars:
+                    end = forward
+            piece = text[start:end]
+        else:
+            start = rng.randint(0, len(text) - length)
+            piece = text[start:start + length]
+        texts.append(piece.strip())
+        ids.append(f"crop:{rows.ids[i]}")
+    return Rows(texts, rows.labels[chosen], ids, ["short_crop"] * len(chosen))
+
+
 def length_bucketed_batches(texts: list[str], batch_size: int, rng: random.Random,
                             chunk_batches: int = 50, max_batch_bytes: int = 0,
                             max_bytes: int = 0) -> list[list[int]]:
@@ -189,6 +232,9 @@ def train(args):
     min_delta = float(_option(args, "min_delta", 0.001))
     fresh = bool(_option(args, "fresh_mixing", True))
     mix_share = float(_option(args, "mix_share", 0.30))
+    crop_share = float(_option(args, "short_crop_share", 0.0))
+    crop_bounds = (int(_option(args, "short_crop_min_characters", 10)),
+                   int(_option(args, "short_crop_max_characters", 60)))
     schedule = str(_option(args, "schedule", "constant"))
     warmup_steps = int(_option(args, "warmup_steps", 0))
     target_fpr = float(_option(args, "target_fpr", 0.001))
@@ -223,7 +269,15 @@ def train(args):
         if ((row_labels == 1).sum() == 1 and not (row_labels < 0).any()
                 and source not in AUGMENTED_SOURCES and is_mixable(text, *bounds)):
             pools[classes[int(row_labels.argmax())]].append({"text": text, "id": row_id})
-    mixes_per_epoch = round(len(train_mono) * mix_share / (1.0 - mix_share)) if mix_share > 0 else 0
+    # Out-of-scope rows: at most other_rows_per_epoch of them per epoch, drawn afresh each time,
+    # so a large "other" set keeps its share of the epoch while every row is still used.
+    other_cap = int(_option(args, "other_rows_per_epoch", 0))
+    is_other = (train_mono.labels[:, classes.index(OTHER)] == 1) if OTHER in classes else np.zeros(len(train_mono), bool)
+    other_rows = train_mono.take(np.flatnonzero(is_other))
+    base_rows = train_mono.take(np.flatnonzero(~is_other))
+    other_per_epoch = min(len(other_rows), other_cap) if other_cap > 0 else len(other_rows)
+    mono_per_epoch = len(base_rows) + other_per_epoch
+    mixes_per_epoch = round(mono_per_epoch * mix_share / (1.0 - mix_share)) if mix_share > 0 else 0
     counts = per_anchor_counts(max(1, round(mixes_per_epoch / len(classes))), shares) if mixes_per_epoch else {}
 
     valid_texts, valid_labels, valid_lengths, valid_sources = valid.texts, valid.labels, valid.lengths, valid.sources
@@ -231,7 +285,8 @@ def train(args):
     optimizer = torch.optim.AdamW(model.parameters(), lr=float(args.learning_rate))
     batch_size = int(args.batch_size)
     max_batch_bytes = int(_option(args, "max_batch_bytes", 0))
-    steps_per_epoch = math.ceil((len(train_mono) + (mixes_per_epoch if fresh else len(fixed_train_mixes))) / batch_size)
+    steps_per_epoch = math.ceil((mono_per_epoch * (1 + crop_share)
+                                 + (mixes_per_epoch if fresh else len(fixed_train_mixes))) / batch_size)
     scheduler = make_scheduler(optimizer, schedule, warmup_steps, max_epochs * steps_per_epoch)
 
     output = Path(args.output)
@@ -247,7 +302,13 @@ def train(args):
                               split="train", seed_tag=f"{seed}:{epoch}"), len(classes))
         else:
             epoch_mixes = fixed_train_mixes
-        epoch_rows = Rows.concat(train_mono, epoch_mixes)
+        if other_per_epoch < len(other_rows):
+            pick = random.Random(seed * 1000 + epoch + 700).sample(range(len(other_rows)), other_per_epoch)
+            epoch_mono = Rows.concat(base_rows, other_rows.take(sorted(pick)))
+        else:
+            epoch_mono = train_mono
+        epoch_crops = short_crops(epoch_mono, crop_share, *crop_bounds, random.Random(seed * 1000 + epoch + 500))
+        epoch_rows = Rows.concat(epoch_mono, epoch_mixes, epoch_crops)
         model.train()
         loss_sum, batches = 0.0, 0
         for batch in length_bucketed_batches(epoch_rows.texts, batch_size, random.Random(seed + epoch),
@@ -276,6 +337,7 @@ def train(args):
         if schedule == "plateau":
             scheduler.step(score)
         row = {"epoch": epoch, "train_rows": len(epoch_rows), "train_mixes": len(epoch_mixes),
+               "train_short_crops": len(epoch_crops), "train_other_rows": other_per_epoch,
                "train_loss": loss_sum / max(1, batches), "validation_loss": valid_loss,
                "validation_macro_f1": score,
                "validation_macro_f1_default_threshold": macro_f1(scores, valid_labels, default_threshold),
@@ -308,7 +370,9 @@ def train(args):
         "device": str(device), "parameter_count": parameter_count(model),
         "parameter_bytes_fp32": parameter_count(model) * 4,
         "train_single_language_rows": len(train_mono), "train_mixes_per_epoch": len(epoch_mixes),
-        "fresh_mixes_each_epoch": fresh, "best_epoch": best_epoch,
+        "fresh_mixes_each_epoch": fresh, "short_crops_per_epoch_share": crop_share,
+        "other_rows_per_epoch": other_per_epoch, "other_rows_available": len(other_rows),
+        "short_crop_characters": list(crop_bounds), "best_epoch": best_epoch,
         "best_validation_macro_f1": best, "stop_reason": stop_reason,
         "thresholds": dict(zip(classes, map(float, best_thresholds))),
         "validation_at_best_epoch": best_report, "history": history,
@@ -334,7 +398,13 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
         "threshold_min": training["thresholds"]["minimum"], "threshold_max": training["thresholds"]["maximum"],
         "max_train_per_language": training["max_train_sentences_per_language"],
         "max_batch_bytes": route.get("max_batch_bytes", 0),
+        "other_rows_per_epoch": training.get("out_of_scope", {}).get("max_rows_per_epoch", 0),
     }
+    crops = training.get("short_crops", {})
+    if cli.route in crops.get("routes", []):
+        defaults.update({"short_crop_share": crops["epoch_share"],
+                         "short_crop_min_characters": crops["min_characters"],
+                         "short_crop_max_characters": crops["max_characters"]})
     for key, value in defaults.items():
         if getattr(args, key, None) is None:
             setattr(args, key, value)
@@ -359,6 +429,8 @@ def main():
                         help="Cap rows x longest row (bytes) per batch; 0 = no cap")
     parser.add_argument("--train-fraction", type=float, default=1.0,
                         help="Share of training sentences per language (learning curves)")
+    parser.add_argument("--short-crop-share", type=float,
+                        help="Short excerpts per epoch, as a share of training sentences (0 = none)")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--device", help="cpu, cuda, mps or auto")
     size = parser.add_argument_group("model size overrides (route B)")

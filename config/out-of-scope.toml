@@ -28,7 +28,7 @@ seed = 20261206
 
 [targets]
 neighbour = 4000
-distant = 1000
+distant = 1000   # round 3: 175 distant languages instead of 60, same 1,000 rows each
 held_out = 1000
 
 [splits]
@@ -41,16 +41,16 @@ test_fraction = 0.1
 # near: the in-scope languages it is most often confused with (reporting only).
 [languages]
 # --- Hard neighbours, trained ---
-fao_Latn = { group = "neighbour", near = ["is", "da", "nb", "nn"] }
+fao_Latn = { group = "neighbour", near = ["is", "da", "nb", "nn"], target = 8000 }
 glg_Latn = { group = "neighbour", near = ["pt", "es"] }
 oci_Latn = { group = "neighbour", near = ["ca", "fr", "es"] }
 arg_Latn = { group = "neighbour", near = ["es", "ca"] }
 ukr_Cyrl = { group = "neighbour", near = ["ru", "bg"] }
 bel_Cyrl = { group = "neighbour", near = ["ru"] }
-mkd_Cyrl = { group = "neighbour", near = ["bg"] }
-bos_Latn = { group = "neighbour", near = ["hr", "sl"] }   # hr means standard Croatian: Bosnian is "other"
-srp_Latn = { group = "neighbour", near = ["hr", "sl"] }   # Latin-script Serbian is "other" too
-srp_Cyrl = { group = "neighbour", near = ["ru", "bg"] }
+mkd_Cyrl = { group = "neighbour", near = ["bg"], target = 10000 }
+bos_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000 }   # hr means standard Croatian: Bosnian is "other"
+srp_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000 }   # Latin-script Serbian is "other" too
+srp_Cyrl = { group = "neighbour", near = ["ru", "bg"], target = 10000 }
 afr_Latn = { group = "neighbour", near = ["nl"] }
 fry_Latn = { group = "neighbour", near = ["nl", "de"] }
 ltz_Latn = { group = "neighbour", near = ["de"] }
@@ -59,20 +59,56 @@ sco_Latn = { group = "neighbour", near = ["en"], mask = ["en"] }
 gla_Latn = { group = "neighbour", near = ["ga"] }
 ltg_Latn = { group = "neighbour", near = ["lv"] }
 sgs_Latn = { group = "neighbour", near = ["lt"] }
-vro_Latn = { group = "neighbour", near = ["et"] }
-sme_Latn = { group = "neighbour", near = ["fi"] }
-csb_Latn = { group = "neighbour", near = ["pl"] }
-hsb_Latn = { group = "neighbour", near = ["cs", "pl"] }
+vro_Latn = { group = "neighbour", near = ["et"], target = 8000 }
+sme_Latn = { group = "neighbour", near = ["fi"], target = 8000 }
+csb_Latn = { group = "neighbour", near = ["pl"], target = 8000 }
+hsb_Latn = { group = "neighbour", near = ["cs", "pl"], target = 8000 }
 rup_Latn = { group = "neighbour", near = ["ro"] }
-azj_Latn = { group = "neighbour", near = ["tr"] }
-tuk_Latn = { group = "neighbour", near = ["tr"] }
-crh_Latn = { group = "neighbour", near = ["tr"] }
-yue_Hani = { group = "neighbour", near = ["zh"], mask = ["zh"] }
+azj_Latn = { group = "neighbour", near = ["tr"], target = 8000 }
+tuk_Latn = { group = "neighbour", near = ["tr"], target = 8000 }
+crh_Latn = { group = "neighbour", near = ["tr"], target = 8000 }
+# Round 3: Cantonese is "other", no longer masked against zh. Only sentences with characters
+# found in written Cantonese but not in standard written Chinese are kept, so standard
+# Chinese that FineWeb-2 files under yue never teaches the model that zh is "other".
+yue_Hani = { group = "neighbour", near = ["zh"], target = 10000, max_documents = 400000, require_any = "嘅咗喺冇佢啲嘢噉嚟乜哋嗰咩嘞噃" }
 fas_Arab = { group = "neighbour", near = ["ar"] }
 urd_Arab = { group = "neighbour", near = ["ar"] }
 pbt_Arab = { group = "neighbour", near = ["ar"] }
 ckb_Arab = { group = "neighbour", near = ["ar"] }
 hin_Latn = { group = "neighbour", near = ["en"], mask = ["en"] }
+# --- Round 3: more neighbours, trained (FineWeb-2 subsets checked 2026-12-08) ---
+olo_Latn = { group = "neighbour", near = ["fi", "et"] }
+vep_Latn = { group = "neighbour", near = ["fi", "et"] }
+liv_Latn = { group = "neighbour", near = ["et", "lv"] }
+vot_Latn = { group = "neighbour", near = ["et", "fi"] }
+smn_Latn = { group = "neighbour", near = ["fi"] }
+sms_Latn = { group = "neighbour", near = ["fi"] }
+sma_Latn = { group = "neighbour", near = ["nb", "nn", "sv"] }
+smj_Latn = { group = "neighbour", near = ["nb", "nn", "sv"] }
+fit_Latn = { group = "neighbour", near = ["fi", "sv"] }
+gsw_Latn = { group = "neighbour", near = ["de"] }
+bar_Latn = { group = "neighbour", near = ["de"] }
+ksh_Latn = { group = "neighbour", near = ["de", "nl"] }
+pdc_Latn = { group = "neighbour", near = ["de"] }
+stq_Latn = { group = "neighbour", near = ["de", "nl"] }
+frr_Latn = { group = "neighbour", near = ["de", "da"] }
+vls_Latn = { group = "neighbour", near = ["nl"] }
+zea_Latn = { group = "neighbour", near = ["nl"] }
+dsb_Latn = { group = "neighbour", near = ["pl", "cs"] }
+kaa_Latn = { group = "neighbour", near = ["tr"] }
+mwl_Latn = { group = "neighbour", near = ["pt", "es"] }
+ext_Latn = { group = "neighbour", near = ["es", "pt"] }
+lad_Latn = { group = "neighbour", near = ["es"] }
+cbk_Latn = { group = "neighbour", near = ["es"] }
+pms_Latn = { group = "neighbour", near = ["it"] }
+lij_Latn = { group = "neighbour", near = ["it"] }
+eml_Latn = { group = "neighbour", near = ["it"] }
+lld_Latn = { group = "neighbour", near = ["it"] }
+frp_Latn = { group = "neighbour", near = ["fr", "it"] }
+pcd_Latn = { group = "neighbour", near = ["fr"] }
+nrf_Latn = { group = "neighbour", near = ["fr"] }
+pnt_Grek = { group = "neighbour", near = ["el"] }
+
 # --- Hard neighbours, held out (test only) ---
 ast_Latn = { group = "neighbour", near = ["es", "pt"], held_out = true }
 rue_Cyrl = { group = "neighbour", near = ["ru"], held_out = true }
@@ -128,6 +164,123 @@ heb_Hebr = { group = "distant" }
 kat_Geor = { group = "distant" }
 hye_Armn = { group = "distant" }
 amh_Ethi = { group = "distant" }
+# --- Round 3: more distant languages, trained (FineWeb-2 subsets checked 2026-12-08) ---
+tgk_Cyrl = { group = "distant" }
+kmr_Latn = { group = "distant" }
+uig_Arab = { group = "distant" }
+pan_Guru = { group = "distant" }
+guj_Gujr = { group = "distant" }
+kan_Knda = { group = "distant" }
+mal_Mlym = { group = "distant" }
+tel_Telu = { group = "distant" }
+ory_Orya = { group = "distant" }
+asm_Beng = { group = "distant" }
+snd_Arab = { group = "distant" }
+bod_Tibt = { group = "distant" }
+kin_Latn = { group = "distant" }
+run_Latn = { group = "distant" }
+lug_Latn = { group = "distant" }
+nya_Latn = { group = "distant" }
+sna_Latn = { group = "distant" }
+sot_Latn = { group = "distant" }
+nso_Latn = { group = "distant" }
+ssw_Latn = { group = "distant" }
+tso_Latn = { group = "distant" }
+ven_Latn = { group = "distant" }
+wol_Latn = { group = "distant" }
+fuv_Latn = { group = "distant" }
+twi_Latn = { group = "distant" }
+ewe_Latn = { group = "distant" }
+lin_Latn = { group = "distant" }
+kik_Latn = { group = "distant" }
+luo_Latn = { group = "distant" }
+gaz_Latn = { group = "distant" }
+tir_Ethi = { group = "distant" }
+kab_Latn = { group = "distant" }
+zgh_Tfng = { group = "distant" }
+smo_Latn = { group = "distant" }
+ton_Latn = { group = "distant" }
+fij_Latn = { group = "distant" }
+haw_Latn = { group = "distant" }
+tah_Latn = { group = "distant" }
+quy_Latn = { group = "distant" }
+ayr_Latn = { group = "distant" }
+ilo_Latn = { group = "distant" }
+pam_Latn = { group = "distant" }
+bcl_Latn = { group = "distant" }
+hil_Latn = { group = "distant" }
+pag_Latn = { group = "distant" }
+min_Latn = { group = "distant" }
+ban_Latn = { group = "distant" }
+bug_Latn = { group = "distant" }
+ace_Latn = { group = "distant" }
+mad_Latn = { group = "distant" }
+tet_Latn = { group = "distant" }
+iba_Latn = { group = "distant" }
+bjn_Latn = { group = "distant" }
+shn_Mymr = { group = "distant" }
+lus_Latn = { group = "distant" }
+mni_Beng = { group = "distant" }
+sat_Olck = { group = "distant" }
+bho_Deva = { group = "distant" }
+mai_Deva = { group = "distant" }
+awa_Deva = { group = "distant" }
+mag_Deva = { group = "distant" }
+hne_Deva = { group = "distant" }
+san_Deva = { group = "distant" }
+div_Thaa = { group = "distant" }
+oss_Cyrl = { group = "distant" }
+che_Cyrl = { group = "distant" }
+ava_Cyrl = { group = "distant" }
+lez_Cyrl = { group = "distant" }
+kbd_Cyrl = { group = "distant" }
+ady_Cyrl = { group = "distant" }
+abk_Cyrl = { group = "distant" }
+kum_Cyrl = { group = "distant" }
+krc_Cyrl = { group = "distant" }
+sah_Cyrl = { group = "distant" }
+tyv_Cyrl = { group = "distant" }
+xal_Cyrl = { group = "distant" }
+mhr_Cyrl = { group = "distant" }
+udm_Cyrl = { group = "distant" }
+kpv_Cyrl = { group = "distant" }
+myv_Cyrl = { group = "distant" }
+mdf_Cyrl = { group = "distant" }
+kal_Latn = { group = "distant" }
+chr_Cher = { group = "distant" }
+nav_Latn = { group = "distant" }
+ido_Latn = { group = "distant" }
+ina_Latn = { group = "distant" }
+vol_Latn = { group = "distant" }
+jbo_Latn = { group = "distant" }
+ile_Latn = { group = "distant" }
+lfn_Latn = { group = "distant" }
+tat_Latn = { group = "distant" }
+crh_Cyrl = { group = "distant" }
+uzs_Arab = { group = "distant" }
+glk_Arab = { group = "distant" }
+mzn_Arab = { group = "distant" }
+azb_Arab = { group = "distant" }
+pap_Latn = { group = "distant" }
+tpi_Latn = { group = "distant" }
+bis_Latn = { group = "distant" }
+hnj_Latn = { group = "distant" }
+kac_Latn = { group = "distant" }
+ksw_Mymr = { group = "distant" }
+tuk_Cyrl = { group = "distant" }
+kaa_Cyrl = { group = "distant" }
+sgh_Cyrl = { group = "distant" }
+pnb_Arab = { group = "distant" }
+skr_Arab = { group = "distant" }
+brx_Deva = { group = "distant" }
+doi_Deva = { group = "distant" }
+gom_Deva = { group = "distant" }
+new_Deva = { group = "distant" }
+dzo_Tibt = { group = "distant" }
+kha_Latn = { group = "distant" }
+grt_Beng = { group = "distant" }
+syl_Beng = { group = "distant" }
+
 # --- Distant languages, held out (test only) ---
 lao_Laoo = { group = "distant", held_out = true }
 mar_Deva = { group = "distant", held_out = true }

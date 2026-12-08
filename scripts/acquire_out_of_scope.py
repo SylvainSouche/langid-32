@@ -31,7 +31,8 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from langid32.out_of_scope import (  # noqa: E402
-    OTHER, GlotLID, load_config, normalized_hash, plausible_sentence, split_sentences, target_for,
+    OTHER, GlotLID, has_required_marker, load_config, normalized_hash, plausible_sentence,
+    split_sentences, target_for,
 )
 from langid32.privacy import screen_text  # noqa: E402
 
@@ -106,7 +107,7 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
     read = 0
     for filename, row in documents(code, settings["dataset"], revision, seed):
         read += 1
-        if read > int(settings["max_documents"]) or len(candidates) >= wanted:
+        if read > int(entry.get("max_documents", settings["max_documents"])) or len(candidates) >= wanted:
             break
         score = row.get("language_score")
         if score is not None and score < min_score:
@@ -117,6 +118,9 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
         for sentence in split_sentences(row.get("text")):
             if not plausible_sentence(sentence, min_chars, max_chars):
                 reasons["length_or_noise"] += 1
+                continue
+            if not has_required_marker(sentence, entry["require_any"]):
+                reasons["missing_required_marker"] += 1
                 continue
             privacy = screen_text(sentence)
             if not privacy.accepted:

@@ -20,6 +20,8 @@ from langid32.settings import load_config
 
 IGNORE = -1  # label value: this language column is not trained or scored for this row
 AUGMENTED_SOURCES = ("names_only", "names_injected", "diacritics_stripped")
+# Selection pool of rows added for training only (config candidate.selection.train_extra).
+TRAIN_ONLY_POOL = "third_train_extra"
 
 
 def file_sha256(path: Path) -> str:
@@ -163,6 +165,8 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
         for split in ("train", "validation", "test")
     }
     group_columns = {}
+    train_only_kept = {language: 0 for language in languages}
+    train_only_dropped = {language: 0 for language in languages}
     for language in languages:
         path = paths[language]
         entry = privacy_languages[language]
@@ -181,8 +185,9 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
                           if name in names), None)
         group_columns[language] = group_col
         source_col = "source" if "source" in names else None
+        pool_col = "selection_pool" if "selection_pool" in names else None
         columns = (["sentence", "id", "lang"] + ([group_col] if group_col else [])
-                   + ([source_col] if source_col else []))
+                   + ([source_col] if source_col else []) + ([pool_col] if pool_col else []))
         for batch in parquet.iter_batches(columns=columns, batch_size=8192):
             values = {name: batch.column(i).to_pylist() for i, name in enumerate(columns)}
             for i, (sentence, row_id, row_lang) in enumerate(
@@ -195,6 +200,13 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
                 group = values[group_col][i] if group_col else None
                 key = str(group) if group is not None else language + ":" + str(row_id)
                 split = split_for(key, str(split_cfg["seed"]), validation, test_fraction)
+                if pool_col and values[pool_col][i] == TRAIN_ONLY_POOL:
+                    # Extra rows train only; one whose document belongs to validation or test
+                    # is left out, so the frozen splits gain nothing and share no document.
+                    if split != "train":
+                        train_only_dropped[language] += 1
+                        continue
+                    train_only_kept[language] += 1
                 row = {"text": sentence, "language": language, "id": str(row_id),
                        "source": str(values[source_col][i]) if source_col else ""}
                 by_split[split][language].append(row)
@@ -281,6 +293,12 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
             "test_fraction": test_fraction,
             "group_columns_by_language": group_columns,
             "method": "deterministic SHA-256 source-group assignment before synthesis",
+            "train_only_pool": {
+                "pool": TRAIN_ONLY_POOL,
+                "rule": "kept only where the source group falls in train; left out otherwise",
+                "kept_by_language": {k: v for k, v in train_only_kept.items() if v or train_only_dropped[k]},
+                "left_out_by_language": {k: v for k, v in train_only_dropped.items() if v or train_only_kept[k]},
+            },
         },
         "builder": {
             "seed": seed, "minimum_sentence_characters": min_chars,

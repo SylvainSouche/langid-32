@@ -176,3 +176,37 @@ def test_masked_loss_and_metrics_ignore_minus_one():
                     ["s", "s", "s"], {"targets": {}})
     assert result["per_language"]["b"]["false_positive_rate"] == 0.0
     assert result["single_language_exact_match"] == 1.0
+
+
+def test_train_only_pool_never_enters_validation_or_test(tmp_path):
+    from pathlib import Path
+    from langid32.settings import load_config
+
+    config = load_config()
+    languages = config["project"]["languages"]
+    seed = str(config["candidate"]["splits"]["seed"])
+    source = tmp_path / "input"
+    source.mkdir()
+    manifest = {"language_count": len(languages),
+                "policy": {"action": "remove complete rows"}, "languages": {}}
+    for lang in languages:
+        rows = [{"sentence": f"This is a sufficiently long example sentence for {lang} number {i}.",
+                 "id": f"{lang}-{i}", "lang": lang, "group_id": f"{lang}-doc-{i}",
+                 "selection_pool": "third_train_extra" if i >= 60 else "first_balanced"}
+                for i in range(100)]
+        path = source / f"{lang}.parquet"
+        pq.write_table(pa.Table.from_pylist(rows), path)
+        manifest["languages"][lang] = {
+            "file": path.name, "output_rows": len(rows),
+            "output_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    (source / "post-treatment-manifest.json").write_text(json.dumps(manifest))
+    result = prepare(source, tmp_path / "prepared", Path("config/langid32.toml"))
+    mono = pq.read_table(tmp_path / "prepared" / "monolingual.parquet").to_pylist()
+    extra = [r for r in mono if r["source_ids"] and int(r["source_ids"][0].rsplit("-", 1)[1]) >= 60
+             and r["source"] not in ("names_injected", "diacritics_stripped")]
+    assert extra and {r["split"] for r in extra} == {"train"}
+    nl = languages[0]
+    expected_kept = sum(split_for(f"{nl}-doc-{i}", seed, .1, .1) == "train" for i in range(60, 100))
+    policy = result["split_policy"]["train_only_pool"]
+    assert policy["kept_by_language"][nl] == expected_kept
+    assert policy["left_out_by_language"][nl] == 40 - expected_kept

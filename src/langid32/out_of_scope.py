@@ -44,13 +44,21 @@ def load_config(path: Path | None = None) -> dict:
         entry.setdefault("mask", [])
         entry.setdefault("near", [])
         entry.setdefault("held_out", False)
+        entry.setdefault("require_any", "")
     return config
 
 
 def target_for(config: dict, code: str) -> int:
     entry = config["languages"][code]
+    if "target" in entry:   # per-language override
+        return int(entry["target"])
     targets = config["targets"]
     return int(targets["held_out"] if entry["held_out"] else targets[entry["group"]])
+
+
+def has_required_marker(sentence: str, markers: str) -> bool:
+    """True when no markers are configured, or the sentence contains at least one of them."""
+    return not markers or any(character in sentence for character in markers)
 
 
 def split_sentences(text: str) -> list[str]:
