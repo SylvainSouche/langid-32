@@ -108,6 +108,27 @@ This is a mixed-source compilation. **No blanket licence is asserted for the com
 
 The project owner has directed that this deposit be publicly accessible. Public availability is not a blanket licence or a representation that every underlying work has been independently rights-cleared. Source-specific terms, notices and restrictions continue to apply. No blanket licence is granted for the combined corpus; consult the release manifests and [ATTRIBUTION.md](ATTRIBUTION.md) before any reuse or redistribution.
 
+## References
+
+This dataset is a selection from existing corpora, made with existing tools; it introduces no new collection or method. The works below are those its content comes from or that decided what it contains. Source licence notices are in [ATTRIBUTION.md](ATTRIBUTION.md).
+
+**Sources**
+- **Leipzig Corpora Collection** (Wikipedia and news sentences): D. Goldhahn, T. Eckart, U. Quasthoff. *Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages*. LREC 2012. [L12-1154](https://aclanthology.org/L12-1154/)
+- **FineWeb-2** (web sentences and the whole out-of-scope set): G. Penedo et al. *FineWeb2: One Pipeline to Scale Them All -- Adapting Pre-Training Data Processing to Every Language*. 2025. [arXiv:2506.20920](https://arxiv.org/abs/2506.20920)
+- **Common Voice** (transcribed sentences): R. Ardila et al. *Common Voice: A Massively-Multilingual Speech Corpus*. LREC 2020. [2020.lrec-1.520](https://aclanthology.org/2020.lrec-1.520/)
+- **DGT-TM** (EU legal translation memory): R. Steinberger et al. *DGT-TM: A freely available Translation Memory in 22 languages*. LREC 2012. [L12-1481](https://aclanthology.org/L12-1481/)
+- **MaCoCu** (Slovene and Maltese web text): M. Bañón et al. *MaCoCu: Massive collection and curation of monolingual and bilingual data: focus on under-resourced languages*. EAMT 2022. [2022.eamt-1.41](https://aclanthology.org/2022.eamt-1.41/)
+- **ParlaMint** (Slovene, Turkish and Icelandic parliamentary debates): T. Erjavec et al. *The ParlaMint corpora of parliamentary proceedings*. Language Resources and Evaluation 57(1): 415–448, 2023. [doi:10.1007/s10579-021-09574-0](https://doi.org/10.1007/s10579-021-09574-0)
+- **Icelandic Gigaword Corpus** (IGC): S. Steingrímsson, S. Helgadóttir, E. Rögnvaldsson, S. Barkarson, J. Guðnason. *Risamálheild: A Very Large Icelandic Text Corpus*. LREC 2018. [L18-1690](https://aclanthology.org/L18-1690/); and Daðason & Steingrímsson, *Optimized for AI: Curating the Icelandic Gigaword Corpus for Stable LLM Training*, CMLC-12, 2026, [doi:10.63317/3uatbht8mdrf](https://doi.org/10.63317/3uatbht8mdrf)
+- **United Nations Parallel Corpus** (Arabic): M. Ziemski, M. Junczys-Dowmunt, B. Pouliquen. *The United Nations Parallel Corpus v1.0*. LREC 2016. [L16-1561](https://aclanthology.org/L16-1561/)
+- **Målfrid** (Norwegian public-sector text, National Library of Norway) and **Tatoeba** (CC0 sentences) have no reference paper: [Språkbanken](https://www.nb.no/sprakbanken/ressurskatalog/), [tatoeba.org](https://tatoeba.org/).
+
+**Tools that shaped the selection**
+- **JQL** (the quality scores in every file, used to prune the candidate pool): M. Ali et al. *Judging Quality Across Languages: A Multilingual Approach to Pretraining Data Filtering with Language Models*. 2025. [arXiv:2505.22232](https://arxiv.org/abs/2505.22232)
+- **GlotLID** (sentence-level screening of the out-of-scope set, `glotlid_probability`; Bokmål/Nynorsk check): A. H. Kargaran, A. Imani, F. Yvon, H. Schuetze. *GlotLID: Language Identification for Low-Resource Languages*. Findings of EMNLP 2023. [2023.findings-emnlp.410](https://aclanthology.org/2023.findings-emnlp.410/)
+- **OpenLID-v3** (Bokmål/Nynorsk check): M. Fedorova et al. *OpenLID-v3: Improving the Precision of Closely Related Language Identification – An Experience Report*. VarDial 2026. [2026.vardial-1.23](https://aclanthology.org/2026.vardial-1.23/)
+- **SLIDE** (Bokmål/Nynorsk check): M. Fedorova et al. *Multi-label Scandinavian Language Identification (SLIDE)*. 2025. [arXiv:2502.06692](https://arxiv.org/abs/2502.06692)
+
 ## Project
 
 Implementation, policy and source registers: [SylvainSouche/langid-32](https://github.com/SylvainSouche/langid-32).
