@@ -409,6 +409,17 @@ max_sentence_utf8_bytes = 80
 mixtures_per_language_per_split = 1000
 language_count_shares = { "2" = 0.50, "3" = 0.30, "4" = 0.15, "5" = 0.05 }
 
+[training.length_balance]
+# Round 4, every route: no source may be long text only, or its length becomes a shortcut
+# for its language (round 2: Croatian FineWeb-2 paragraphs, median 423 characters, always
+# hr; short Croatian news sentences often "other"). Each epoch, every (language, source)
+# group with fewer than `share` of its rows in a band gets enough of its longer rows
+# replaced by an excerpt in that band (word boundaries where the script has spaces).
+# Sentence sources (Leipzig: about 14% up to 50 characters, 65% 51-150) are barely touched;
+# FineWeb-2 (99% over 150) ends up about 15% / 40% / 45% long.
+# Each entry: [min_characters, max_characters, share].
+bands = [[10, 50, 0.15], [51, 150, 0.40]]
+
 [training.out_of_scope]
 # Languages outside the 34 become a 35th presence column, "other" (config/out-of-scope.toml).
 # Training uses it only when the prepared data includes the out-of-scope set.

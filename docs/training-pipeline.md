@@ -29,7 +29,9 @@ builder adds a 35th label, `other`, and these rows:
   close neighbours first (Faroese, Galician, Ukrainian, Bosnian, Afrikaans, Scots…) and
   distant languages and scripts. Labelled other = 1; columns listed in a language's `mask`
   are -1 (not trained or scored). Seen languages are split by source document; **held-out**
-  languages go to the test split only, to measure whether `other` generalises.
+  languages go to the test split only, to measure whether `other` generalises. Since round 4
+  only distant languages are held out: a neighbour that the evaluation would count as a false
+  positive for an in-scope language (Asturian for es, Wu for zh) is trained.
 - **Name-only fragments** (`config/name-fragments.txt`, plus numbers, dates and codes):
   every label 0. **Names inserted**: copies of 3% of the sentences with one or two names
   inserted, keeping their label. **Accents removed**: copies of 2% of the Latin-script
@@ -38,6 +40,13 @@ builder adds a 35th label, `other`, and these rows:
 
 Mixes may include an out-of-scope sentence (labelled other = 1). Rows with a masked column
 are never mixed.
+
+**Length balance (round 4, every route).** No source may be long text only, or its length
+becomes a shortcut for its language. Each epoch, every (language, source) group with fewer
+than 15% of its rows at 10-50 characters, or 40% at 51-150, gets enough of its longer rows
+replaced by an excerpt of that length, cut at word boundaries
+(`[training.length_balance]`). FineWeb-2 paragraphs (99% over 150 characters) end up about
+15% / 40% / 45% long; sentence sources such as Leipzig are barely touched.
 
 The out-of-scope set is built by the `Out-of-scope corpus to Hugging Face` workflow:
 FineWeb-2 (ODC-BY 1.0) documents are split into sentences, filtered for length and noise,

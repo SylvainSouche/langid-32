@@ -26,11 +26,10 @@ def test_out_of_scope_config_is_consistent_with_the_34_languages():
         assert set(entry["mask"]) <= in_scope, code
         assert set(entry["near"]) <= in_scope, code
     held = [c for c, e in codes.items() if e["held_out"]]
-    assert {codes[c]["group"] for c in held} == {"neighbour", "distant"}
-    # Every confusable family with a held-out neighbour also has a trained one.
-    for code in held:
-        for near in codes[code]["near"]:
-            assert any(near in e["near"] for c, e in codes.items() if not e["held_out"]), (code, near)
+    # Round 4: a neighbour counted as a false positive for an in-scope language must be
+    # trained, so only distant languages (no near in-scope language) stay held out.
+    assert held and {codes[c]["group"] for c in held} == {"distant"}
+    assert not any(codes[c]["near"] for c in held)
 
 
 def test_sentence_helpers():

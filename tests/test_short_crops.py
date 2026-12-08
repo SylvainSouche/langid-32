@@ -2,7 +2,7 @@ import random
 
 import numpy as np
 
-from langid32.train import Rows, short_crops
+from langid32.train import Rows, balance_source_lengths, short_crops
 
 
 def rows():
@@ -39,3 +39,36 @@ def test_spaced_text_is_cut_at_word_boundaries():
 def test_zero_share_adds_nothing():
     crops = short_crops(rows(), 0.0, 10, 60, random.Random(0))
     assert len(crops) == 0 and crops.labels.shape == (0, 3)
+
+
+def long_source_rows():
+    sentence = "Ovo je duga hrvatska rečenica o vremenu u Zagrebu danas i sutra ujutro. "
+    long_texts = [sentence * 4 for _ in range(20)]          # about 290 characters each
+    short_texts = ["Kratka rečenica iz novina ovdje i sada, dosta."] * 20  # 46 characters
+    texts = long_texts + short_texts + ["Paris Oslo Berlin " * 10]
+    labels = np.array([[1, 0]] * 41, dtype=np.int8)
+    sources = ["fineweb2"] * 20 + ["leipzig_news"] * 20 + ["names_only"]
+    return Rows(texts, labels, [f"r{i}" for i in range(41)], sources)
+
+
+def test_length_balance_shortens_long_only_sources():
+    source = long_source_rows()
+    balanced, report = balance_source_lengths(source, [(10, 50, 0.15), (51, 150, 0.40)],
+                                              random.Random(3), ["hr", "other"])
+    assert len(balanced) == len(source)
+    np.testing.assert_array_equal(balanced.labels, source.labels)
+    fine = [t for t, s in zip(balanced.texts, source.sources) if s == "fineweb2"]
+    assert sum(10 <= len(t) <= 50 for t in fine) == 3      # ceil(0.15 x 20)
+    assert sum(51 <= len(t) <= 150 for t in fine) == 8     # ceil(0.40 x 20)
+    assert report == {"hr/fineweb2": [3, 8]}   # sources already balanced are not listed
+    for old, new, row_id in zip(source.texts, balanced.texts, balanced.ids):
+        if new != old:
+            assert new in old and row_id.startswith("balance:")
+    # a short-only source cannot be lengthened, and augmented rows are never touched
+    assert balanced.texts[20:] == source.texts[20:]
+
+
+def test_length_balance_without_bands_is_a_no_op():
+    source = long_source_rows()
+    balanced, report = balance_source_lengths(source, [], random.Random(0), ["hr", "other"])
+    assert balanced is source and report == {}

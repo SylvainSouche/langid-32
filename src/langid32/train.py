@@ -131,45 +131,107 @@ def limit_per_language(rows: Rows, cap: int, fraction: float, seed: int) -> Rows
     return rows.take(sorted(kept))
 
 
+def _empty(width: int) -> Rows:
+    return Rows([], np.zeros((0, width), dtype=np.int8), [], [])
+
+
+def crop_text(text: str, min_chars: int, max_chars: int, rng: random.Random) -> str:
+    """An excerpt of min_chars..max_chars characters of ``text`` (shorter than the text).
+
+    In text with spaces the excerpt starts at a word and is cut back to the last whole word
+    (never below min_chars), or on to the end of the word if that still fits; otherwise
+    (Chinese, Japanese) it is cut at characters.
+    """
+    length = rng.randint(min_chars, min(max_chars, len(text) - 1))
+    if " " in text:
+        starts = [0] + [k + 1 for k, c in enumerate(text) if c == " " and k + 1 + min_chars <= len(text)]
+        start = rng.choice(starts)
+        end = start + length
+        if end < len(text) and text[end] != " ":   # mid-word: back to the last whole word,
+            back = text.rfind(" ", start, end)     # or on to the end of this one if that fits
+            forward = text.find(" ", end)
+            forward = len(text) if forward < 0 else forward
+            if back - start >= min_chars:
+                end = back
+            elif forward - start <= max_chars:
+                end = forward
+        return text[start:end].strip()
+    start = rng.randint(0, len(text) - length)
+    return text[start:start + length].strip()
+
+
+def _croppable(rows: Rows) -> np.ndarray:
+    single = (rows.labels == 1).sum(1) == 1
+    plain = np.array([s not in AUGMENTED_SOURCES for s in rows.sources], dtype=bool)
+    return single & plain if len(rows) else np.zeros(0, bool)
+
+
 def short_crops(rows: Rows, share: float, min_chars: int, max_chars: int, rng: random.Random) -> Rows:
     """Short excerpts of single-language training rows, drawn afresh every epoch.
 
-    ``share`` x len(rows) excerpts of min_chars..max_chars characters keep their row's labels.
-    In text with spaces an excerpt starts at a word and is cut back to the last whole word
-    (never below min_chars); otherwise (Chinese, Japanese) it is cut at characters. Name-only
-    and other augmented rows are not cropped.
+    ``share`` x len(rows) excerpts of min_chars..max_chars characters keep their row's labels
+    (see crop_text). Name-only and other augmented rows are not cropped.
     """
     if share <= 0:
-        return Rows([], np.zeros((0, rows.labels.shape[1]), dtype=np.int8), [], [])
-    single = (rows.labels == 1).sum(1) == 1
-    eligible = [i for i in np.flatnonzero(single).tolist()
-                if len(rows.texts[i]) > min_chars and rows.sources[i] not in AUGMENTED_SOURCES]
+        return _empty(rows.labels.shape[1])
+    ok = _croppable(rows)
+    eligible = [i for i in np.flatnonzero(ok).tolist() if len(rows.texts[i]) > min_chars]
     if not eligible:
-        return Rows([], np.zeros((0, rows.labels.shape[1]), dtype=np.int8), [], [])
+        return _empty(rows.labels.shape[1])
     chosen = [eligible[rng.randrange(len(eligible))] for _ in range(round(share * len(rows)))]
-    texts, ids = [], []
-    for i in chosen:
-        text = rows.texts[i]
-        length = rng.randint(min_chars, min(max_chars, len(text) - 1))
-        if " " in text:
-            starts = [0] + [k + 1 for k, c in enumerate(text) if c == " " and k + 1 + min_chars <= len(text)]
-            start = rng.choice(starts)
-            end = start + length
-            if end < len(text) and text[end] != " ":   # mid-word: back to the last whole word,
-                back = text.rfind(" ", start, end)     # or on to the end of this one if that fits
-                forward = text.find(" ", end)
-                forward = len(text) if forward < 0 else forward
-                if back - start >= min_chars:
-                    end = back
-                elif forward - start <= max_chars:
-                    end = forward
-            piece = text[start:end]
-        else:
-            start = rng.randint(0, len(text) - length)
-            piece = text[start:start + length]
-        texts.append(piece.strip())
-        ids.append(f"crop:{rows.ids[i]}")
+    texts = [crop_text(rows.texts[i], min_chars, max_chars, rng) for i in chosen]
+    ids = [f"crop:{rows.ids[i]}" for i in chosen]
     return Rows(texts, rows.labels[chosen], ids, ["short_crop"] * len(chosen))
+
+
+def balance_source_lengths(rows: Rows, bands: list[tuple[int, int, float]], rng: random.Random,
+                           classes: list[str]) -> tuple[Rows, dict]:
+    """Shorten part of each source's long rows so that no source is long text only.
+
+    Rows are grouped by (language, source); for each band (min_chars, max_chars, share), a
+    group with fewer than ``share`` of its rows in that length band gets enough of its longer
+    rows replaced by an excerpt in the band (see crop_text) to reach the share. Rows are
+    replaced, not added, so a source keeps its weight; the choice is drawn afresh every epoch,
+    so every full row is still seen in most epochs. Augmented and multi-label rows are left as
+    they are. Returns the rows and, per "language/source", how many rows each band received.
+    """
+    if not bands or not len(rows):
+        return rows, {}
+    texts = list(rows.texts)
+    ids = list(rows.ids)
+    sources = list(rows.sources)
+    lengths = np.array([len(t) for t in texts])
+    ok = _croppable(rows)
+    language = rows.labels.argmax(1)
+    groups: dict[tuple[int, str], list[int]] = {}
+    for i in np.flatnonzero(ok).tolist():
+        groups.setdefault((int(language[i]), sources[i]), []).append(i)
+    top = max(high for _, high, _ in bands)
+    report = {}
+    for (lang, source), members in sorted(groups.items()):
+        taken: set[int] = set()
+        added = []
+        for low, high, share in bands:
+            inside = sum(1 for i in members if low <= lengths[i] <= high)
+            need = math.ceil(share * len(members)) - inside
+            if need <= 0:
+                added.append(0)
+                continue
+            # Cut from rows beyond every band first, so one band never drains another.
+            beyond = [i for i in members if lengths[i] > top and i not in taken]
+            pick = rng.sample(beyond, min(need, len(beyond)))
+            if len(pick) < need:
+                rest = [i for i in members if high < lengths[i] <= top and i not in taken]
+                pick += rng.sample(rest, min(need - len(pick), len(rest)))
+            for i in pick:
+                texts[i] = crop_text(rows.texts[i], low, high, rng)
+                ids[i] = f"balance:{rows.ids[i]}"
+                sources[i] = f"{source}+shortened"
+                taken.add(i)
+            added.append(len(pick))
+        if any(added):
+            report[f"{classes[lang]}/{source}"] = added
+    return Rows(texts, rows.labels, ids, sources), report
 
 
 def length_bucketed_batches(texts: list[str], batch_size: int, rng: random.Random,
@@ -235,6 +297,8 @@ def train(args):
     crop_share = float(_option(args, "short_crop_share", 0.0))
     crop_bounds = (int(_option(args, "short_crop_min_characters", 10)),
                    int(_option(args, "short_crop_max_characters", 60)))
+    length_bands = [(int(lo), int(hi), float(share))
+                    for lo, hi, share in (_option(args, "length_balance_bands", None) or [])]
     schedule = str(_option(args, "schedule", "constant"))
     warmup_steps = int(_option(args, "warmup_steps", 0))
     target_fpr = float(_option(args, "target_fpr", 0.001))
@@ -293,6 +357,7 @@ def train(args):
     output.mkdir(parents=True, exist_ok=True)
     evaluation_cfg = getattr(args, "evaluation_cfg", None) or {}
     history, best, best_epoch, waited, stop_reason = [], -1.0, None, 0, "max_epochs"
+    shortened_first_epoch: dict = {}
     best_report, best_thresholds = None, None
     for epoch in range(1, max_epochs + 1):
         started = time.perf_counter()
@@ -307,6 +372,10 @@ def train(args):
             epoch_mono = Rows.concat(base_rows, other_rows.take(sorted(pick)))
         else:
             epoch_mono = train_mono
+        epoch_mono, shortened = balance_source_lengths(
+            epoch_mono, length_bands, random.Random(seed * 1000 + epoch + 900), classes)
+        if epoch == 1:
+            shortened_first_epoch = shortened
         epoch_crops = short_crops(epoch_mono, crop_share, *crop_bounds, random.Random(seed * 1000 + epoch + 500))
         epoch_rows = Rows.concat(epoch_mono, epoch_mixes, epoch_crops)
         model.train()
@@ -337,7 +406,8 @@ def train(args):
         if schedule == "plateau":
             scheduler.step(score)
         row = {"epoch": epoch, "train_rows": len(epoch_rows), "train_mixes": len(epoch_mixes),
-               "train_short_crops": len(epoch_crops), "train_other_rows": other_per_epoch,
+               "train_short_crops": len(epoch_crops),
+               "train_shortened_rows": sum(sum(v) for v in shortened.values()), "train_other_rows": other_per_epoch,
                "train_loss": loss_sum / max(1, batches), "validation_loss": valid_loss,
                "validation_macro_f1": score,
                "validation_macro_f1_default_threshold": macro_f1(scores, valid_labels, default_threshold),
@@ -372,7 +442,9 @@ def train(args):
         "train_single_language_rows": len(train_mono), "train_mixes_per_epoch": len(epoch_mixes),
         "fresh_mixes_each_epoch": fresh, "short_crops_per_epoch_share": crop_share,
         "other_rows_per_epoch": other_per_epoch, "other_rows_available": len(other_rows),
-        "short_crop_characters": list(crop_bounds), "best_epoch": best_epoch,
+        "short_crop_characters": list(crop_bounds),
+        "length_balance_bands": [list(b) for b in length_bands],
+        "length_balance_first_epoch": shortened_first_epoch, "best_epoch": best_epoch,
         "best_validation_macro_f1": best, "stop_reason": stop_reason,
         "thresholds": dict(zip(classes, map(float, best_thresholds))),
         "validation_at_best_epoch": best_report, "history": history,
@@ -399,6 +471,7 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
         "max_train_per_language": training["max_train_sentences_per_language"],
         "max_batch_bytes": route.get("max_batch_bytes", 0),
         "other_rows_per_epoch": training.get("out_of_scope", {}).get("max_rows_per_epoch", 0),
+        "length_balance_bands": training.get("length_balance", {}).get("bands", []),
     }
     crops = training.get("short_crops", {})
     if cli.route in crops.get("routes", []):

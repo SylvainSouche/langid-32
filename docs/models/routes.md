@@ -36,8 +36,9 @@ evidence, a known failure of n-gram identifiers on short text [Baldwin2010].
 GlotLID) are labelled `other` only. Close neighbours (Galician, Bosnian, Faroese, Ukrainian,
 Scots…) are emphasised: 4,000 sentences each, against 1,000 for distant languages. Where
 writing cannot tell two varieties apart (Scots/English), the in-scope column is left
-untrained instead of being taught a wrong "no". 21 languages are held out of training to
-measure generalisation. OpenLID-v3's "not a language" class [Fedorova2026] is the closest
+untrained instead of being taught a wrong "no". Ten distant languages are held out of
+training to measure generalisation; since round 4 no neighbour is, because a neighbour the
+evaluation counts as a false positive must be trained. OpenLID-v3's "not a language" class [Fedorova2026] is the closest
 precedent; the large identifiers instead give each neighbour its own label.
 
 **Thresholds.** After training, each language gets its own threshold: the lowest score

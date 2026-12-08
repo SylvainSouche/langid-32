@@ -109,16 +109,22 @@ pcd_Latn = { group = "neighbour", near = ["fr"] }
 nrf_Latn = { group = "neighbour", near = ["fr"] }
 pnt_Grek = { group = "neighbour", near = ["el"] }
 
-# --- Hard neighbours, held out (test only) ---
-ast_Latn = { group = "neighbour", near = ["es", "pt"], held_out = true }
-rue_Cyrl = { group = "neighbour", near = ["ru"], held_out = true }
-lim_Latn = { group = "neighbour", near = ["nl", "de"], held_out = true }
-glv_Latn = { group = "neighbour", near = ["ga"], held_out = true }
-krl_Latn = { group = "neighbour", near = ["fi", "et"], held_out = true }
-szl_Latn = { group = "neighbour", near = ["pl", "cs"], held_out = true }
-gag_Latn = { group = "neighbour", near = ["tr"], held_out = true }
-wuu_Hani = { group = "neighbour", near = ["zh"], mask = ["zh"], held_out = true }
-urd_Latn = { group = "neighbour", near = ["en"], mask = ["en"], held_out = true }
+# --- Round 4: the former held-out neighbours are trained ---
+# A neighbour that the evaluation counts as a false positive for an in-scope language must be
+# in training, so these leave the test-only set (held-out languages stay distant only).
+ast_Latn = { group = "neighbour", near = ["es", "pt"], target = 8000 }
+rue_Cyrl = { group = "neighbour", near = ["ru"] }
+lim_Latn = { group = "neighbour", near = ["nl", "de"] }
+glv_Latn = { group = "neighbour", near = ["ga", "en"] }
+krl_Latn = { group = "neighbour", near = ["fi", "et"] }
+szl_Latn = { group = "neighbour", near = ["pl", "cs"] }
+gag_Latn = { group = "neighbour", near = ["tr"] }
+nap_Latn = { group = "neighbour", near = ["it"] }
+# Wu is "other", like Cantonese since round 3: only sentences with characters of written Wu
+# that standard written Chinese does not use are kept (侬 you, 覅 don't, 搿 this, 咾 and/because,
+# 嘸 not have), so standard Chinese filed under wuu never teaches the model that zh is "other".
+wuu_Hani = { group = "neighbour", near = ["zh"], target = 8000, max_documents = 400000, require_any = "侬覅搿咾嘸" }
+urd_Latn = { group = "neighbour", near = ["en"], mask = ["en"] }
 # --- Distant languages and other scripts, trained ---
 ind_Latn = { group = "distant" }
 zsm_Latn = { group = "distant" }
@@ -291,5 +297,4 @@ ibo_Latn = { group = "distant", held_out = true }
 xho_Latn = { group = "distant", held_out = true }
 tsn_Latn = { group = "distant", held_out = true }
 plt_Latn = { group = "distant", held_out = true }
-nap_Latn = { group = "distant", held_out = true }
 chv_Cyrl = { group = "distant", held_out = true }
