@@ -405,10 +405,52 @@ schedule = "warmup_cosine"
 warmup_steps = 1000
 # Long texts get smaller batches: rows x longest row (bytes) stays within this budget.
 max_batch_bytes = 16384
+# bfloat16 autocast on CUDA (pampam): faster epochs, FP32 weights and checkpoint; ignored elsewhere.
+mixed_precision = "bf16"
 dimension = 128
 layers = 4
 heads = 4
 feedforward_dimension = 384
+dropout = 0.1
+
+[training.routes.b1]
+# B plus a hashed word table (features.word_feature_ids): 65,536 rows x 16, about 1.05 M
+# numbers; B1 is about 1.8 M parameters, 7.3 MB FP32 (objective C5: <= 10 MB, <= 3 MB quantised).
+# Everything else is B's, so the comparison isolates the word table.
+learning_rate = 0.0005
+batch_size = 128
+max_epochs = 3
+schedule = "warmup_cosine"
+warmup_steps = 1000
+max_batch_bytes = 16384
+# bfloat16 autocast on CUDA (pampam): faster epochs, FP32 weights and checkpoint; ignored elsewhere.
+mixed_precision = "bf16"
+dimension = 128
+layers = 4
+heads = 4
+feedforward_dimension = 384
+dropout = 0.1
+word_buckets = 65536
+word_dimension = 16
+# Share of a sentence's word features dropped at random in training, so the byte path keeps
+# learning unseen words, names and typos.
+word_dropout = 0.2
+
+[training.routes.b2]
+# B, wider and deeper: width 192, 6 layers, about 2.38 M parameters, 9.5 MB FP32 and 2.4 MB
+# at 8 bits, the largest at this width within objective C5. Training data and settings as B's.
+learning_rate = 0.0005
+batch_size = 128
+max_epochs = 3
+schedule = "warmup_cosine"
+warmup_steps = 1000
+max_batch_bytes = 16384
+# bfloat16 autocast on CUDA (pampam): faster epochs, FP32 weights and checkpoint; ignored elsewhere.
+mixed_precision = "bf16"
+dimension = 192
+layers = 6
+heads = 6
+feedforward_dimension = 576
 dropout = 0.1
 
 [evaluation]
@@ -417,6 +459,19 @@ length_bucket_edges = [20, 50, 100]
 truncations = [20, 50]
 calibration_bins = 15
 confusion_pairs = [["nb", "nn"], ["cs", "sk"], ["da", "nb"], ["da", "sv"], ["nb", "sv"], ["es", "ca"], ["es", "pt"], ["ca", "pt"], ["ru", "bg"], ["hr", "sl"], ["zh", "ja"]]
+# Threshold-free separation (report "separation"): rank AUC of an in-scope language's score on
+# its own sentences vs these out-of-scope neighbours' (every confusion pair above is also
+# reported, both ways). 1.0 = every own sentence outranks every neighbour's; 0.5 = coin toss.
+separation_out_of_scope = [
+  ["hr", ["bos_Latn", "srp_Latn"]], ["sl", ["bos_Latn", "srp_Latn"]], ["bg", ["mkd_Cyrl"]],
+  ["ru", ["ukr_Cyrl", "bel_Cyrl", "rue_Cyrl"]], ["es", ["ast_Latn", "glg_Latn", "arg_Latn", "ext_Latn"]],
+  ["pt", ["glg_Latn", "mwl_Latn"]], ["zh", ["yue_Hani", "wuu_Hani"]], ["nb", ["fao_Latn"]],
+  ["nn", ["fao_Latn"]], ["da", ["fao_Latn"]], ["is", ["fao_Latn"]], ["it", ["nap_Latn"]],
+  ["nl", ["lim_Latn", "afr_Latn"]], ["de", ["ltz_Latn", "gsw_Latn"]], ["fi", ["krl_Latn", "olo_Latn"]],
+  ["et", ["vro_Latn"]], ["lv", ["ltg_Latn"]], ["pl", ["szl_Latn"]], ["ro", ["rup_Latn"]],
+  ["tr", ["azj_Latn", "gag_Latn", "crh_Latn"]], ["ca", ["oci_Latn", "arg_Latn"]],
+  ["fr", ["oci_Latn", "frp_Latn", "pcd_Latn"]], ["ga", ["gla_Latn", "glv_Latn"]],
+]
 
 [evaluation.targets]
 # Blocking acceptance targets on the frozen test split (docs/evaluation-policy.md).

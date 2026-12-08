@@ -49,6 +49,16 @@ The last four apply only to models trained with the out-of-scope set and augment
 The false positive rate of `other` (in-scope or name-only text flagged as out of scope) is
 held to the same ≤ 0.1% as every language.
 
+**Separation, without a threshold (reported since 2026-12-08, not yet a target).** For every
+close pair (`confusion_pairs`, both ways) and every in-scope language against its
+out-of-scope neighbours (`separation_out_of_scope`: hr against Bosnian and Serbian, bg
+against Macedonian, es against Asturian, zh against Cantonese and Wu…), the report gives the
+rank AUC of the language's score: the chance that one of its sentences outranks one of the
+neighbour's. 1.0 is a clean separation, 0.5 a coin toss. Every threshold sits inside the
+overlap this measures, so a low value means the model has not learned the difference,
+whatever its detection and false-positive rates say. Round 2: hr against Bosnian/Serbian
+0.92 for every model, against 0.99+ for hr against Slovene.
+
 Every result is also reported by original source (DGT, Common Voice, FineWeb2, Leipzig…),
 by sentence length (< 20, 20–49, 50–99, ≥ 100 characters), and on test sentences cut to
 their first 20 and 50 characters.

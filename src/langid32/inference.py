@@ -7,10 +7,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .features import byte_ids, char_ngram_ids, embedding_bag_batch, sparse_rows
-from .models import ByteTransformer, CharEmbeddingBag, SparseNgramLogReg
+from .features import byte_ids, char_ngram_ids, embedding_bag_batch, sparse_rows, word_feature_ids
+from .models import ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, WordByteTransformer
 
 WIDTH_STEP = 32
+# Byte Transformer routes: B, B1 (plus a hashed word table) and B2 (wider and deeper).
+BYTE_ROUTES = ("b", "b1", "b2")
 # Scoring batches for route B: rows x padded width stays within this many bytes.
 SCORE_BATCH_BYTES = 65536
 
@@ -34,7 +36,15 @@ def build_model(route: str, hyper: dict, classes: int) -> torch.nn.Module:
     if route == "a2":
         return CharEmbeddingBag(buckets=int(hyper["ngram_buckets"]),
                                 dimension=int(hyper["embedding_dimension"]), classes=classes)
-    if route == "b":
+    if route == "b1":
+        return WordByteTransformer(max_bytes=int(hyper["max_bytes"]), dimension=int(hyper["dimension"]),
+                                   layers=int(hyper["layers"]), heads=int(hyper["heads"]),
+                                   ff_dimension=int(hyper["feedforward_dimension"]),
+                                   classes=classes, dropout=float(hyper["dropout"]),
+                                   word_buckets=int(hyper["word_buckets"]),
+                                   word_dimension=int(hyper["word_dimension"]),
+                                   word_dropout=float(hyper.get("word_dropout", 0.0)))
+    if route in BYTE_ROUTES:
         return ByteTransformer(max_bytes=int(hyper["max_bytes"]), dimension=int(hyper["dimension"]),
                                layers=int(hyper["layers"]), heads=int(hyper["heads"]),
                                ff_dimension=int(hyper["feedforward_dimension"]),
@@ -56,7 +66,12 @@ def encode(texts: list[str], route: str, hyper: dict, device: torch.device):
     # Round widths up to a multiple of 32 so the GPU sees few distinct shapes.
     width = min(max_bytes + 1, -(-max(map(len, sequences)) // WIDTH_STEP) * WIDTH_STEP)
     padded = [seq + [0] * (width - len(seq)) for seq in sequences]
-    return torch.tensor(padded, dtype=torch.long, device=device)
+    byte_tensor = torch.tensor(padded, dtype=torch.long, device=device)
+    if route == "b1":
+        buckets = int(hyper["word_buckets"])
+        word_ids, word_offsets = embedding_bag_batch([word_feature_ids(t, buckets) for t in texts], device=device)
+        return byte_tensor, word_ids, word_offsets
+    return byte_tensor
 
 
 def forward(model: torch.nn.Module, inputs) -> torch.Tensor:
@@ -73,7 +88,7 @@ def predict_scores(model: torch.nn.Module, texts: list[str], route: str, hyper: 
     # Score texts in length order to cut padding, then restore the input order.
     sizes = np.asarray([len(text.encode("utf-8")) for text in texts])
     order = np.argsort(sizes, kind="stable")
-    max_bytes = int(hyper.get("max_bytes", 0)) if route == "b" else 0
+    max_bytes = int(hyper.get("max_bytes", 0)) if route in BYTE_ROUTES else 0
     chunks, start = [], 0
     while start < len(order):
         stop = min(len(order), start + batch_size)

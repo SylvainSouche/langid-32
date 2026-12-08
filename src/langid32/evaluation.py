@@ -71,6 +71,57 @@ def expected_calibration_error(scores: np.ndarray, labels: np.ndarray, bins: int
     return float(error)
 
 
+def rank_auc(positive: np.ndarray, negative: np.ndarray) -> float | None:
+    """Chance that a random positive scores above a random negative (ties count half).
+
+    Threshold-free: 1.0 means every positive outranks every negative, 0.5 is a coin toss.
+    """
+    if len(positive) == 0 or len(negative) == 0:
+        return None
+    values = np.concatenate([positive, negative]).astype(np.float64)
+    _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)
+    first = np.concatenate([[0], np.cumsum(counts)[:-1]])
+    ranks = (first + (counts + 1) / 2.0)[inverse]          # average rank of tied values, from 1
+    n = len(positive)
+    return float((ranks[:n].sum() - n * (n + 1) / 2.0) / (n * len(negative)))
+
+
+def separation(scores: np.ndarray, labels: np.ndarray, classes: list[str], single: np.ndarray,
+               source_array: np.ndarray, evaluation_cfg: dict) -> dict:
+    """How well each language's score ranks its own sentences above a close neighbour's.
+
+    For every confusion pair a/b, both directions (a's score on a vs b sentences, and b's on
+    b vs a); for every [evaluation].separation_out_of_scope entry, an in-scope language's
+    score on its sentences vs the listed out-of-scope languages' (sources oos:<code> and
+    oos-heldout:<code>). Single-language, non-augmented sentences only; rows where the
+    language's column is masked (-1) are left out. No threshold is involved, so this shows
+    whether a model has learned the difference, not where its decision line sits.
+    """
+    index = {c: i for i, c in enumerate(classes)}
+    actual = labels == 1
+    out = {}
+
+    def add(name, column, positive, negative):
+        negative = negative & (labels[:, column] == 0)
+        out[name] = {"auc": rank_auc(scores[positive, column], scores[negative, column]),
+                     "positives": int(positive.sum()), "negatives": int(negative.sum())}
+
+    for a, b in evaluation_cfg.get("confusion_pairs", []):
+        if a in index and b in index:
+            rows_a, rows_b = single & actual[:, index[a]], single & actual[:, index[b]]
+            add(f"{a} vs {b}", index[a], rows_a, rows_b)
+            add(f"{b} vs {a}", index[b], rows_b, rows_a)
+    for language, codes in evaluation_cfg.get("separation_out_of_scope", []):
+        if language not in index:
+            continue
+        wanted = {f"{prefix}{code}" for code in codes for prefix in ("oos:", "oos-heldout:")}
+        negative = np.isin(source_array, list(wanted)) & (actual.sum(1) == 1)
+        if negative.any():
+            add(f"{language} vs {'+'.join(codes)}", index[language],
+                single & actual[:, index[language]], negative)
+    return out
+
+
 def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str],
            lengths: np.ndarray, sources: list[str], evaluation_cfg: dict) -> dict:
     """Full metric set described in docs/evaluation-policy.md."""
@@ -208,6 +259,7 @@ def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str
         "by_length": by_length,
         "by_source": by_source,
         "confusion_pairs": pairs,
+        "separation": separation(scores, labels, classes, mono, source_array, evaluation_cfg),
         **sections,
     }
 

@@ -56,7 +56,8 @@ NAMES = {
     "is": "Icelandic", "other": "Out of scope: a language outside the 34",
 }
 ROUTE_NAMES = {"a1": "A1 · n-gram linear", "a2": "A2 · n-gram EmbeddingBag",
-               "b": "B · byte Transformer"}
+               "b": "B · byte Transformer", "b1": "B1 · byte Transformer + words",
+               "b2": "B2 · larger byte Transformer"}
 CHECKPOINT = re.compile(r"^(best|epoch-\d+)\.pt$")
 
 
@@ -78,7 +79,7 @@ class State:
 
     def models(self) -> dict:
         found = {}
-        for route in ("a1", "a2", "b"):
+        for route in ("a1", "a2", "b", "b1", "b2"):
             folder = self.runs / route
             files = sorted(p.name for p in folder.glob("*.pt") if CHECKPOINT.match(p.name)) if folder.is_dir() else []
             if not files:
@@ -138,7 +139,7 @@ class State:
                                    for t in list(model.model.parameters()) + list(model.model.buffers()))
                 route_name = ROUTE_NAMES[route]
                 h = model.hyper
-                size = (f" {h['layers']} layers × {h['dimension']}" if route == "b"
+                size = (f" {h['layers']} layers × {h['dimension']}" if route in ("b", "b1", "b2")
                         else f" {h['ngram_buckets']} buckets")
             return {
                 "classes": model.classes, "scores": [float(s) for s in scores],

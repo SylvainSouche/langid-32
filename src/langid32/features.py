@@ -7,6 +7,7 @@ so that non-Python runtimes reproduce the same features; changing it means retra
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Iterable
 
 BYTE_PAD = 0
@@ -29,6 +30,23 @@ def char_ngram_ids(text: str, buckets: int = 65536,
                                      person=b"langid32").digest()
             ids.append(int.from_bytes(digest, "little") % buckets)
     return ids
+
+
+WORD = re.compile(r"\w+")
+
+
+def word_feature_ids(text: str, buckets: int = 65536) -> list[int]:
+    """Hash lower-cased words and neighbouring word pairs (route B1's word table).
+
+    Features are "w:<word>" and "b:<word> <word>", hashed like char_ngram_ids (BLAKE2b,
+    8-byte digest, personalisation "langid32", little-endian, modulo the bucket count).
+    """
+    if buckets < 1:
+        raise ValueError("invalid word bucket count")
+    words = WORD.findall(text.lower())
+    features = [f"w:{w}" for w in words] + [f"b:{a} {b}" for a, b in zip(words, words[1:])]
+    return [int.from_bytes(hashlib.blake2b(f.encode("utf-8"), digest_size=8, person=b"langid32").digest(),
+                           "little") % buckets for f in features]
 
 
 def byte_ids(text: str, max_bytes: int = 256) -> list[int]:

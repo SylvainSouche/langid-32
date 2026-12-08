@@ -265,8 +265,8 @@ def validate_training_policy(config: dict[str, Any]) -> None:
     if abs(sum(shares.values()) - 1.0) > 1e-9:
         raise ValueError("Multilingual language-count shares must sum to one")
     routes = training.get("routes", {})
-    if set(routes) != {"a1", "a2", "b"}:
-        raise ValueError("training must configure exactly the A1, A2 and B routes")
+    if not {"a1", "a2", "b"} <= set(routes) <= {"a1", "a2", "b", "b1", "b2"}:
+        raise ValueError("training must configure the A1, A2 and B routes (B1 and B2 are optional)")
     for route_name, route in routes.items():
         if float(route.get("learning_rate", 0)) <= 0:
             raise ValueError(f"training.routes.{route_name}.learning_rate must be positive")
@@ -274,21 +274,32 @@ def validate_training_policy(config: dict[str, Any]) -> None:
             raise ValueError(f"training.routes.{route_name} batch_size and max_epochs must be positive")
         if route.get("schedule") not in {"plateau", "warmup_cosine", "constant"}:
             raise ValueError(f"training.routes.{route_name}.schedule must be plateau, warmup_cosine or constant")
+        if route.get("mixed_precision", "") not in ("", "bf16"):
+            raise ValueError(f"training.routes.{route_name}.mixed_precision must be \"bf16\" or left out")
         if route.get("schedule") == "warmup_cosine" and int(route.get("warmup_steps", -1)) < 0:
             raise ValueError(f"training.routes.{route_name}.warmup_steps must be non-negative")
     if int(routes["a1"].get("ngram_buckets", 0)) <= 0 or int(routes["a2"].get("ngram_buckets", 0)) <= 0:
         raise ValueError("training route n-gram bucket counts must be positive")
     if int(routes["a2"].get("embedding_dimension", 0)) <= 0:
         raise ValueError("A2 embedding dimension must be positive")
-    model_b = routes["b"]
-    dimension = int(model_b.get("dimension", 0))
-    heads = int(model_b.get("heads", 0))
-    if dimension <= 0 or heads <= 0 or dimension % heads:
-        raise ValueError("B Transformer dimension must be positive and divisible by attention heads")
-    if int(model_b.get("layers", 0)) <= 0 or int(model_b.get("feedforward_dimension", 0)) <= 0:
-        raise ValueError("B Transformer layers and feedforward dimension must be positive")
-    if not 0 <= float(model_b.get("dropout", -1)) < 1:
-        raise ValueError("B Transformer dropout must be in [0, 1)")
+    for name in ("b", "b1", "b2"):
+        if name not in routes:
+            continue
+        model_b = routes[name]
+        dimension = int(model_b.get("dimension", 0))
+        heads = int(model_b.get("heads", 0))
+        if dimension <= 0 or heads <= 0 or dimension % heads:
+            raise ValueError(f"{name.upper()} Transformer dimension must be positive and divisible by attention heads")
+        if int(model_b.get("layers", 0)) <= 0 or int(model_b.get("feedforward_dimension", 0)) <= 0:
+            raise ValueError(f"{name.upper()} Transformer layers and feedforward dimension must be positive")
+        if not 0 <= float(model_b.get("dropout", -1)) < 1:
+            raise ValueError(f"{name.upper()} Transformer dropout must be in [0, 1)")
+    if "b1" in routes:
+        words = routes["b1"]
+        if int(words.get("word_buckets", 0)) <= 0 or int(words.get("word_dimension", 0)) <= 0:
+            raise ValueError("B1 word_buckets and word_dimension must be positive")
+        if not 0 <= float(words.get("word_dropout", 0)) < 1:
+            raise ValueError("B1 word_dropout must be in [0, 1)")
 
 
 def validate_evaluation_policy(config: dict[str, Any]) -> None:
@@ -300,6 +311,11 @@ def validate_evaluation_policy(config: dict[str, Any]) -> None:
     for pair in evaluation.get("confusion_pairs", []):
         if len(pair) != 2 or not set(pair) <= languages:
             raise ValueError(f"evaluation.confusion_pairs entry {pair} must name two configured languages")
+    for entry in evaluation.get("separation_out_of_scope", []):
+        if (len(entry) != 2 or entry[0] not in languages or not entry[1]
+                or not all(isinstance(code, str) and "_" in code for code in entry[1])):
+            raise ValueError(f"evaluation.separation_out_of_scope entry {entry} must be "
+                             "[configured language, [out-of-scope codes such as bos_Latn]]")
     edges = list(evaluation.get("length_bucket_edges", []))
     if not edges or edges != sorted(set(edges)) or edges[0] < 1:
         raise ValueError("evaluation.length_bucket_edges must be increasing positive integers")

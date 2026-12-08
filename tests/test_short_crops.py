@@ -72,3 +72,24 @@ def test_length_balance_without_bands_is_a_no_op():
     source = long_source_rows()
     balanced, report = balance_source_lengths(source, [], random.Random(0), ["hr", "other"])
     assert balanced is source and report == {}
+
+
+def test_word_features_and_b1_word_dropout():
+    import torch
+    from langid32.features import word_feature_ids
+    from langid32.models import WordByteTransformer
+    ids = word_feature_ids("Tisuću ljudi je došlo", 65536)
+    assert len(ids) == 4 + 3 and ids == word_feature_ids("tisuću LJUDI je došlo", 65536)
+    assert all(0 <= i < 65536 for i in ids) and word_feature_ids("", 16) == []
+    model = WordByteTransformer(max_bytes=32, dimension=16, layers=1, heads=2, ff_dimension=32,
+                                classes=3, word_buckets=64, word_dimension=4, word_dropout=0.5)
+    model.eval()
+    bytes_in = torch.ones((2, 5), dtype=torch.long)
+    words, offsets = torch.tensor([1, 2, 3, 0]), torch.tensor([0, 3])
+    expected = torch.stack([model.words.weight[[1, 2, 3]].mean(0), model.words.weight[0]])
+    got = model.words(words, offsets, per_sample_weights=torch.tensor([1 / 3] * 3 + [1.0]))
+    torch.testing.assert_close(got, expected)                 # eval: plain mean of the features
+    first, second = model(bytes_in, words, offsets), model(bytes_in, words, offsets)
+    torch.testing.assert_close(first, second)                 # no dropout outside training
+    model.train()
+    assert model(bytes_in, words, offsets).shape == (2, 3)

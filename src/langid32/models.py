@@ -76,6 +76,9 @@ class ByteTransformer(nn.Module):
         self.classifier = nn.Linear(dimension, classes)
 
     def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        return self.classifier(self.sentence_vector(input_ids))
+
+    def sentence_vector(self, input_ids: torch.Tensor) -> torch.Tensor:
         _, length = input_ids.shape
         if length > self.max_bytes + 1:
             raise ValueError("sequence exceeds configured max_bytes")
@@ -84,7 +87,37 @@ class ByteTransformer(nn.Module):
         padding_mask = input_ids.eq(0)
         for block in self.blocks:
             x = block(x, padding_mask)
-        return self.classifier(self.final_norm(x[:, 0]))
+        return self.final_norm(x[:, 0])
+
+
+class WordByteTransformer(ByteTransformer):
+    """B1: the byte Transformer plus a small hashed word table.
+
+    Each sentence's word and word-pair features (features.word_feature_ids) are looked up
+    in a table of word_buckets x word_dimension and averaged; that vector joins the
+    Transformer's sentence vector before the classifier. In training, word_dropout of the
+    features are dropped at random, so the byte path keeps learning unseen words and names.
+    """
+    def __init__(self, max_bytes: int = 256, dimension: int = 128, layers: int = 4,
+                 heads: int = 4, ff_dimension: int = 384, classes: int = 34, dropout: float = 0.1,
+                 word_buckets: int = 65536, word_dimension: int = 16, word_dropout: float = 0.2):
+        super().__init__(max_bytes, dimension, layers, heads, ff_dimension, classes, dropout)
+        self.word_dropout = word_dropout
+        self.words = nn.EmbeddingBag(word_buckets, word_dimension, mode="sum")
+        self.classifier = nn.Linear(dimension + word_dimension, classes)
+
+    def forward(self, input_ids: torch.Tensor, word_ids: torch.Tensor,
+                word_offsets: torch.Tensor) -> torch.Tensor:
+        bags = torch.zeros(len(word_ids), dtype=torch.long, device=word_ids.device)
+        bags[word_offsets[1:]] = 1
+        bags = bags.cumsum(0)                                   # which sentence each feature is in
+        keep = torch.ones(len(word_ids), device=word_ids.device)
+        if self.training and self.word_dropout > 0:
+            keep = (torch.rand(len(word_ids), device=word_ids.device) >= self.word_dropout).float()
+        kept = torch.zeros(len(word_offsets), device=word_ids.device).index_add_(0, bags, keep)
+        weights = keep / kept.clamp(min=1)[bags]                # mean of the kept features
+        words = self.words(word_ids, word_offsets, per_sample_weights=weights)
+        return self.classifier(torch.cat([self.sentence_vector(input_ids), words], dim=1))
 
 
 def parameter_count(model: nn.Module) -> int:

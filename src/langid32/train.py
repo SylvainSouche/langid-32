@@ -29,7 +29,7 @@ from .training_data import AUGMENTED_SOURCES
 OTHER = "other"
 
 HYPER_KEYS = ("max_bytes", "ngram_buckets", "embedding_dimension", "dimension", "layers",
-              "heads", "feedforward_dimension", "dropout")
+              "heads", "feedforward_dimension", "dropout", "word_buckets", "word_dimension", "word_dropout")
 
 
 @dataclass
@@ -346,6 +346,12 @@ def train(args):
 
     valid_texts, valid_labels, valid_lengths, valid_sources = valid.texts, valid.labels, valid.lengths, valid.sources
     model = build_model(args.route, hyper, len(classes)).to(device)
+    # bf16 mixed precision (CUDA only): the forward pass and loss run under bfloat16 autocast,
+    # weights, optimiser and saved checkpoint stay FP32; validation scoring stays FP32.
+    precision = str(_option(args, "mixed_precision", "") or "")
+    if precision not in ("", "bf16"):
+        raise ValueError(f"mixed_precision must be empty or bf16, not {precision!r}")
+    use_bf16 = precision == "bf16" and device.type == "cuda" and torch.cuda.is_bf16_supported()
     optimizer = torch.optim.AdamW(model.parameters(), lr=float(args.learning_rate))
     batch_size = int(args.batch_size)
     max_batch_bytes = int(_option(args, "max_batch_bytes", 0))
@@ -386,7 +392,9 @@ def train(args):
             inputs = encode([epoch_rows.texts[i] for i in batch], args.route, hyper, device)
             target = torch.from_numpy(epoch_rows.labels[batch].astype(np.float32)).to(device)
             optimizer.zero_grad(set_to_none=True)
-            loss = masked_bce(forward(model, inputs), target)
+            with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                logits = forward(model, inputs)
+            loss = masked_bce(logits.float(), target)
             loss.backward()
             optimizer.step()
             if schedule == "warmup_cosine":
@@ -444,6 +452,7 @@ def train(args):
         "other_rows_per_epoch": other_per_epoch, "other_rows_available": len(other_rows),
         "short_crop_characters": list(crop_bounds),
         "length_balance_bands": [list(b) for b in length_bands],
+        "mixed_precision": "bf16" if use_bf16 else "fp32",
         "length_balance_first_epoch": shortened_first_epoch, "best_epoch": best_epoch,
         "best_validation_macro_f1": best, "stop_reason": stop_reason,
         "thresholds": dict(zip(classes, map(float, best_thresholds))),
@@ -470,6 +479,7 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
         "threshold_min": training["thresholds"]["minimum"], "threshold_max": training["thresholds"]["maximum"],
         "max_train_per_language": training["max_train_sentences_per_language"],
         "max_batch_bytes": route.get("max_batch_bytes", 0),
+        "mixed_precision": route.get("mixed_precision", ""),
         "other_rows_per_epoch": training.get("out_of_scope", {}).get("max_rows_per_epoch", 0),
         "length_balance_bands": training.get("length_balance", {}).get("bands", []),
     }
@@ -490,7 +500,7 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--route", choices=("a1", "a2", "b"), required=True)
+    parser.add_argument("--route", choices=("a1", "a2", "b", "b1", "b2"), required=True)
     parser.add_argument("--data", required=True, help="Directory with the five prepared Parquet files")
     parser.add_argument("--output", required=True)
     parser.add_argument("--config", help="TOML profile; defaults to config/langid32.toml")

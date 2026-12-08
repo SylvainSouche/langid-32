@@ -44,7 +44,7 @@ def out_of_corpus_rows(report: dict, routes: list[str]) -> list[str]:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=Path("runs"))
-    parser.add_argument("--routes", nargs="+", default=["a1", "a2", "b"])
+    parser.add_argument("--routes", nargs="+", default=["a1", "a2", "b", "b1", "b2"])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 

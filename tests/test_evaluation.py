@@ -129,3 +129,21 @@ def test_per_language_targets_replace_global_ones(tmp_path):
     assert checks["short_text_detection_rate[nb]"]["blocking"]    # blocking once per-language
     assert checks["single_language_exact_match"]["passed"]
     assert not checks["pair_accuracy[nb/nn]"]["passed"] and "nb_nn_pair_accuracy" not in checks
+
+
+def test_rank_auc_and_separation():
+    from langid32.evaluation import rank_auc, separation
+    assert rank_auc(np.array([0.9, 0.8]), np.array([0.1, 0.2])) == 1.0
+    assert rank_auc(np.array([0.5]), np.array([0.5])) == 0.5
+    assert rank_auc(np.array([0.1]), np.array([0.9, 0.2])) == 0.0
+    assert rank_auc(np.array([]), np.array([0.1])) is None
+    classes = ["hr", "sl", "other"]
+    labels = np.array([[1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1], [-1, 0, 1]], dtype=np.int8)
+    scores = np.array([[0.9, 0, 0], [0.6, 0, 0], [0.2, 0.9, 0], [0.7, 0, 1], [0.1, 0, 1], [0.99, 0, 1]])
+    sources = np.array(["a", "a", "a", "oos:bos_Latn", "oos-heldout:srp_Latn", "oos:bos_Latn"])
+    single = np.array([True, True, True, False, False, False])
+    cfg = {"confusion_pairs": [["hr", "sl"]], "separation_out_of_scope": [["hr", ["bos_Latn", "srp_Latn"]]]}
+    out = separation(scores, labels, classes, single, sources, cfg)
+    assert out["hr vs sl"]["auc"] == 1.0 and out["sl vs hr"]["auc"] == 1.0
+    # hr scores 0.9 and 0.6 against Bosnian 0.7 and Serbian 0.1: 3 of 4 pairs right; masked row left out
+    assert out["hr vs bos_Latn+srp_Latn"] == {"auc": 0.75, "positives": 2, "negatives": 2}

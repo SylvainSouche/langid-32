@@ -5,7 +5,8 @@ the scores for that class are spread over the test sentences labelled with it, w
 class's detection threshold as a red vertical line. Scores sit on a log count axis so the
 tail below the threshold stays visible next to the spike near 1.
 
-Reads single-language test sentences from failure_overlap.py's per-sentence parquet.
+Reads a parquet of single-language sentences with `text` and `language` columns: by default
+the test sentences of failure_overlap.py; flores_sentences.py writes the FLORES+ ones.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ TEXT = "#191919"
 MUTED = "#666666"
 
 
-def plot_model(name: str, checkpoint: Path, table, output: Path) -> dict:
+def plot_model(name: str, checkpoint: Path, table, output: Path, label: str = "test") -> dict:
     model = LanguageIdentifier(checkpoint)
     classes = model.classes
     scores = model.scores(list(table["text"]))
@@ -58,7 +59,7 @@ def plot_model(name: str, checkpoint: Path, table, output: Path) -> dict:
         ax.set_axisbelow(True)
     for ax in list(axes.flat)[len(present):]:
         ax.axis("off")
-    fig.suptitle(f"{name}: score given to the sentence's own language (test, single-language sentences; "
+    fig.suptitle(f"{name}: score given to the sentence's own language ({label}, single-language sentences; "
                  f"log count; red = detection threshold)", fontsize=12, color=TEXT, x=0.01, ha="left")
     fig.supxlabel("score for the labelled language", fontsize=9, color=MUTED)
     fig.supylabel("sentences (log scale)", fontsize=9, color=MUTED)
@@ -74,13 +75,14 @@ def main() -> None:
     parser.add_argument("--sentences", type=Path, default=Path("runs/r2/failures/per-sentence.parquet"))
     parser.add_argument("--model", action="append", required=True, metavar="NAME=CHECKPOINT")
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--label", default="test", help="Name of the sentence set, for the titles")
     args = parser.parse_args()
     table = pq.read_table(args.sentences, columns=["text", "language"]).to_pydict()
     import json
     report = {}
     for spec in args.model:
         name, path = spec.split("=", 1)
-        report[name] = plot_model(name, Path(path), table, args.output_dir / f"scores-{name}.png")
+        report[name] = plot_model(name, Path(path), table, args.output_dir / f"scores-{name}.png", args.label)
         print(f"wrote {args.output_dir / f'scores-{name}.png'}")
     (args.output_dir / "scores-summary.json").write_text(json.dumps(report, indent=2))
 

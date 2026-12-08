@@ -154,10 +154,17 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
     release = load_config(root / "config/langid32.toml")
     debug = load_config(root / "config/langid32-debug.toml")
     test = load_config(root / "config/langid32-test.toml")
-    assert set(release["training"]["routes"]) == {"a1", "a2", "b"}
-    assert [release["training"]["routes"][r]["max_epochs"] for r in ("a1", "a2", "b")] == [20, 30, 30]
-    assert [debug["training"]["routes"][r]["max_epochs"] for r in ("a1", "a2", "b")] == [3, 3, 3]
-    assert [test["training"]["routes"][r]["max_epochs"] for r in ("a1", "a2", "b")] == [1, 1, 1]
+    routes = ("a1", "a2", "b", "b1", "b2")
+    for profile in (release, debug, test):
+        assert set(profile["training"]["routes"]) == set(routes)
+    assert [release["training"]["routes"][r]["max_epochs"] for r in routes] == [20, 30, 30, 30, 30]
+    assert [debug["training"]["routes"][r]["max_epochs"] for r in routes] == [3, 3, 3, 3, 3]
+    assert [test["training"]["routes"][r]["max_epochs"] for r in routes] == [1, 1, 1, 1, 1]
+    # B1 and B2 differ from B only in the model: same training settings.
+    for variant in ("b1", "b2"):
+        for key in ("learning_rate", "batch_size", "schedule", "warmup_steps", "max_batch_bytes", "dropout",
+                    "mixed_precision"):
+            assert release["training"]["routes"][variant][key] == release["training"]["routes"]["b"][key]
     assert release["training"]["stopping"] == {"patience": 3, "min_delta": 0.001}
     assert release["training"]["mixing"] == {"fresh_each_epoch": True, "epoch_share": 0.30}
     assert release["training"]["thresholds"]["target_false_positive_rate"] == 0.001
@@ -180,5 +187,5 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
     invalid = dict(release)
     invalid["training"] = dict(release["training"])
     invalid["training"]["routes"] = {"a1": {}, "a2": {}}
-    with pytest.raises(ValueError, match="exactly the A1, A2 and B"):
+    with pytest.raises(ValueError, match="must configure the A1, A2 and B routes"):
         validate_training_policy(invalid)
