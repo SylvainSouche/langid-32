@@ -73,10 +73,10 @@ def main() -> None:
         if not re.fullmatch(r"[A-Za-z0-9._-]{12,80}", nonce):
             raise SystemExit("Pipeline trigger nonce is missing or malformed")
         config_path = trigger.get("config_path")
-        if config_path not in {"config/langid32.toml", "config/langid32-debug.toml"}:
+        if config_path not in {"config/langid32.toml", "config/langid32-40k.toml", "config/langid32-debug.toml"}:
             raise SystemExit(
-                "Pipeline trigger config_path must select config/langid32.toml "
-                "or config/langid32-debug.toml"
+                "Pipeline trigger config_path must select config/langid32.toml, "
+                "config/langid32-40k.toml or config/langid32-debug.toml"
             )
         if not (ROOT / config_path).is_file():
             raise SystemExit(f"Selected pipeline config does not exist: {config_path}")

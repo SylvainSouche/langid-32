@@ -7,7 +7,8 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ALLOWED_CONFIGS = {"config/langid32.toml", "config/langid32-debug.toml", "config/langid32-test.toml"}
+ALLOWED_CONFIGS = {"config/langid32.toml", "config/langid32-40k.toml", "config/langid32-debug.toml",
+                   "config/langid32-test.toml"}
 
 
 def main() -> None:
