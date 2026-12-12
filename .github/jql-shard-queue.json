@@ -233,8 +233,8 @@
       "attempt": 1,
       "claim_token": "71f24916fad643adb63feaea4fb4541c",
       "claimed_at": 1797117141.5244434,
-      "expires_at": 1797120741.5244434,
-      "heartbeat_at": 1797117141.5244434,
+      "expires_at": 1797121943.239635,
+      "heartbeat_at": 1797118343.239635,
       "owner": "49030121847-9-08cb92c6"
     },
     "198": {
