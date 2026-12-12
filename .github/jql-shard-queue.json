@@ -82,6 +82,7 @@
     "80": 1,
     "81": 1,
     "82": 1,
+    "83": 1,
     "9": 1
   },
   "batch_size": 1,
@@ -230,6 +231,14 @@
       "expires_at": 1797117619.9846478,
       "heartbeat_at": 1797114019.9846478,
       "owner": "49030121847-21-3db4befe"
+    },
+    "83": {
+      "attempt": 1,
+      "claim_token": "2cae9f20feef4cedb973961f3e83f33f",
+      "claimed_at": 1797114042.29765,
+      "expires_at": 1797117642.29765,
+      "heartbeat_at": 1797114042.29765,
+      "owner": "49030121847-19-bde8ed31"
     }
   },
   "completed": {
