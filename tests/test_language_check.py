@@ -57,3 +57,52 @@ def test_release_profile_enables_the_nordic_check():
     assert rule["enabled"] is True
     assert set(rule["languages"]) == {"nb", "nn"}
     assert rule["detectors"] == ["glotlid-v4", "openlid-v3", "slide-fast"]
+
+
+def test_segments_split_on_punctuation_dashes_and_halves():
+    from langid32.language_check import segments
+
+    text = "Baby Girl mix is the perfect gift for a shower. Le mélange est un cadeau parfait pour les mères."
+    parts = segments(text, 5)
+    assert "Baby Girl mix is the perfect gift for a shower." in parts
+    assert "Le mélange est un cadeau parfait pour les mères." in parts
+    assert len(parts) == 4                                      # two sentences and two halves
+    assert segments("Trop court pour être coupé.", 5) == []
+
+
+def test_segment_check_finds_a_second_language():
+    from langid32.language_check import SegmentCheck
+
+    def detector(texts):
+        return [("en", 0.99) if "gift" in t else ("sv", 0.95) if "hej" in t else ("fr", 0.99) for t in texts]
+    rule = {"min_words": 5, "min_probability": 0.9, "skip_languages": ["zh", "ja"],
+            "close_pairs": [["fr", "sv"]]}
+    check = SegmentCheck(rule, ["fr", "en", "sv", "zh"],
+                         detectors={"glotlid-v4": detector, "openlid-v3": detector})
+    mixed = "This mix is the perfect gift for a shower. Le mélange est un cadeau parfait pour les mères."
+    plain = "Le mélange est un cadeau parfait. Les saveurs sont fraise et kiwi pour la fête."
+    close = "hej hej hej hej hej hej. Le mélange est un cadeau parfait pour les mères."
+    assert check.check([mixed, plain, close], "fr") == ["en", None, None]
+    assert not check.applies("zh") and check.applies("fr")
+
+
+def test_segment_check_needs_both_detectors_and_enough_probability():
+    from langid32.language_check import SegmentCheck
+
+    sure = lambda texts: [("en", 0.99) if "gift" in t else ("fr", 0.99) for t in texts]
+    unsure = lambda texts: [("en", 0.6) if "gift" in t else ("fr", 0.99) for t in texts]
+    other = lambda texts: [("de", 0.99) if "gift" in t else ("fr", 0.99) for t in texts]
+    mixed = ["This mix is the perfect gift for a shower. Le mélange est un cadeau parfait pour les mères."]
+    for second in (unsure, other):
+        check = SegmentCheck({}, ["fr", "en", "de"], detectors={"glotlid-v4": sure, "openlid-v3": second})
+        assert check.check(mixed, "fr") == [None]
+
+
+def test_release_profiles_enable_the_segment_check():
+    from langid32.settings import load_config
+
+    for path in ("config/langid32.toml", "config/langid32-40k.toml"):
+        rule = load_config(path)["acquisition"]["segment_check"]
+        assert rule["enabled"] is True and rule["detectors"] == ["glotlid-v4", "openlid-v3"]
+        assert rule["min_words"] == 5 and rule["min_probability"] == 0.9
+        assert set(rule["skip_languages"]) == {"zh", "ja"}

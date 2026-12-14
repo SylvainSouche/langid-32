@@ -37,6 +37,23 @@ enabled = true
 languages = ["nb", "nn"]
 detectors = ["glotlid-v4", "openlid-v3", "slide-fast"]
 
+[acquisition.segment_check]
+# Mixed-language rows in the candidate stage (src/langid32/language_check.py, SegmentCheck):
+# a row is dropped when both detectors name the same other in-scope language, each with
+# probability >= min_probability, for one of its segments of min_words words or more
+# (segments: sentence punctuation, " - " breaks, and the two halves of a longer row).
+# Measured on the release-40k selection of 2026-12-13: about 5,000 of 1.17 M rows (0.4%),
+# mostly web pages with an English sentence (cookie notices, side-by-side translations).
+# Close pairs are left to the close-language check; zh and ja (no spaces) are not checked.
+# Runs in the same pre-pass as [acquisition.language_check] and shares its models.
+enabled = true
+detectors = ["glotlid-v4", "openlid-v3"]
+min_words = 5
+min_probability = 0.9
+skip_languages = ["zh", "ja"]
+close_pairs = [["nb", "nn"], ["nb", "da"], ["nn", "da"], ["nb", "sv"], ["nn", "sv"], ["da", "sv"],
+               ["cs", "sk"], ["hr", "sl"], ["es", "ca"], ["es", "pt"], ["ca", "pt"], ["bg", "ru"]]
+
 [acquisition.source_language_overrides]
 # Example: "leipzig_news.hr" = 15000
 # Example: "common_voice_v22.is" = 18000

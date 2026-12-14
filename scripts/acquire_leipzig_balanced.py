@@ -8,6 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / 'src'))
 from langid32.settings import load_config, acquisition_target
 from langid32.privacy import screen_text
+from langid32.text_quality import effective_length, effective_letters
 from langid32.page_filters import page_excluder
 from urllib.parse import quote
 import requests
@@ -62,7 +63,7 @@ def sample(archive,data_id,label,family,quota,seed,exclude_unicode_decimal_digit
    if exclude_unicode_decimal_digits and any(c.isdecimal() for c in text):digits+=1;continue
    reason=excluded_url(sources.get(invmap.get(sid),{}).get("url",""))
    if reason:url_excluded[reason]=url_excluded.get(reason,0)+1;continue
-   if len(text) < text_policy["min_characters"] or len(text) > text_policy["max_characters"] or len(text.encode("utf-8")) > text_policy["max_utf8_bytes"]:
+   if effective_length(text) < text_policy["min_characters"] or len(text) > text_policy["max_characters"] or len(text.encode("utf-8")) > text_policy["max_utf8_bytes"]:
     quality_rejected+=1;continue
    privacy=screen_text(text)
    if not privacy.accepted:

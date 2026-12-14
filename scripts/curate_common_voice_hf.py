@@ -20,6 +20,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target
+from langid32.text_quality import effective_length, effective_letters
 from langid32.privacy import screen_text
 from langid32.acquisition_batches import open_state, plan_file_batches, next_batch, finish_batch, add_eligible, export_records, task_report, retained_count, pending_batch_count, mark_exhausted
 
@@ -157,12 +158,12 @@ def main() -> None:
                     if not text:
                         counts[f"{language}:empty"] += 1
                         continue
-                    if len(text) < text_rules["min_characters"] or len(text) > text_rules["max_characters"] or len(text.encode("utf-8")) > text_rules["max_utf8_bytes"]:
+                    if effective_length(text) < text_rules["min_characters"] or len(text) > text_rules["max_characters"] or len(text.encode("utf-8")) > text_rules["max_utf8_bytes"]:
                         counts[f"{language}:length_rejected"] += 1
                         continue
                     global_text_rules = cfg["acquisition"]["text"]
                     letters = sum(char.isalpha() for char in text)
-                    if (letters < global_text_rules["min_letter_characters"]
+                    if (effective_letters(text) < global_text_rules["min_letter_characters"]
                             or letters / max(len(text), 1) < global_text_rules["min_letter_ratio"]):
                         counts[f"{language}:letter_quality_rejected"] += 1
                         continue

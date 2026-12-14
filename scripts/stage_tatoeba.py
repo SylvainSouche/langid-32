@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target
 from langid32.privacy import screen_text
+from langid32.text_quality import effective_length, effective_letters
 
 from langid32.merge import (EMAIL_RE, HTTP_FRAGMENT_RE, IPV4_RE, LONG_NUMBER_RE,
                             URL_RE, WEB_FRAGMENT_RE, has_phone_like)
@@ -105,7 +106,7 @@ def stage(args):
                     counts[f"duplicate_text:{language}"] += 1
                     continue
                 seen_text_by_language[language].add(text_hash)
-                if len(text) < args.min_chars or len(text) > args.max_chars:
+                if effective_length(text) < args.min_chars or len(text) > args.max_chars:
                     counts["outside_character_limits"] += 1
                     continue
                 if len(text.encode("utf-8")) > args.max_bytes:

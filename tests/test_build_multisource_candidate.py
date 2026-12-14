@@ -114,3 +114,26 @@ def test_language_check_drops_before_source_quota(tmp_path):
     assert not any("skrevet" in text for text in retained)
     # The dropped sentence did not use up the quota of 2: the next rows fill it.
     assert len(retained) == 2 and rows[1]["text"] in retained
+
+
+def test_segment_check_drops_mixed_rows_and_matches_repaired_text(tmp_path):
+    from langid32.language_check import SegmentCheck, scan_jsonl
+
+    config = load_config()
+    rows = [_row("maalfrid2026", "nn", i) for i in range(3)]
+    rows[0]["text"] = "By using this site you agree to our Cookie Policy. Dette er ei setning på nynorsk her."
+    # Double-decoded text: the pre-pass must key it as the build will see it, after repair.
+    rows[1]["text"] = "Dette er ei lÃ¦rd setning. By using this site you agree to our Cookie Policy now."
+    source = tmp_path / "input.jsonl"
+    destination = tmp_path / "normalized.jsonl"
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    detector = lambda texts: [("en", 0.99) if "Cookie" in t else ("nn", 0.99) for t in texts]
+    check = SegmentCheck({"min_words": 5}, config["project"]["languages"],
+                         detectors={"glotlid-v4": detector, "openlid-v3": detector})
+
+    drops = scan_jsonl([check], [source])
+    assert sorted(drops.values()) == ["segment:en", "segment:en"]
+    report = MODULE.normalize_file(source, destination, config=config, language_drops=drops)
+    retained = [json.loads(line)["text"] for line in destination.read_text(encoding="utf-8").splitlines()]
+    assert report["filtered_superseded_sources"]["segment_check_nn_with_en"] == 2
+    assert not any("Cookie" in text for text in retained)

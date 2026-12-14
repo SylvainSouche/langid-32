@@ -28,6 +28,7 @@ from langid32.page_filters import page_excluder
 from langid32.progress import Heartbeat, folder_size, human_bytes, human_seconds
 from langid32.acquisition_batches import open_state, plan_file_batches, next_batch, finish_batch, add_eligible, retained_count, pending_batch_count, mark_exhausted, export_records, task_report
 from langid32.privacy import screen_text, sanitize_provenance
+from langid32.text_quality import effective_length, effective_letters
 EXECUTION = load_config()["execution"]
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -132,8 +133,8 @@ def clean(value, language, rules=None):
     text = " ".join(unicodedata.normalize("NFC", str(value or "")).split())
     letters = sum(char.isalpha() for char in text)
     long_number = re.search("[0-9]{" + str(rules["long_numeric_min_digits"]) + ",}", text)
-    if (len(text) < rules["min_characters"] or len(text) > rules["max_characters"]
-            or letters < rules["min_letters"]
+    if (effective_length(text) < rules["min_characters"] or len(text) > rules["max_characters"]
+            or effective_letters(text) < rules["min_letters"]
             or letters / max(len(text), 1) < rules["min_letter_ratio"]
             or (rules["exclude_email"] and EMAIL.search(text))
             or (rules["exclude_url"] and URL.search(text))
@@ -458,10 +459,10 @@ def main():
             return
         global_text_rules = cfg["acquisition"]["text"]
         letters = sum(char.isalpha() for char in text)
-        if (len(text) < global_text_rules["min_characters"]
+        if (effective_length(text) < global_text_rules["min_characters"]
                 or len(text) > global_text_rules["max_characters"]
                 or len(text.encode("utf-8")) > global_text_rules["max_utf8_bytes"]
-                or letters < global_text_rules["min_letter_characters"]
+                or effective_letters(text) < global_text_rules["min_letter_characters"]
                 or letters / max(len(text), 1) < global_text_rules["min_letter_ratio"]):
             privacy_counts["global_quality_rejected"] += 1
             return

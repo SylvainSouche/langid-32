@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from langid32.settings import load_config, acquisition_target, source_quota_key
 from langid32.privacy import screen_record, sanitize_provenance
-from langid32.language_check import from_config as check_from_config, scan_jsonl, text_key
+from langid32.text_quality import effective_length, effective_letters, is_one_word, repair_encoding
+from langid32.language_check import (SEGMENT_PREFIX, from_config as check_from_config, release_models,
+                                     scan_jsonl, segment_check_from_config, text_key)
 
 FAMILY_PREFIXES = (
     "temu_cc0",
@@ -105,15 +107,26 @@ def normalize_file(source_path: Path, destination: Path, *, config=None, source_
             if removed_metadata:
                 filtered["personal_metadata_fields_removed"] += len(removed_metadata)
             text_rules = config["acquisition"]["text"]
-            normalized_text = unicodedata.normalize("NFC", " ".join(str(row["text"]).split()))
+            # Encoding repair comes before whitespace is collapsed: a non-breaking space can be
+            # part of a damaged character (see langid32.text_quality).
+            raw_text, encoding = repair_encoding(str(row["text"]))
+            if encoding == "damaged":
+                filtered["text_encoding_damaged"] += 1
+                continue
+            if encoding == "repaired":
+                filtered["text_encoding_repaired_kept"] += 1
+            normalized_text = unicodedata.normalize("NFC", " ".join(raw_text.split()))
             row["text"] = normalized_text
-            if (len(normalized_text) < text_rules["min_characters"]
+            if is_one_word(normalized_text, str(row["language"])):
+                filtered["text_one_word"] += 1
+                continue
+            if (effective_length(normalized_text) < text_rules["min_characters"]
                     or len(normalized_text) > text_rules["max_characters"]
                     or len(normalized_text.encode("utf-8")) > text_rules["max_utf8_bytes"]):
                 filtered["text_length_or_bytes"] += 1
                 continue
             letter_count = sum(char.isalpha() for char in normalized_text)
-            if (letter_count < text_rules["min_letter_characters"]
+            if (effective_letters(normalized_text) < text_rules["min_letter_characters"]
                     or letter_count / max(len(normalized_text), 1) < text_rules["min_letter_ratio"]):
                 filtered["text_letter_quality"] += 1
                 continue
@@ -134,6 +147,10 @@ def normalize_file(source_path: Path, destination: Path, *, config=None, source_
                 # Close-language agreement check (config [acquisition.language_check]), decided
                 # in a pre-pass: every detector named the same other language of the group.
                 other = language_drops.get(text_key(language, normalized_text))
+                if other is not None and other.startswith(SEGMENT_PREFIX):
+                    # Mixed-language row (config [acquisition.segment_check]).
+                    filtered[f"segment_check_{language}_with_{other[len(SEGMENT_PREFIX):]}"] += 1
+                    continue
                 if other is not None:
                     filtered[f"language_check_{language}_as_{other}"] += 1
                     continue
@@ -254,18 +271,21 @@ def main():
     ] + [(f"waiting-{index:02d}", path, False)
          for index, path in enumerate(waiting_records, 1)]
 
-    # Run the close-language check as a pre-pass, then release its models (several GB)
-    # before the memory-heavy normalization, merge and deduplication.
+    # Run the close-language and mixed-language checks as one pre-pass (they share the loaded
+    # models), then release the models (several GB) before the memory-heavy normalization,
+    # merge and deduplication.
     language_drops = {}
-    language_check = check_from_config(cfg)
-    if language_check is not None:
-        print(f"[candidate-stage] language_check languages={sorted(language_check.languages)} "
-              f"detectors={language_check.names}", flush=True)
-        language_drops = scan_jsonl(language_check, [path for _, path, _ in sources])
-        del language_check
+    checks = [check for check in (check_from_config(cfg), segment_check_from_config(cfg)) if check is not None]
+    if checks:
+        for check in checks:
+            print(f"[candidate-stage] {type(check).__name__} languages={sorted(check.languages)} "
+                  f"detectors={check.names}", flush=True)
+        language_drops = scan_jsonl(checks, [path for _, path, _ in sources])
+        del checks, check
+        release_models()
         gc.collect()
-        print(f"[candidate-stage] language_check flagged={len(language_drops)} "
-              f"by_pair={dict(Counter(f'{k[0]}_as_{v}' for k, v in language_drops.items()))}", flush=True)
+        print(f"[candidate-stage] language checks flagged={len(language_drops)} "
+              f"by_reason={dict(Counter(f'{k[0]}:{v}' for k, v in language_drops.items()))}", flush=True)
     reports = []
     merge_inputs = []
     source_language_counts = Counter()
