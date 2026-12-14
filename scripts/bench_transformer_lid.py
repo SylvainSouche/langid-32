@@ -70,7 +70,7 @@ def split_digest(rows) -> str:
 def prepare(args):
     from huggingface_hub import snapshot_download
     snapshot = Path(snapshot_download(DATASET, repo_type="dataset", revision=DATASET_REVISION,
-                                      allow_patterns=["data/*.parquet", "out_of_scope/*"],
+                                      allow_patterns=["data/*", "out_of_scope/*"],
                                       local_dir=args.work / "snapshot"))
     import subprocess
     subprocess.run([sys.executable, "-m", "langid32.training_data", "--input-dir", str(snapshot / "data"),
