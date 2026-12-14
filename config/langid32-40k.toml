@@ -233,6 +233,13 @@ second_pool_allocation = "proportional_to_remaining_candidates"
 sampling = "uniform_without_replacement"
 seed = "langid-32-two-pool-random-v1"
 
+[candidate.selection.main]
+# Decided 2026-12-14: the published main set keeps the agreed size (15,000 + 15,000 per language,
+# same two-pool rules); the other 10,000 selected rows per language are published apart as an
+# extra set, for testing or fine-tuning. Column release_set marks each row.
+first_pool_per_language = 15000
+second_pool_per_language = 15000
+
 [candidate.selection.train_extra]
 # Round 3 (approved 2026-12-08): languages the learning curves show still gaining from data
 # get extra rows drawn uniformly from candidates neither pool used. They train only: rows whose

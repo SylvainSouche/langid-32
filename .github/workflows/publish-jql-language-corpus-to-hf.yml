@@ -122,26 +122,45 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN secret"; exit 1; }
-          mkdir -p hf-publish/data
-          cp stage/out/languages/*.parquet stage/out/languages/*-manifest.json hf-publish/data/
+          mkdir -p hf-publish/data hf-publish/extra
+          cp stage/out/languages/*-manifest.json hf-publish/data/
           cp huggingface/README.md huggingface/ATTRIBUTION.md huggingface/CITATION.cff hf-publish/
+          # Rows marked release_set = extra go to extra/<language>.parquet, the rest to data/.
+          python - <<'PY'
+          from pathlib import Path
+          import pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
+          for path in sorted(Path("stage/out/languages").glob("*.parquet")):
+              table = pq.read_table(path)
+              if "release_set" not in table.column_names:
+                  pq.write_table(table, Path("hf-publish/data") / path.name, compression="zstd")
+                  continue
+              for name, folder in (("main", "data"), ("extra", "extra")):
+                  part = table.filter(pc.equal(table["release_set"], name))
+                  if part.num_rows:
+                      pq.write_table(part, Path("hf-publish") / folder / path.name, compression="zstd")
+              assert pc.sum(pc.is_in(table["release_set"], value_set=pa.array(["main", "extra"]))).as_py() == table.num_rows, path.name
+          PY
           python - <<'PY'
           import os
+          from pathlib import Path
           from huggingface_hub import HfApi
           api = HfApi(token=os.environ["HF_TOKEN"])
           repo = os.environ["HF_DATASET_REPO"]
           api.upload_folder(
               repo_id=repo, repo_type="dataset", folder_path="hf-publish", path_in_repo=".",
-              allow_patterns=["data/*.parquet", "data/*-manifest.json", "README.md", "ATTRIBUTION.md", "CITATION.cff"],
-              delete_patterns=["data/*.parquet"],
+              allow_patterns=["data/*.parquet", "data/*-manifest.json", "extra/*.parquet", "README.md", "ATTRIBUTION.md", "CITATION.cff"],
+              delete_patterns=["data/*.parquet", "extra/*.parquet"],
               commit_message=f"Publish langid-32 language corpus from selection run {os.environ['SOURCE_RUN_ID']}",
           )
           files = set(api.list_repo_files(repo_id=repo, repo_type="dataset"))
           parquets = [f for f in files if f.startswith("data/") and f.endswith(".parquet")]
           assert len(parquets) == 34, (len(parquets), parquets)
+          extras = [f for f in files if f.startswith("extra/") and f.endswith(".parquet")]
+          local_extras = list(Path("hf-publish/extra").glob("*.parquet"))
+          assert len(extras) == len(local_extras), (len(extras), len(local_extras))
           for name in ("data/post-treatment-manifest.json", "data/selection-manifest.json", "README.md", "ATTRIBUTION.md", "CITATION.cff"):
               assert name in files, f"Missing {name}"
-          print(f"Published {len(parquets)} Parquets to {repo}")
+          print(f"Published {len(parquets)} main and {len(extras)} extra Parquets to {repo}")
           PY
       - name: Remove plaintext and encrypted workspaces
         if: always()

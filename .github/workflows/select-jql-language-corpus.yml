@@ -141,6 +141,10 @@ jobs:
               expected=20 if profile=="test" else 2000 if profile=="debug" else 40000 if profile=="release-40k" else 30000
               assert item["selected_rows"]==expected+item.get("train_extra_rows",0), (lang,item["selected_rows"])
               assert Path("selection-work/out/languages",item["file"]).is_file()
+              if m["selection"].get("main"):
+                  main=m["selection"]["main"]
+                  assert item["main_rows"]==main["first_pool_per_language"]+main["second_pool_per_language"], (lang,item["main_rows"])
+                  assert item["main_rows"]+item["extra_rows"]==item["selected_rows"], (lang,item["extra_rows"])
           print(json.dumps({"languages":len(m["languages"]),"total_rows":sum(x["selected_rows"] for x in m["languages"].values()),"source_scoring_run_id":m["source_scoring_run_id"]},indent=2))
           PY
       - name: Apply mandatory privacy post-treatment before export

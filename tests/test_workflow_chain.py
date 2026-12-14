@@ -67,7 +67,8 @@ def test_training_reads_the_hugging_face_dataset():
 def test_out_of_scope_publish_never_touches_the_34_language_files():
     main = (WORKFLOWS / "publish-jql-language-corpus-to-hf.yml").read_text(encoding="utf-8")
     oos = (WORKFLOWS / "out-of-scope-corpus.yml").read_text(encoding="utf-8")
-    assert 'delete_patterns=["data/*.parquet"]' in main
+    assert 'delete_patterns=["data/*.parquet", "extra/*.parquet"]' in main
+    assert "out_of_scope" not in main
     assert 'delete_patterns=["out_of_scope/*"]' in oos
     # Kept outside data/: the main job's data/*.parquet pattern would match data/x/y.parquet.
     assert "data/out_of_scope" not in oos
