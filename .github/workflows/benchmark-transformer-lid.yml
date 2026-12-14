@@ -47,6 +47,7 @@ jobs:
           key: ${{ steps.key.outputs.key }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
+          python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -q -e . numpy pyarrow huggingface_hub
           python scripts/bench_transformer_lid.py prepare --work work
           rm -rf work/snapshot
@@ -104,7 +105,9 @@ jobs:
           pattern: scores-${{ matrix.model }}-*
           path: shards
           merge-multiple: true
-      - run: python -m pip install -q -e . numpy pyarrow huggingface_hub transformers
+      - run: |
+          python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q -e . numpy pyarrow huggingface_hub transformers
       - run: python scripts/bench_transformer_lid.py evaluate --model ${{ matrix.model }} --data work/prepared --shards-dir shards --shards ${{ env.SHARDS }} --out reports/${{ matrix.model }}.json
       - uses: actions/upload-artifact@v4
         with:
