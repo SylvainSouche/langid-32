@@ -1,0 +1,139 @@
+name: Benchmark transformer language identifiers
+
+# Scores public transformer language identifiers on our test split, limited to the languages
+# each one knows, and times them next to random-weight copies of our models on one runner.
+# Only scores, metrics and timings leave the jobs: no text is written to artifacts or logs.
+# See scripts/bench_transformer_lid.py.
+
+on:
+  push:
+    branches: [bench/transformer-lid]
+    paths:
+      - .github/workflows/benchmark-transformer-lid.yml
+      - scripts/bench_transformer_lid.py
+      - config/bench/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-transformer-lid-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SHARDS: 12
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  TRANSFORMERS_VERBOSITY: error
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: key
+        run: echo "key=bench-prepared-${{ hashFiles('src/langid32/training_data.py', 'config/langid32.toml', 'scripts/bench_transformer_lid.py') }}" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: work/prepared
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install -q -e . numpy pyarrow huggingface_hub
+          python scripts/bench_transformer_lid.py prepare --work work
+          rm -rf work/snapshot
+
+  score:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        model: [papluca-xlmr, qanastek-51, polyglot-multilabel, polyglot-tokens]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/prepared
+          key: ${{ needs.prepare.outputs.key }}
+          fail-on-cache-miss: true
+      - run: |
+          python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q -e . numpy pyarrow huggingface_hub transformers sentencepiece protobuf
+      - run: python scripts/bench_transformer_lid.py score --model ${{ matrix.model }} --data work/prepared --shard ${{ matrix.shard }} --shards ${{ env.SHARDS }} --out out/${{ matrix.model }}-${{ matrix.shard }}.npz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scores-${{ matrix.model }}-${{ matrix.shard }}
+          path: out/
+          retention-days: 30
+
+  evaluate:
+    needs: [prepare, score]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [papluca-xlmr, qanastek-51, polyglot-multilabel, polyglot-tokens]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/prepared
+          key: ${{ needs.prepare.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-${{ matrix.model }}-*
+          path: shards
+          merge-multiple: true
+      - run: python -m pip install -q -e . numpy pyarrow huggingface_hub transformers
+      - run: python scripts/bench_transformer_lid.py evaluate --model ${{ matrix.model }} --data work/prepared --shards-dir shards --shards ${{ env.SHARDS }} --out reports/${{ matrix.model }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.model }}
+          path: reports/
+          retention-days: 90
+
+  speed:
+    # Every tool timed in this one job, on one machine.
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/prepared
+          key: ${{ needs.prepare.outputs.key }}
+          fail-on-cache-miss: true
+      - run: |
+          python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q -e . numpy pyarrow huggingface_hub transformers sentencepiece protobuf onnx onnxruntime onnxscript
+      - run: python scripts/bench_transformer_lid.py speed --data work/prepared --work work --threads 1 --out reports/speed-1-thread.json
+      - run: python scripts/bench_transformer_lid.py speed --data work/prepared --work work --threads 0 --out reports/speed-all-threads.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-speed
+          path: reports/
+          retention-days: 90

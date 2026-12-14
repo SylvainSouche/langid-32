@@ -1,0 +1,1366 @@
+{
+ "about": "Shapes and settings of the published-candidate models, without weights: the benchmark fills them with random values (speed does not depend on the values).",
+ "models": {
+  "a1-b64k-int8": {
+   "metadata": {
+    "format": "langid32-safetensors-1",
+    "name": "a1-b64k-int8",
+    "route": "a1",
+    "classes": [
+     "bg",
+     "hr",
+     "cs",
+     "da",
+     "nl",
+     "en",
+     "et",
+     "fi",
+     "fr",
+     "de",
+     "el",
+     "hu",
+     "ga",
+     "it",
+     "lv",
+     "lt",
+     "mt",
+     "pl",
+     "pt",
+     "ro",
+     "sk",
+     "sl",
+     "es",
+     "sv",
+     "nb",
+     "nn",
+     "ru",
+     "ja",
+     "zh",
+     "ko",
+     "ar",
+     "tr",
+     "ca",
+     "is",
+     "other"
+    ],
+    "hyper": {
+     "ngram_buckets": 65536,
+     "max_bytes": 512,
+     "clusters": [
+      {
+       "name": "nb|nn",
+       "public": [
+        24,
+        25
+       ],
+       "internal": [
+        24,
+        25
+       ],
+       "oos": []
+      },
+      {
+       "name": "hr|bos_Latn|srp_Latn",
+       "public": [
+        1
+       ],
+       "internal": [
+        1
+       ],
+       "oos": [
+        "bos_Latn",
+        "srp_Latn"
+       ]
+      }
+     ],
+     "cluster_threshold": 0.5
+    },
+    "thresholds": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "cluster_thresholds": [
+     0.8929296135902405,
+     0.7905480861663818
+    ],
+    "lean_cutoffs": {
+     "1": 0.44219154119491577
+    },
+    "quantized": {
+     "weight": {
+      "bits": 8,
+      "shape": [
+       37,
+       65536
+      ]
+     }
+    }
+   },
+   "tensors": {
+    "bias": [
+     [
+      37
+     ],
+     "float32"
+    ],
+    "weight.q": [
+     [
+      37,
+      65536
+     ],
+     "int8"
+    ],
+    "weight.scale": [
+     [
+      37
+     ],
+     "float16"
+    ]
+   }
+  },
+  "a2-b128k-h512-int8": {
+   "metadata": {
+    "format": "langid32-safetensors-1",
+    "name": "a2-b128k-h512-int8",
+    "route": "a2",
+    "classes": [
+     "bg",
+     "hr",
+     "cs",
+     "da",
+     "nl",
+     "en",
+     "et",
+     "fi",
+     "fr",
+     "de",
+     "el",
+     "hu",
+     "ga",
+     "it",
+     "lv",
+     "lt",
+     "mt",
+     "pl",
+     "pt",
+     "ro",
+     "sk",
+     "sl",
+     "es",
+     "sv",
+     "nb",
+     "nn",
+     "ru",
+     "ja",
+     "zh",
+     "ko",
+     "ar",
+     "tr",
+     "ca",
+     "is",
+     "other"
+    ],
+    "hyper": {
+     "ngram_buckets": 131072,
+     "embedding_dimension": 32,
+     "hidden_dimension": 512,
+     "max_bytes": 512,
+     "oos_output": "none",
+     "other_index": 34,
+     "oos_groups": [],
+     "clusters": [
+      {
+       "name": "nb|nn",
+       "public": [
+        24,
+        25
+       ],
+       "internal": [
+        24,
+        25
+       ],
+       "oos": []
+      },
+      {
+       "name": "hr|bos_Latn|srp_Latn",
+       "public": [
+        1
+       ],
+       "internal": [
+        1
+       ],
+       "oos": [
+        "bos_Latn",
+        "srp_Latn"
+       ]
+      }
+     ],
+     "cluster_threshold": 0.5
+    },
+    "thresholds": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "cluster_thresholds": [
+     0.7318459749221802,
+     0.5087909698486328
+    ],
+    "lean_cutoffs": {
+     "1": 0.4015450179576874
+    },
+    "quantized": {
+     "embedding.weight": {
+      "bits": 8,
+      "shape": [
+       131072,
+       32
+      ]
+     },
+     "hidden.0.weight": {
+      "bits": 8,
+      "shape": [
+       512,
+       32
+      ]
+     },
+     "classifier.weight": {
+      "bits": 8,
+      "shape": [
+       36,
+       512
+      ]
+     }
+    }
+   },
+   "tensors": {
+    "classifier.bias": [
+     [
+      36
+     ],
+     "float32"
+    ],
+    "classifier.weight.q": [
+     [
+      36,
+      512
+     ],
+     "int8"
+    ],
+    "classifier.weight.scale": [
+     [
+      36
+     ],
+     "float16"
+    ],
+    "embedding.weight.q": [
+     [
+      131072,
+      32
+     ],
+     "int8"
+    ],
+    "embedding.weight.scale": [
+     [
+      131072
+     ],
+     "float16"
+    ],
+    "hidden.0.bias": [
+     [
+      512
+     ],
+     "float32"
+    ],
+    "hidden.0.weight.q": [
+     [
+      512,
+      32
+     ],
+     "int8"
+    ],
+    "hidden.0.weight.scale": [
+     [
+      512
+     ],
+     "float16"
+    ]
+   }
+  },
+  "b2-d224-int8": {
+   "metadata": {
+    "format": "langid32-safetensors-1",
+    "name": "b2-d224-int8",
+    "route": "b2",
+    "classes": [
+     "bg",
+     "hr",
+     "cs",
+     "da",
+     "nl",
+     "en",
+     "et",
+     "fi",
+     "fr",
+     "de",
+     "el",
+     "hu",
+     "ga",
+     "it",
+     "lv",
+     "lt",
+     "mt",
+     "pl",
+     "pt",
+     "ro",
+     "sk",
+     "sl",
+     "es",
+     "sv",
+     "nb",
+     "nn",
+     "ru",
+     "ja",
+     "zh",
+     "ko",
+     "ar",
+     "tr",
+     "ca",
+     "is",
+     "other"
+    ],
+    "hyper": {
+     "max_bytes": 512,
+     "dimension": 224,
+     "layers": 6,
+     "heads": 7,
+     "feedforward_dimension": 672,
+     "clusters": [
+      {
+       "name": "nb|nn",
+       "public": [
+        24,
+        25
+       ],
+       "internal": [
+        24,
+        25
+       ],
+       "oos": []
+      },
+      {
+       "name": "hr|bos_Latn|srp_Latn",
+       "public": [
+        1
+       ],
+       "internal": [
+        1
+       ],
+       "oos": [
+        "bos_Latn",
+        "srp_Latn"
+       ]
+      }
+     ],
+     "cluster_threshold": 0.5
+    },
+    "thresholds": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "cluster_thresholds": [
+     0.41881704330444336,
+     0.5233920812606812
+    ],
+    "lean_cutoffs": {
+     "1": 0.48924535512924194
+    },
+    "quantized": {
+     "byte_embedding.weight": {
+      "bits": 8,
+      "shape": [
+       259,
+       224
+      ]
+     },
+     "position_embedding.weight": {
+      "bits": 8,
+      "shape": [
+       513,
+       224
+      ]
+     },
+     "blocks.0.attention.in_proj_weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.0.attention.out_proj.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       224
+      ]
+     },
+     "blocks.0.ff.0.weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.0.ff.2.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       672
+      ]
+     },
+     "blocks.1.attention.in_proj_weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.1.attention.out_proj.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       224
+      ]
+     },
+     "blocks.1.ff.0.weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.1.ff.2.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       672
+      ]
+     },
+     "blocks.2.attention.in_proj_weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.2.attention.out_proj.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       224
+      ]
+     },
+     "blocks.2.ff.0.weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.2.ff.2.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       672
+      ]
+     },
+     "blocks.3.attention.in_proj_weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.3.attention.out_proj.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       224
+      ]
+     },
+     "blocks.3.ff.0.weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.3.ff.2.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       672
+      ]
+     },
+     "blocks.4.attention.in_proj_weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.4.attention.out_proj.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       224
+      ]
+     },
+     "blocks.4.ff.0.weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.4.ff.2.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       672
+      ]
+     },
+     "blocks.5.attention.in_proj_weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.5.attention.out_proj.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       224
+      ]
+     },
+     "blocks.5.ff.0.weight": {
+      "bits": 8,
+      "shape": [
+       672,
+       224
+      ]
+     },
+     "blocks.5.ff.2.weight": {
+      "bits": 8,
+      "shape": [
+       224,
+       672
+      ]
+     },
+     "classifier.weight": {
+      "bits": 8,
+      "shape": [
+       37,
+       224
+      ]
+     }
+    }
+   },
+   "tensors": {
+    "blocks.0.attention.in_proj_bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.0.attention.in_proj_weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.0.attention.in_proj_weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.0.attention.out_proj.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.0.attention.out_proj.weight.q": [
+     [
+      224,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.0.attention.out_proj.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.0.ff.0.bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.0.ff.0.weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.0.ff.0.weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.0.ff.2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.0.ff.2.weight.q": [
+     [
+      224,
+      672
+     ],
+     "int8"
+    ],
+    "blocks.0.ff.2.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.0.norm1.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.0.norm1.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.0.norm2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.0.norm2.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.1.attention.in_proj_bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.1.attention.in_proj_weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.1.attention.in_proj_weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.1.attention.out_proj.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.1.attention.out_proj.weight.q": [
+     [
+      224,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.1.attention.out_proj.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.1.ff.0.bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.1.ff.0.weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.1.ff.0.weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.1.ff.2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.1.ff.2.weight.q": [
+     [
+      224,
+      672
+     ],
+     "int8"
+    ],
+    "blocks.1.ff.2.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.1.norm1.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.1.norm1.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.1.norm2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.1.norm2.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.2.attention.in_proj_bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.2.attention.in_proj_weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.2.attention.in_proj_weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.2.attention.out_proj.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.2.attention.out_proj.weight.q": [
+     [
+      224,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.2.attention.out_proj.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.2.ff.0.bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.2.ff.0.weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.2.ff.0.weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.2.ff.2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.2.ff.2.weight.q": [
+     [
+      224,
+      672
+     ],
+     "int8"
+    ],
+    "blocks.2.ff.2.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.2.norm1.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.2.norm1.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.2.norm2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.2.norm2.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.3.attention.in_proj_bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.3.attention.in_proj_weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.3.attention.in_proj_weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.3.attention.out_proj.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.3.attention.out_proj.weight.q": [
+     [
+      224,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.3.attention.out_proj.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.3.ff.0.bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.3.ff.0.weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.3.ff.0.weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.3.ff.2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.3.ff.2.weight.q": [
+     [
+      224,
+      672
+     ],
+     "int8"
+    ],
+    "blocks.3.ff.2.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.3.norm1.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.3.norm1.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.3.norm2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.3.norm2.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.4.attention.in_proj_bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.4.attention.in_proj_weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.4.attention.in_proj_weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.4.attention.out_proj.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.4.attention.out_proj.weight.q": [
+     [
+      224,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.4.attention.out_proj.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.4.ff.0.bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.4.ff.0.weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.4.ff.0.weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.4.ff.2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.4.ff.2.weight.q": [
+     [
+      224,
+      672
+     ],
+     "int8"
+    ],
+    "blocks.4.ff.2.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.4.norm1.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.4.norm1.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.4.norm2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.4.norm2.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.5.attention.in_proj_bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.5.attention.in_proj_weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.5.attention.in_proj_weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.5.attention.out_proj.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.5.attention.out_proj.weight.q": [
+     [
+      224,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.5.attention.out_proj.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.5.ff.0.bias": [
+     [
+      672
+     ],
+     "float32"
+    ],
+    "blocks.5.ff.0.weight.q": [
+     [
+      672,
+      224
+     ],
+     "int8"
+    ],
+    "blocks.5.ff.0.weight.scale": [
+     [
+      672
+     ],
+     "float16"
+    ],
+    "blocks.5.ff.2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.5.ff.2.weight.q": [
+     [
+      224,
+      672
+     ],
+     "int8"
+    ],
+    "blocks.5.ff.2.weight.scale": [
+     [
+      224
+     ],
+     "float16"
+    ],
+    "blocks.5.norm1.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.5.norm1.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.5.norm2.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "blocks.5.norm2.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "byte_embedding.weight.q": [
+     [
+      259,
+      224
+     ],
+     "int8"
+    ],
+    "byte_embedding.weight.scale": [
+     [
+      259
+     ],
+     "float16"
+    ],
+    "classifier.bias": [
+     [
+      37
+     ],
+     "float32"
+    ],
+    "classifier.weight.q": [
+     [
+      37,
+      224
+     ],
+     "int8"
+    ],
+    "classifier.weight.scale": [
+     [
+      37
+     ],
+     "float16"
+    ],
+    "final_norm.bias": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "final_norm.weight": [
+     [
+      224
+     ],
+     "float32"
+    ],
+    "position_embedding.weight.q": [
+     [
+      513,
+      224
+     ],
+     "int8"
+    ],
+    "position_embedding.weight.scale": [
+     [
+      513
+     ],
+     "float16"
+    ]
+   },
+   "torch_hyper": {
+    "max_bytes": 512,
+    "dimension": 224,
+    "layers": 6,
+    "heads": 7,
+    "feedforward_dimension": 672,
+    "dropout": 0.1,
+    "clusters": [
+     {
+      "name": "nb|nn",
+      "public": [
+       24,
+       25
+      ],
+      "internal": [
+       24,
+       25
+      ],
+      "oos": []
+     },
+     {
+      "name": "hr|bos_Latn|srp_Latn",
+      "public": [
+       1
+      ],
+      "internal": [
+       1
+      ],
+      "oos": [
+       "bos_Latn",
+       "srp_Latn"
+      ]
+     }
+    ],
+    "cluster_threshold": 0.5
+   },
+   "torch_outputs": 37
+  }
+ }
+}

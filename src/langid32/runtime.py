@@ -1,0 +1,311 @@
+"""langid-32 inference without PyTorch: NumPy and the Python standard library only.
+
+This file is self-contained: it can be copied next to a model file and used on its own.
+
+    from runtime import load
+    model = load("a2-b128k-h512-int8.safetensors")
+    model.detect(["Dobar dan, kako ste?", "God dag. Hvordan har du det?"])
+    model.scores(texts)          # (texts, 35) presence scores, columns = model.classes
+
+A model file is a safetensors file. Its header metadata (key "langid32") holds the route, the
+classes, the shape settings, the decision thresholds and, for quantised tensors, their bit width.
+A quantised weight matrix is stored as integers ("<name>.q", int8, or uint8 bit-packed below
+8 bits) with one FP16 scale per row ("<name>.scale"); it is expanded to float32 at load time.
+
+Routes:
+  A1  hashed character n-grams (2-5, BLAKE2b) -> one linear layer
+  A2  hashed character n-grams -> averaged embeddings -> ReLU hidden layer(s) -> linear head
+  B   byte Transformer (B and B2 shapes), first max_bytes UTF-8 bytes
+
+Scores are independent presence probabilities, one per language plus "other". A language is
+detected when its score reaches its threshold. Clusters (nb|nn, hr|bos_Latn|srp_Latn) have a
+presence output; a member's score is presence x lean, and hr is gated by a lean cut-off. A
+cluster that is present while none of its members is detected is reported by its name.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import struct
+from pathlib import Path
+
+import numpy as np
+
+FORMAT = "langid32-safetensors-1"
+_DTYPES = {"F32": np.float32, "F16": np.float16, "I8": np.int8, "U8": np.uint8, "I64": np.int64}
+_NAMES = {np.dtype(v): k for k, v in _DTYPES.items()}
+BYTE_CLS, BYTE_OFFSET = 1, 3
+
+
+# Files ----------------------------------------------------------------------------------------
+
+def read_safetensors(path: str | Path) -> tuple[dict[str, np.ndarray], dict[str, str]]:
+    """Tensors and header metadata of a safetensors file."""
+    data = Path(path).read_bytes()
+    (size,) = struct.unpack("<Q", data[:8])
+    header = json.loads(data[8:8 + size])
+    metadata = header.pop("__metadata__", {}) or {}
+    base = 8 + size
+    tensors = {}
+    for name, spec in header.items():
+        dtype = np.dtype(_DTYPES[spec["dtype"]])
+        start, end = spec["data_offsets"]
+        tensors[name] = np.frombuffer(data, dtype=dtype, count=(end - start) // dtype.itemsize,
+                                      offset=base + start).reshape(spec["shape"])
+    return tensors, metadata
+
+
+def write_safetensors(path: str | Path, tensors: dict[str, np.ndarray], metadata: dict[str, str]) -> None:
+    """Write tensors (C order, little-endian) and string metadata as a safetensors file."""
+    header, chunks, offset = {}, [], 0
+    for name in sorted(tensors):
+        array = np.ascontiguousarray(tensors[name])
+        raw = array.astype(array.dtype.newbyteorder("<"), copy=False).tobytes()
+        header[name] = {"dtype": _NAMES[array.dtype], "shape": list(array.shape),
+                        "data_offsets": [offset, offset + len(raw)]}
+        chunks.append(raw)
+        offset += len(raw)
+    header["__metadata__"] = metadata
+    encoded = json.dumps(header, separators=(",", ":")).encode("utf-8")
+    encoded += b" " * ((-len(encoded)) % 8)
+    with Path(path).open("wb") as stream:
+        stream.write(struct.pack("<Q", len(encoded)))
+        stream.write(encoded)
+        for chunk in chunks:
+            stream.write(chunk)
+
+
+def pack_bits(values: np.ndarray, bits: int) -> np.ndarray:
+    """Unsigned integers below 2**bits, packed most significant bit first."""
+    planes = np.unpackbits(values.astype(np.uint8).reshape(-1, 1), axis=1)[:, 8 - bits:]
+    return np.packbits(planes.reshape(-1))
+
+
+def unpack_bits(packed: np.ndarray, bits: int, count: int) -> np.ndarray:
+    planes = np.unpackbits(packed)[:count * bits].reshape(count, bits)
+    weights = (1 << np.arange(bits - 1, -1, -1)).astype(np.uint8)
+    return (planes * weights).sum(1).astype(np.uint8)
+
+
+def expand(tensors: dict[str, np.ndarray], quantized: dict[str, dict]) -> dict[str, np.ndarray]:
+    """Float32 weights: quantised matrices are integers x per-row scales."""
+    out = {name: value.astype(np.float32) for name, value in tensors.items()
+           if not name.endswith((".q", ".scale"))}
+    for name, spec in quantized.items():
+        bits, shape = int(spec["bits"]), tuple(spec["shape"])
+        stored = tensors[name + ".q"]
+        if bits < 8:
+            levels = 2 ** (bits - 1) - 1
+            values = unpack_bits(stored, bits, shape[0] * shape[1]).astype(np.int16) - levels
+        else:
+            values = stored.astype(np.int16)
+        scale = tensors[name + ".scale"].astype(np.float32)
+        out[name] = values.reshape(shape).astype(np.float32) * scale[:, None]
+    return out
+
+
+# Features -------------------------------------------------------------------------------------
+
+def char_ngram_ids(text: str, buckets: int, min_n: int = 2, max_n: int = 5) -> list[int]:
+    """Character n-grams of "^text$", hashed with BLAKE2b (8 bytes, person "langid32")."""
+    marked = "^" + text + "$"
+    ids = []
+    for n in range(min_n, max_n + 1):
+        for start in range(max(0, len(marked) - n + 1)):
+            digest = hashlib.blake2b(marked[start:start + n].encode("utf-8"), digest_size=8,
+                                     person=b"langid32").digest()
+            ids.append(int.from_bytes(digest, "little") % buckets)
+    return ids
+
+
+def byte_ids(text: str, max_bytes: int) -> np.ndarray:
+    raw = np.frombuffer(text.encode("utf-8")[:max_bytes], dtype=np.uint8).astype(np.int64)
+    return np.concatenate([[BYTE_CLS], raw + BYTE_OFFSET])
+
+
+# Networks -------------------------------------------------------------------------------------
+
+def _sigmoid(x: np.ndarray) -> np.ndarray:
+    return (1.0 / (1.0 + np.exp(-x.astype(np.float64)))).astype(np.float32)
+
+
+def _layer_norm(x: np.ndarray, weight: np.ndarray, bias: np.ndarray, eps: float = 1e-5) -> np.ndarray:
+    mean = x.mean(-1, keepdims=True)
+    var = ((x - mean) ** 2).mean(-1, keepdims=True)
+    return (x - mean) / np.sqrt(var + eps) * weight + bias
+
+
+def _erf(x: np.ndarray) -> np.ndarray:
+    # Numerical Recipes' erfc approximation (fractional error below 1.2e-7): close enough to
+    # PyTorch's exact GELU that scores differ by about 1e-6.
+    z = np.abs(x)
+    t = 1.0 / (1.0 + 0.5 * z)
+    poly = -z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (
+        -0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (
+            -0.82215223 + t * 0.17087277))))))))
+    return np.sign(x) * (1.0 - t * np.exp(poly))
+
+
+def _gelu(x: np.ndarray) -> np.ndarray:
+    return 0.5 * x * (1.0 + _erf(x / math.sqrt(2.0)))
+
+
+class _A1:
+    def __init__(self, w: dict, hyper: dict):
+        self.buckets = int(hyper["ngram_buckets"])
+        self.weight_t = np.ascontiguousarray(w["weight"].T)          # buckets x outputs
+        self.bias = w["bias"]
+
+    def logits(self, text: str) -> np.ndarray:
+        ids = char_ngram_ids(text, self.buckets)
+        return (self.weight_t[ids].sum(0) if ids else np.zeros_like(self.bias)) + self.bias
+
+
+class _A2:
+    def __init__(self, w: dict, hyper: dict):
+        self.buckets = int(hyper["ngram_buckets"])
+        self.embedding = w["embedding.weight"]
+        self.pooling = str(hyper.get("pooling") or "mean")
+        self.hidden = []
+        k = 0
+        while f"hidden.{k}.weight" in w:
+            self.hidden.append((w[f"hidden.{k}.weight"].T.copy(), w[f"hidden.{k}.bias"]))
+            k += 3                                                   # Linear, ReLU, Dropout
+        self.classifier = (w["classifier.weight"].T.copy(), w["classifier.bias"])
+
+    def logits(self, text: str) -> np.ndarray:
+        ids = char_ngram_ids(text, self.buckets) or [0]
+        rows = self.embedding[ids]
+        x = rows.mean(0)
+        if self.pooling == "mean_max":
+            x = np.concatenate([x, rows.max(0)])
+        for weight, bias in self.hidden:
+            x = np.maximum(x @ weight + bias, 0.0)
+        return x @ self.classifier[0] + self.classifier[1]
+
+
+class _B:
+    def __init__(self, w: dict, hyper: dict):
+        self.max_bytes = int(hyper["max_bytes"])
+        self.heads = int(hyper["heads"])
+        self.byte_embedding = w["byte_embedding.weight"]
+        self.position_embedding = w["position_embedding.weight"]
+        self.blocks = []
+        k = 0
+        while f"blocks.{k}.norm1.weight" in w:
+            p = f"blocks.{k}."
+            self.blocks.append({
+                "n1": (w[p + "norm1.weight"], w[p + "norm1.bias"]),
+                "in": (w[p + "attention.in_proj_weight"].T.copy(), w[p + "attention.in_proj_bias"]),
+                "out": (w[p + "attention.out_proj.weight"].T.copy(), w[p + "attention.out_proj.bias"]),
+                "n2": (w[p + "norm2.weight"], w[p + "norm2.bias"]),
+                "ff1": (w[p + "ff.0.weight"].T.copy(), w[p + "ff.0.bias"]),
+                "ff2": (w[p + "ff.2.weight"].T.copy(), w[p + "ff.2.bias"])})
+            k += 1
+        self.final_norm = (w["final_norm.weight"], w["final_norm.bias"])
+        self.classifier = (w["classifier.weight"].T.copy(), w["classifier.bias"])
+
+    def logits(self, text: str) -> np.ndarray:
+        ids = byte_ids(text, self.max_bytes)
+        x = self.byte_embedding[ids] + self.position_embedding[:len(ids)]
+        length, dim = x.shape
+        head = dim // self.heads
+        for block in self.blocks:
+            h = _layer_norm(x, *block["n1"])
+            qkv = h @ block["in"][0] + block["in"][1]
+            q, k, v = (qkv[:, i * dim:(i + 1) * dim].reshape(length, self.heads, head).transpose(1, 0, 2)
+                       for i in range(3))
+            scores = q @ k.transpose(0, 2, 1) / math.sqrt(head)
+            scores = np.exp(scores - scores.max(-1, keepdims=True))
+            attended = (scores / scores.sum(-1, keepdims=True)) @ v
+            attended = attended.transpose(1, 0, 2).reshape(length, dim)
+            x = x + attended @ block["out"][0] + block["out"][1]
+            h = _layer_norm(x, *block["n2"])
+            x = x + _gelu(h @ block["ff1"][0] + block["ff1"][1]) @ block["ff2"][0] + block["ff2"][1]
+        return _layer_norm(x[0], *self.final_norm) @ self.classifier[0] + self.classifier[1]
+
+
+_ROUTES = {"a1": _A1, "a2": _A2, "b": _B, "b2": _B}
+
+
+# Decisions ------------------------------------------------------------------------------------
+
+def split_clusters(raw: np.ndarray, hyper: dict, cluster_thresholds, lean_cutoffs: dict):
+    """Outputs -> (outputs with member scores, cluster presence). See langid32.clusters.split."""
+    clusters = hyper.get("clusters") or []
+    if not clusters:
+        return raw, np.zeros((len(raw), 0), dtype=np.float32)
+    presence = raw[:, -len(clusters):]
+    out = raw[:, :-len(clusters)].copy()
+    for k, cluster in enumerate(clusters):
+        for public, internal in zip(cluster["public"], cluster["internal"]):
+            cut = lean_cutoffs.get(str(public))
+            if cut is None:
+                out[:, internal] *= presence[:, k]
+            else:
+                out[:, internal] = np.minimum(out[:, internal], presence[:, k] * (cut / float(cluster_thresholds[k])))
+    return out, presence.astype(np.float32)
+
+
+def public_scores(out: np.ndarray, hyper: dict) -> np.ndarray:
+    """35 reported scores. "none": other = 1 - the highest in-scope score."""
+    mode = hyper.get("oos_output", "single")
+    if mode == "single":
+        return out
+    groups = len(hyper.get("oos_groups") or [])
+    in_scope = out[:, :out.shape[1] - groups] if groups else out
+    other = out[:, -groups:].max(1) if groups else 1.0 - in_scope.max(1)
+    return np.insert(in_scope, int(hyper["other_index"]), other, axis=1).astype(np.float32)
+
+
+class LanguageIdentifier:
+    """A loaded model: scores(texts) and detect(texts)."""
+
+    def __init__(self, path: str | Path):
+        tensors, metadata = read_safetensors(path)
+        meta = json.loads(metadata["langid32"])
+        if meta.get("format") != FORMAT:
+            raise ValueError(f"{path}: not a {FORMAT} file")
+        self.route = meta["route"]
+        if self.route not in _ROUTES:
+            raise ValueError(f"route {self.route!r} has no PyTorch-free runtime")
+        self.classes = list(meta["classes"])
+        self.hyper = meta["hyper"]
+        self.thresholds = np.asarray(meta["thresholds"], dtype=np.float32)
+        self.clusters = list(self.hyper.get("clusters") or [])
+        self.cluster_thresholds = np.asarray(meta.get("cluster_thresholds") or [], dtype=np.float32)
+        self.lean_cutoffs = dict(meta.get("lean_cutoffs") or {})
+        self.info = {k: v for k, v in meta.items() if k not in ("hyper", "thresholds", "classes")}
+        self.network = _ROUTES[self.route](expand(tensors, meta.get("quantized") or {}), self.hyper)
+
+    def outputs(self, texts: list[str]) -> np.ndarray:
+        """The network's own outputs as probabilities (before clusters and "other")."""
+        if not texts:
+            return np.zeros((0, 0), dtype=np.float32)
+        return _sigmoid(np.stack([self.network.logits(text) for text in texts]))
+
+    def scores_and_presence(self, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+        out, presence = split_clusters(self.outputs(texts), self.hyper, self.cluster_thresholds, self.lean_cutoffs)
+        return public_scores(out, self.hyper), presence
+
+    def scores(self, texts: list[str]) -> np.ndarray:
+        """Presence scores, shape (texts, classes)."""
+        return self.scores_and_presence(texts)[0]
+
+    def detect(self, texts: list[str]) -> list[dict[str, float]]:
+        """Detected languages and their scores, per text; a cluster present with none of its
+        members detected is reported by its name (for example "nb|nn")."""
+        scores, presence = self.scores_and_presence(texts)
+        result = []
+        for row, present in zip(scores, presence):
+            found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(row >= self.thresholds)}
+            for k, cluster in enumerate(self.clusters):
+                if present[k] >= self.cluster_thresholds[k] and not any(self.classes[i] in found for i in cluster["public"]):
+                    found[cluster["name"]] = float(present[k])
+            result.append(found)
+        return result
+
+
+def load(path: str | Path) -> LanguageIdentifier:
+    return LanguageIdentifier(path)
