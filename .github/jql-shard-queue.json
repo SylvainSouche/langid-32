@@ -260,14 +260,6 @@
   "batch_size": 1,
   "batch_work_budget_seconds": 21000,
   "claims": {
-    "238": {
-      "attempt": 1,
-      "claim_token": "5a08223da2564180a467b1e8ae8e297f",
-      "claimed_at": 1797263715.975411,
-      "expires_at": 1797267315.975411,
-      "heartbeat_at": 1797263715.975411,
-      "owner": "49301471666-19-ea9955f5"
-    },
     "239": {
       "attempt": 1,
       "claim_token": "d6b076280c9f410b888a6c73326eb936",
@@ -1180,6 +1172,11 @@
       "claim_token": "b43c1fc71660421bb1cb890433b28178",
       "completed_at": 1797264033.9297414,
       "owner": "49301471666-26-dbab7c3d"
+    },
+    "238": {
+      "claim_token": "5a08223da2564180a467b1e8ae8e297f",
+      "completed_at": 1797264067.818648,
+      "owner": "49301471666-19-ea9955f5"
     },
     "24": {
       "claim_token": "f606c54d57744a99aecc9d63f824cec5",
