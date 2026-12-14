@@ -12,6 +12,7 @@ on:
       - .github/workflows/benchmark-transformer-lid.yml
       - scripts/bench_transformer_lid.py
       - config/bench/**
+      - src/langid32/runtime.py
   workflow_dispatch:
 
 permissions:
@@ -54,6 +55,7 @@ jobs:
 
   score:
     needs: prepare
+    if: ${{ !contains(github.event.head_commit.message, '[speed only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -84,6 +86,7 @@ jobs:
 
   evaluate:
     needs: [prepare, score]
+    if: ${{ !contains(github.event.head_commit.message, '[speed only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:

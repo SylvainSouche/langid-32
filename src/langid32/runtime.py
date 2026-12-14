@@ -107,15 +107,34 @@ def expand(tensors: dict[str, np.ndarray], quantized: dict[str, dict]) -> dict[s
 
 # Features -------------------------------------------------------------------------------------
 
+# Hashing each n-gram is most of A1's and A2's time, in a loop Python runs on one core.
+# Frequent n-grams repeat across texts, so their 64-bit hashes are kept: a dictionary lookup
+# is several times cheaper than a BLAKE2b call. The cache stops growing at NGRAM_CACHE_LIMIT
+# entries (about 25 MB); n-grams seen later are hashed every time. Results are unchanged.
+NGRAM_CACHE_LIMIT = 200_000
+_ngram_hashes: dict[str, int] = {}
+
+
+def _ngram_hash(ngram: str) -> int:
+    digest = hashlib.blake2b(ngram.encode("utf-8"), digest_size=8, person=b"langid32").digest()
+    value = int.from_bytes(digest, "little")
+    if len(_ngram_hashes) < NGRAM_CACHE_LIMIT:
+        _ngram_hashes[ngram] = value
+    return value
+
+
 def char_ngram_ids(text: str, buckets: int, min_n: int = 2, max_n: int = 5) -> list[int]:
     """Character n-grams of "^text$", hashed with BLAKE2b (8 bytes, person "langid32")."""
     marked = "^" + text + "$"
+    known = _ngram_hashes.get
     ids = []
     for n in range(min_n, max_n + 1):
         for start in range(max(0, len(marked) - n + 1)):
-            digest = hashlib.blake2b(marked[start:start + n].encode("utf-8"), digest_size=8,
-                                     person=b"langid32").digest()
-            ids.append(int.from_bytes(digest, "little") % buckets)
+            ngram = marked[start:start + n]
+            value = known(ngram)
+            if value is None:
+                value = _ngram_hash(ngram)
+            ids.append(value % buckets)
     return ids
 
 

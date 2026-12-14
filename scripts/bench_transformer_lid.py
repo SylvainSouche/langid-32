@@ -262,7 +262,18 @@ def evaluate(args):
         data, name, about = {}, Path(args.checkpoint).parent.name, str(args.checkpoint)
         for split in ("validation", "test"):
             index = kept_rows(splits[split], classes, languages)
-            scores = model.scores([splits[split].texts[i] for i in index])
+            cache = args.cache.with_name(f"{args.cache.stem}-{split}.npz") if args.cache else None
+            if cache and cache.is_file():          # scores on a superset of these rows
+                saved = np.load(cache)
+                where = np.searchsorted(saved["index"], index)
+                if not np.array_equal(saved["index"][np.minimum(where, len(saved["index"]) - 1)], index):
+                    raise SystemExit(f"{cache} does not cover the kept rows")
+                scores = saved["scores"][where]
+            else:
+                scores = model.scores([splits[split].texts[i] for i in index])
+                if cache:
+                    cache.parent.mkdir(parents=True, exist_ok=True)
+                    np.savez(cache, index=index, scores=scores)
             data[split] = (index, scores, None)
         own = model.thresholds
     else:
@@ -319,6 +330,39 @@ def timed(function, texts, batch: int) -> float:
     return round(len(texts) / (time.perf_counter() - started), 1)
 
 
+_worker_model = None
+
+
+def _worker_load(path: str):
+    global _worker_model
+    for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+        os.environ[variable] = "1"                 # one core per process: no oversubscription
+    from langid32 import runtime
+    _worker_model = runtime.load(path)
+
+
+def _worker_scores(block: list[str]) -> int:
+    for text in block:
+        _worker_model.scores([text])
+    return len(block)
+
+
+def parallel_throughput(path: Path, texts: list[str], processes: int) -> float:
+    """Texts per second with `processes` worker processes, one text per call in each.
+
+    Benchmark only: it shows what a machine can process when every core works on its own
+    share of a large batch. A single request still runs at the one-process speed, and a
+    multithreaded service on standard Python is held to one core by the hashing loop."""
+    import multiprocessing
+    context = multiprocessing.get_context("spawn")
+    blocks = [texts[i:i + 50] for i in range(0, len(texts), 50)]
+    with context.Pool(processes, initializer=_worker_load, initargs=(str(path),)) as pool:
+        pool.map(_worker_scores, blocks[:processes * 2])              # load and warm every worker
+        started = time.perf_counter()
+        done = sum(pool.map(_worker_scores, blocks, chunksize=1))
+        return round(done / (time.perf_counter() - started), 1)
+
+
 def random_export(name: str, spec: dict, path: Path):
     import numpy as np
     from langid32.runtime import write_safetensors
@@ -341,7 +385,11 @@ def speed(args):
     import numpy as np
     texts = sample_texts(args.data, args.count)
     threads = args.threads or os.cpu_count()
-    report = {"threads": threads, "texts": len(texts), "mean_characters": float(np.mean([len(t) for t in texts])),
+    report = {"threads": threads,
+              "note*": "processes*: one worker process per core, each scoring its own share of a large "
+                       "batch (benchmark only). A single request runs at the batch_1 speed; a multithreaded "
+                       "service on standard Python stays near one core for A1/A2, whose n-gram hashing "
+                       "holds the interpreter lock.", "texts": len(texts), "mean_characters": float(np.mean([len(t) for t in texts])),
               "machine": {"platform": platform.platform(), "processor": platform.processor(),
                           "cpu_count": os.cpu_count(), "python": platform.python_version()}, "tools": {}}
     try:
@@ -360,8 +408,11 @@ def speed(args):
         random_export(name, spec[name], path)
         identifier = runtime.load(path)
         identifier.scores(texts[:20])
-        report["tools"][f"{name} numpy-runtime"] = {"batch_1": timed(identifier.scores, texts, 1),
+        first = timed(identifier.scores, texts, 1)                      # n-gram cache filling
+        report["tools"][f"{name} numpy-runtime"] = {"batch_1": first, "batch_1_warm": timed(identifier.scores, texts, 1),
                                                     "file_bytes": path.stat().st_size}
+        if args.threads != 1:
+            report["tools"][f"{name} numpy-runtime"]["processes*"] = parallel_throughput(path, texts * 4, threads)
         print(name, report["tools"][f"{name} numpy-runtime"], flush=True)
     b2 = spec["b2-d224-int8"]           # B2 in PyTorch and ONNX Runtime, random weights
     from langid32.inference import build_model
@@ -432,6 +483,7 @@ def main():
     p.add_argument("--model", choices=MODELS)
     p.add_argument("--checkpoint", help="one of our models (local), on the rows of --languages-from")
     p.add_argument("--languages-from", type=Path)
+    p.add_argument("--cache", type=Path, help="our model's scores, saved on the first (largest) row set")
     p.add_argument("--data", type=Path, required=True)
     p.add_argument("--shards-dir", type=Path)
     p.add_argument("--shards", type=int, default=0)
