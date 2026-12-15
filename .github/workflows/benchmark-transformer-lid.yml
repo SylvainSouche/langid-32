@@ -14,6 +14,15 @@ on:
       - config/bench/**
       - src/langid32/runtime.py
   workflow_dispatch:
+    inputs:
+      models:
+        description: "Models to score, as a JSON list (empty = all)"
+        required: false
+        default: ""
+      speed:
+        description: "Run the speed job"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -62,7 +71,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        model: [papluca-xlmr, qanastek-51, polyglot-multilabel, polyglot-tokens]
+        model: ${{ fromJSON(inputs.models != '' && inputs.models || '["papluca-xlmr", "qanastek-51", "polyglot-multilabel", "polyglot-tokens", "dinalzein-xlmr"]') }}
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v4
@@ -92,7 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [papluca-xlmr, qanastek-51, polyglot-multilabel, polyglot-tokens]
+        model: ${{ fromJSON(inputs.models != '' && inputs.models || '["papluca-xlmr", "qanastek-51", "polyglot-multilabel", "polyglot-tokens", "dinalzein-xlmr"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -121,6 +130,7 @@ jobs:
   speed:
     # Every tool timed in this one job, on one machine.
     needs: prepare
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.speed }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:

@@ -48,6 +48,9 @@ MODELS = {
     "polyglot-tokens": {"repo": "polyglot-tagger/language-identification",
                         "revision": "545415c5f7629213e9c7aaec2674614c022e3e5e", "kind": "tokens",
                         "about": "XLM-RoBERTa-base, 105 languages, a language per token (MIT)"},
+    "dinalzein-xlmr": {"repo": "dinalzein/xlm-roberta-base-finetuned-language-identification",
+                       "revision": "c369439fa6258c051d624f2da8903481a4830033", "kind": "softmax",
+                       "about": "XLM-RoBERTa-base fine-tuned on 20 languages (papluca's set) (MIT)"},
 }
 DATASET = "SylvainSouche/langid-32"
 DATASET_REVISION = "0755dfaf611e6d01d0f91987a4c74b23b4925839"
