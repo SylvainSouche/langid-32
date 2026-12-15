@@ -62,7 +62,8 @@ def test_assemble_writes_manifest_and_checks_hashes(tmp_path):
     import hashlib
     report = {"language": "fao_Latn", "group": "neighbour", "held_out": False, "mask": [], "near": ["is"],
               "target": 4000, "rows": 1, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-              "short_of_target": True, "fineweb2_revision": "r", "glotlid_revision": "g"}
+              "short_of_target": True, "fineweb2_revision": "r", "glotlid_revision": "g",
+              "candidates": 5, "reasons": {"accepted": 5, "plain_is": 4}}
     (chunk / "fao_Latn.json").write_text(json.dumps(report))
     out = tmp_path / "out"
     result = subprocess.run([sys.executable, str(ROOT / "corpus/acquire_out_of_scope.py"), "assemble",
@@ -71,6 +72,7 @@ def test_assemble_writes_manifest_and_checks_hashes(tmp_path):
     assert result.returncode == 0, result.stderr
     manifest = json.loads((out / "out-of-scope-manifest.json").read_text())
     assert manifest["rows"] == 1 and manifest["short_of_target"] == {"fao_Latn": "1/4000"}
+    assert manifest["languages"]["fao_Latn"]["plain_text_removed"] == {"is": 4}
     assert "bos_Latn" in manifest["missing_languages"]
     strict = subprocess.run([sys.executable, str(ROOT / "corpus/acquire_out_of_scope.py"), "assemble",
                              "--inputs", str(chunk), "--out", str(tmp_path / "strict")],
