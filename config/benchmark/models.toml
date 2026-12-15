@@ -48,7 +48,7 @@ kind = "transformer"
 repo = "dinalzein/xlm-roberta-base-finetuned-language-identification"
 revision = "c369439fa6258c051d624f2da8903481a4830033"
 output = "softmax"
-about = "XLM-RoBERTa-base, 20 languages (MIT)"
+about = "XLM-RoBERTa-base, the same 20 languages as papluca (MIT)"
 
 [[model]]
 name = "joshi-xlmr"
