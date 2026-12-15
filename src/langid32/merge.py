@@ -19,14 +19,15 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from langid32.settings import load_config
-from langid32.privacy import screen_record, sanitize_provenance
+from langid32.privacy import EMAIL, screen_record, sanitize_provenance
+from langid32.text_quality import effective_length, effective_letters
 
 CONFIG = load_config()
 LANGUAGES = tuple(CONFIG["project"]["languages"])
 TEXT_RULES = CONFIG["acquisition"]["text"]
 PRIVACY_RULES = CONFIG["candidate"]["privacy"]
 SPLITS = ("train", "validation", "test")
-EMAIL_RE = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Z]{2,}(?![A-Za-z0-9_.-])")
+EMAIL_RE = EMAIL  # one address rule for every stage (langid32.privacy)
 URL_RE = re.compile(
     r"(?i)(?:https?://[^\s<>]+|(?<![A-Za-z0-9])www\.[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Z]{2,}(?:/[^\s<>]*)?)"
 )
@@ -265,7 +266,7 @@ def read_inputs(paths: list[Path], args):
                 if not text:
                     rejected["empty_text"] += 1
                     continue
-                if len(text) < args.min_chars or len(text) > args.max_chars:
+                if effective_length(text) < args.min_chars or len(text) > args.max_chars:
                     rejected["outside_character_limits"] += 1
                     continue
                 if len(text.encode("utf-8")) > args.max_bytes:

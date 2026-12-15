@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Uniformly sample the approved balanced and proportional JQL pools."""
+"""Uniformly sample the approved balanced and proportional JQL pools.
+
+With [candidate.selection.main], the selection is cut in two sets, marked in the column
+release_set. "main" holds main.first_pool_per_language + main.second_pool_per_language rows per
+language, allocated by the same two-pool rules as if only they were drawn; "extra" holds the
+rest of the selection. Main rows are a prefix of each (family, variant) group's uniform random
+sample, so they are themselves a uniform random sample of that group.
+"""
 from __future__ import annotations
 import argparse,hashlib,json,os,random,re,sqlite3,sys,tempfile
 from collections import Counter
@@ -86,6 +93,16 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
   if not counts[lang]: raise SystemExit(f"No candidates for {lang}")
   try: allocations[lang]=allocate_language(counts[lang],first_n,second_n)
   except ValueError as e: raise SystemExit(f"{lang}: cannot fill both pools: {e}") from e
+ # Main set (optional): the same two-pool allocation at the main sizes, taken inside the selection.
+ main_cfg=cfg.get("main",{}); main_alloc={}
+ if main_cfg:
+  main_first=int(main_cfg["first_pool_per_language"]); main_second=int(main_cfg["second_pool_per_language"])
+  if not (0<main_first<=first_n and 0<main_second<=second_n): raise SystemExit("main pools must be positive and within the selection pools")
+  for lang,(first,second) in allocations.items():
+   mf,ms=allocate_language(counts[lang],main_first,main_second)
+   for key in counts[lang]:
+    if mf.get(key,0)+ms.get(key,0)>first.get(key,0)+second.get(key,0): raise SystemExit(f"{lang}: main set needs more rows than selected for {key}")
+   main_alloc[lang]=(mf,ms)
  targets={}; reservoirs={}; seen=Counter(); rngs={}
  for lang,(first,second) in allocations.items():
   for key in counts[lang]:
@@ -111,9 +128,16 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
    if target_lang!=lang or not n: continue
    k=(lang,fam,var); indexes=reservoirs[k]
    if len(indexes)!=n: raise SystemExit(f"Reservoir underfilled: {k}")
-   random.Random(seed_for(seed,lang,fam,var,"pool-split")).shuffle(indexes); cut=first.get((fam,var),0)
-   for idx in indexes[:cut]: chosen[idx]=(lang,"first_balanced",fam,var)
-   for idx in indexes[cut:]: chosen[idx]=(lang,"second_proportional",fam,var)
+   random.Random(seed_for(seed,lang,fam,var,"pool-split")).shuffle(indexes)
+   if main_alloc:
+    mf,ms=main_alloc[lang]; a=mf.get((fam,var),0); b=a+ms.get((fam,var),0)
+    for idx in indexes[:a]: chosen[idx]=(lang,"first_balanced",fam,var,"main")
+    for idx in indexes[a:b]: chosen[idx]=(lang,"second_proportional",fam,var,"main")
+    for idx in indexes[b:]: chosen[idx]=(lang,"extra",fam,var,"extra")
+   else:
+    cut=first.get((fam,var),0)
+    for idx in indexes[:cut]: chosen[idx]=(lang,"first_balanced",fam,var,"main")
+    for idx in indexes[cut:]: chosen[idx]=(lang,"second_proportional",fam,var,"main")
  # Third pool (optional): extra rows for some languages, drawn uniformly from candidates the
  # two pools left unused. The two pools above are unchanged by it; prepare-training keeps
  # these rows for training only, so validation and test stay frozen.
@@ -131,7 +155,7 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
    if n<=0: raise SystemExit(f"{lang}: train_extra must be positive")
    if len(unused[lang])<n: raise SystemExit(f"{lang}: train_extra wants {n} rows, {len(unused[lang])} unused")
    for idx,fam,var in random.Random(seed_for(str(extra_cfg.get("seed",seed)),lang,"train-extra")).sample(unused[lang],n):
-    chosen[idx]=(lang,"third_train_extra",fam,var); extra_rows[lang]+=1
+    chosen[idx]=(lang,"third_train_extra",fam,var,"extra" if main_alloc else "main"); extra_rows[lang]+=1
  writers={}; written=Counter(); offset=0
  try:
   for b in pf.iter_batches(batch_size=32768):
@@ -141,7 +165,7 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
     if meta: by_lang.setdefault(meta[0],[]).append((i,meta))
    for lang,items in by_lang.items():
     table=pa.Table.from_batches([b.take(pa.array([x[0] for x in items],type=pa.int64()))])
-    for name,vals in [("selection_pool",[x[1][1] for x in items]),("selection_family",[x[1][2] for x in items]),("selection_variant",[x[1][3] for x in items])]: table=table.append_column(name,pa.array(vals))
+    for name,vals in [("selection_pool",[x[1][1] for x in items]),("selection_family",[x[1][2] for x in items]),("selection_variant",[x[1][3] for x in items]),("release_set",[x[1][4] for x in items])]: table=table.append_column(name,pa.array(vals))
     path=output_dir/f"{lang}.parquet"
     if lang not in writers: writers[lang]=pq.ParquetWriter(path,table.schema,compression="zstd")
     writers[lang].write_table(table)
@@ -151,7 +175,7 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
   for w in writers.values(): w.close()
  expected=len(languages)*(first_n+second_n)+sum(extra_rows.values())
  if len(chosen)!=expected or sum(written.values())!=expected: raise SystemExit("Selected/output row count mismatch")
- details={}
+ details={}; sets=Counter((meta[0],meta[4]) for meta in chosen.values())
  for lang,(first,second) in allocations.items():
   f1=Counter(); f2=Counter(); variants=[]
   for (fam,var),n in sorted(counts[lang].items()):
@@ -159,8 +183,8 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
    variants.append({"family":fam,"variant":var,"candidates":n,"first_pool":a,"remaining_after_first":n-a,"second_pool":z})
   path=output_dir/f"{lang}.parquet"
   if pq.ParquetFile(path).metadata.num_rows!=first_n+second_n+extra_rows[lang]: raise SystemExit(f"{lang}: Parquet row count mismatch")
-  details[lang]={"candidate_rows":sum(counts[lang].values()),"first_pool_rows":sum(first.values()),"second_pool_rows":sum(second.values()),"train_extra_rows":extra_rows[lang],"selected_rows":sum(first.values())+sum(second.values())+extra_rows[lang],"families":[{"family":f,"first_pool":f1[f],"second_pool":f2[f]} for f in sorted(f1)],"variants":variants,"file":path.name,"file_sha256":sha256(path)}
- manifest={"schema_version":1,"source_scoring_run_id":source_run_id,"input_file":input_path.name,"input_sha256":sha256(input_path),"input_rows":total_rows,"languages":details,"selection":{"first_pool_per_language":first_n,"second_pool_per_language":second_n,"total_per_language":first_n+second_n,"family_column":family_col,"variant_column":variant_col,"first_pool_rule":"equal source families, then equal variants within each family; capacity shortfalls redistributed equally","second_pool_rule":"proportional to candidates remaining after first pool (largest remainder)","sampling":"uniform random without replacement; no score or quality ranking","seed":seed,"train_extra":{"languages":extra_n,"seed":str(extra_cfg.get("seed",seed)),"rule":"uniform random among candidates unused by both pools; training split only"} if extra_n else None}}
+  details[lang]={"candidate_rows":sum(counts[lang].values()),"first_pool_rows":sum(first.values()),"second_pool_rows":sum(second.values()),"train_extra_rows":extra_rows[lang],"selected_rows":sum(first.values())+sum(second.values())+extra_rows[lang],"main_rows":sets[(lang,"main")],"extra_rows":sets[(lang,"extra")],"families":[{"family":f,"first_pool":f1[f],"second_pool":f2[f]} for f in sorted(f1)],"variants":variants,"file":path.name,"file_sha256":sha256(path)}
+ manifest={"schema_version":1,"source_scoring_run_id":source_run_id,"input_file":input_path.name,"input_sha256":sha256(input_path),"input_rows":total_rows,"languages":details,"selection":{"first_pool_per_language":first_n,"second_pool_per_language":second_n,"total_per_language":first_n+second_n,"family_column":family_col,"variant_column":variant_col,"first_pool_rule":"equal source families, then equal variants within each family; capacity shortfalls redistributed equally","second_pool_rule":"proportional to candidates remaining after first pool (largest remainder)","sampling":"uniform random without replacement; no score or quality ranking","seed":seed,"train_extra":{"languages":extra_n,"seed":str(extra_cfg.get("seed",seed)),"rule":"uniform random among candidates unused by both pools; training split only"} if extra_n else None,"main":{"first_pool_per_language":int(main_cfg["first_pool_per_language"]),"second_pool_per_language":int(main_cfg["second_pool_per_language"]),"rule":"the two-pool allocation at the main sizes; main rows are a uniform random prefix of each (family, variant) sample; release_set marks main and extra rows"} if main_alloc else None}}
  if config_path and Path(config_path).is_file(): manifest["config_sha256"]=sha256(config_path)
  (output_dir/"selection-manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
  return manifest

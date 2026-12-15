@@ -1,0 +1,599 @@
+# langid-32 corpus policy — profile "release-40k" (2026-12-12): the release profile with more
+# data, up to 30,000 sentences per source per language (release: 20,000) and 40,000 selected per
+# language (release: 30,000). Every other rule is release's; the evaluation criteria are unchanged.
+# langid-32 corpus policy — single operational source of numeric rules.
+# Per-language and per-source overrides belong in the *_overrides tables below.
+# A missing override inherits the corresponding default. Do not copy numeric
+# policy values into workflows or scripts; load this file through langid32.settings.
+schema_version = 1
+
+[profile]
+name = "release-40k"
+first_pass_target_per_source_language = 30000
+
+[project]
+languages = ["bg","hr","cs","da","nl","en","et","fi","fr","de","el","hu","ga","it","lv","lt","mt","pl","pt","ro","sk","sl","es","sv","nb","nn","ru","ja","zh","ko","ar","tr","ca","is"]
+
+[acquisition]
+# First pass: stream up to this many eligible, unique records from EACH
+# individual source for EACH language. This is not a family-wide/candidate cap.
+first_pass_target_per_source_language = 30000
+# Retain eligible unique sentences up to this cap per original source/language.
+# Source/language restrictions are not configured here; upstream availability determines each cell. Replenish from additional eligible material when needed.
+filter_before_quota = true
+privacy_filter_before_quota = true
+reject_unregistered_sources = true
+seed = "langid-32-fineweb2-v1"
+# No override currently approved. Keys are source identifiers, then language.
+[acquisition.language_check]
+# Close-language agreement check in the candidate stage (src/langid32/language_check.py):
+# a sentence labelled with one of these languages is dropped when every detector names the
+# same *other* language of the group (Bokmål filed as Nynorsk and the reverse).
+# Only nb/nn: on Danish and Swedish the three detectors mostly flag correct sentences
+# (Danish read as Bokmål), so da and sv are left out (review of 2026-12-07).
+# Applied after the privacy screen and before source quotas. Models (about 3.7 GB) are
+# downloaded at pinned revisions and checked by SHA-256. Off in the debug and test profiles.
+enabled = true
+languages = ["nb", "nn"]
+detectors = ["glotlid-v4", "openlid-v3", "slide-fast"]
+
+[acquisition.segment_check]
+# Mixed-language rows in the candidate stage (src/langid32/language_check.py, SegmentCheck):
+# a row is dropped when both detectors name the same other in-scope language, each with
+# probability >= min_probability, for one of its segments of min_words words or more
+# (segments: sentence punctuation, " - " breaks, and the two halves of a longer row).
+# Measured on the release-40k selection of 2026-12-13: about 5,000 of 1.17 M rows (0.4%),
+# mostly web pages with an English sentence (cookie notices, side-by-side translations).
+# Close pairs are left to the close-language check; zh and ja (no spaces) are not checked.
+# Runs in the same pre-pass as [acquisition.language_check] and shares its models.
+enabled = true
+detectors = ["glotlid-v4", "openlid-v3"]
+min_words = 5
+min_probability = 0.9
+skip_languages = ["zh", "ja"]
+close_pairs = [["nb", "nn"], ["nb", "da"], ["nn", "da"], ["nb", "sv"], ["nn", "sv"], ["da", "sv"],
+               ["cs", "sk"], ["hr", "sl"], ["es", "ca"], ["es", "pt"], ["ca", "pt"], ["bg", "ru"]]
+
+[acquisition.source_language_overrides]
+# Example: "leipzig_news.hr" = 15000
+# Example: "common_voice_v22.is" = 18000
+
+[acquisition.source_rules.leipzig_news]
+target = 30000
+exclude_unicode_decimal_digits = true
+# Reader comments, forums, blogs and user pages: not edited outlet text (decided 2026-12-06).
+exclude_url_patterns = ["forum", "komentar", "comment", "viewtopic", "topic", "thread", "blog", "korisnik"]
+
+# hr means standard Croatian: drop outlets that are not Croatian (decided 2026-12-06).
+# Croatian-language outlets in Bosnia and Herzegovina (dnevni-list.ba, radiotomislavgrad.com) stay.
+[acquisition.source_rules.leipzig_news.exclude_pages.hr]
+hosts = ["dnevniavaz.ba"]
+url_patterns = ['setimes\.com/.*/xhtml/(?!hr/)']   # SETimes editions other than Croatian
+
+[acquisition.source_rules.leipzig_wikipedia]
+target = 30000
+exclude_unicode_decimal_digits = false
+
+[acquisition.source_rules.dgt_tm_2021]
+target = 30000
+clear_body_every_translation_units = 1000
+
+[acquisition.source_rules.common_voice_v22]
+target = 30000
+
+[acquisition.source_rules.common_voice_v22.text]
+min_characters = 12
+max_characters = 500
+max_utf8_bytes = 1500
+exclude_email = true
+exclude_url = true
+exclude_ipv4 = true
+exclude_phone_like = true
+exclude_long_numeric_sequences = true
+phone_min_digits = 9
+phone_max_digits = 15
+phone_min_separators = 2
+phone_candidate_min_intervening_characters = 7
+long_numeric_min_digits = 9
+
+[acquisition.source_rules.common_voice_v22.script]
+minimum_ratio = 0.70
+by_language = { bg = "CYRILLIC", is = "LATIN", ca = "LATIN", cs = "LATIN", da = "LATIN", nl = "LATIN", en = "LATIN", et = "LATIN", fi = "LATIN", fr = "LATIN", de = "LATIN", el = "GREEK", hu = "LATIN", ga = "LATIN", it = "LATIN", lv = "LATIN", lt = "LATIN", mt = "LATIN", pl = "LATIN", pt = "LATIN", ro = "LATIN", sk = "LATIN", sl = "LATIN", es = "LATIN", sv = "LATIN", nb = "LATIN", nn = "LATIN", ru = "CYRILLIC", ja = "JAPANESE", zh = "HAN", ko = "HANGUL", ar = "ARABIC", tr = "LATIN" }
+
+[acquisition.source_rules.fineweb2]
+target = 30000
+status = "include_odc_by_1_0_attribution_and_source_provenance"
+
+# hr means standard Croatian. Pages on Serbian domains in FineWeb-2's hrv_Latn are Serbian
+# (40 of 48 published sentences flagged by preBIJ; 35 of 40 reviewed confirmed by LLMs). 2026-12-06.
+[acquisition.source_rules.fineweb2.exclude_pages.hr]
+host_suffixes = [".rs"]
+
+[acquisition.source_rules.tatoeba_cc0]
+target = 30000
+
+[acquisition.source_rules.igc]
+target = 30000
+status = "include_attribution_and_source_provenance"
+
+[acquisition.source_rules.gaois_irish_legislation]
+target = 30000
+status = "include_cc_by_4_0_derivative_original_legislation_rights_review"
+
+[acquisition.source_rules.gaois_irish_legislation.text]
+min_characters = 40
+max_characters = 12000
+min_alpha_characters = 25
+min_alpha_ratio = 0.45
+exclude_email = true
+exclude_url = true
+exclude_long_numeric = true
+exclude_ipv4 = true
+
+[acquisition.source_rules.bsc_legal]
+target = 30000
+status = "include_cc_by_4_0_attribution_and_source_provenance"
+
+[acquisition.source_rules.korean_wikipedia_20231101]
+target = 30000
+status = "include_cc_by_sa_and_gfdl_attribution"
+
+[acquisition.source_rules.maalfrid2026]
+target = 30000
+status = "include_nlod_2_0_attribution_and_provenance"
+
+[acquisition.source_rules.temu_cc0]
+target = 30000
+status = "include_publisher_declared_cc0_components_and_attribution"
+
+[acquisition.source_rules.un_arabic_english_filtered]
+target = 30000
+status = "include_cc_by_4_0_attribution_and_provenance"
+
+[acquisition.source_rules.macocu]
+target = 30000
+
+[acquisition.source_rules.parlamint]
+target = 30000
+
+[acquisition.source_rules.greynir_copper]
+target = 30000
+
+[acquisition.source_rules.greynir_silver]
+target = 30000
+
+[acquisition.source_rules.fineweb]
+target = 30000
+status = "include_odc_by_1_0_attribution_and_source_provenance"
+
+[acquisition.source_rules.catalan_dpo_v2]
+exclude = true
+status = "exclude_pending_source_traceable_rights_review"
+
+[acquisition.source_rules.greynir]
+exclude = true
+status = "exclude_generic_partition_unspecified"
+
+[acquisition.source_rules.greynir_gold_dev]
+exclude = true
+status = "exclude_development_test_partition"
+
+[acquisition.source_rules.greynir_gold_dev_test]
+exclude = true
+status = "exclude_development_test_partition"
+
+[acquisition.source_rules.waiting_sources]
+target = 30000
+min_characters = 40
+max_characters = 12000
+min_letters = 25
+min_letter_ratio = 0.45
+arabic_min_script_characters = 10
+arabic_min_script_ratio = 0.35
+arabic_unicode_start = 1536
+arabic_unicode_end = 1791
+minimum_retained_records = 1000
+exclude_email = true
+exclude_url = true
+exclude_ipv4 = true
+exclude_long_numeric_sequences = true
+long_numeric_min_digits = 9
+
+[acquisition.text]
+# Applied before source/language cap and before JQL.
+min_characters = 12
+max_characters = 500
+max_utf8_bytes = 1500
+min_letter_characters = 8
+min_letter_ratio = 0.45
+exclude_email = true
+exclude_url = true
+exclude_ipv4 = true
+exclude_phone_like = true
+exclude_long_numeric_sequences = true
+exclude_personal_names = true
+exclude_personal_addresses = true
+# Source privacy flags and deterministic patterns/NER must be applied; uncertain matches are quarantined.
+privacy_uncertain_action = "quarantine"
+
+[candidate]
+# User-approved two-pool random selection, run only as a separate downstream action.
+final_selection_status = "approved_two_pool_random_selection"
+[candidate.language_target_overrides]
+# All configured languages share the configured target; no per-language overrides are approved.
+
+[candidate.selection]
+enabled = true
+first_pool_per_language = 20000
+second_pool_per_language = 20000
+family_column = "source"
+variant_column = "source-variant"
+first_pool_allocation = "equal_source_family_then_equal_variant"
+second_pool_allocation = "proportional_to_remaining_candidates"
+sampling = "uniform_without_replacement"
+seed = "langid-32-two-pool-random-v1"
+
+[candidate.selection.main]
+# Decided 2026-12-14: the published main set keeps the agreed size (15,000 + 15,000 per language,
+# same two-pool rules); the other 10,000 selected rows per language are published apart as an
+# extra set, for testing or fine-tuning. Column release_set marks each row.
+first_pool_per_language = 15000
+second_pool_per_language = 15000
+
+[candidate.selection.train_extra]
+# Round 3 (approved 2026-12-08): languages the learning curves show still gaining from data
+# get extra rows drawn uniformly from candidates neither pool used. They train only: rows whose
+# document falls in validation or test are left out, so both frozen splits stay unchanged.
+# 15,000 drawn gives about 10,000 training rows after the split filter and privacy treatment.
+seed = "langid-32-train-extra-v1"
+# release-40k: no extra pool. 40,000 per language replaces it; the languages with the fewest
+# candidates could not also supply 15,000 unused rows.
+languages = {}
+
+[candidate.source_balance]
+# Applied only in the later, user-approved final selection; never before JQL pruning.
+enabled = false
+preferred_share = 0.30
+hard_max_share = 0.50
+
+[candidate.splits]
+validation_fraction = 0.10
+test_fraction = 0.10
+train_fraction = 0.80
+seed = "langid-32-v6-2026-11-18"
+
+[candidate.text]
+min_characters = 12
+max_characters = 500
+max_utf8_bytes = 1500
+
+[candidate.privacy]
+phone_min_digits = 9
+phone_max_digits = 15
+phone_min_separators = 2
+phone_candidate_min_intervening_characters = 7
+long_numeric_min_digits = 9
+
+[jql]
+enabled = true
+# All queue, matrix, concurrency and worker-time controls live here.
+# Workers claim one shard at a time; the scorer's throughput watchdog retires slow work.
+# 350 minutes is the maximum remaining job budget, not a four-shard batch deadline.
+logical_shards = 256
+matrix_cells = 128
+max_parallel_workers = 20
+reserved_watchdog_cells = 4
+queue_batch_size = 1
+queue_lease_minutes = 60
+queue_cas_retries = 180
+queue_max_attempts = 3
+batch_work_budget_minutes = 350
+batch_start_reserve_seconds = 60
+queue_control_torch_threads = 1
+queue_control_torch_interop_threads = 1
+judges = ["gemma", "mistral", "llama"]
+# JQL heads were not trained on these target labels; score them but flag them as out-of-training-domain.
+out_of_training_languages = ["ar", "ja", "ko", "zh", "nb", "nn"]
+embedder_model = "Snowflake/snowflake-arctic-embed-m-v2.0"
+embedder_revision = "c6f9424b4d35ad6d408687d179d568bd68094afd"
+head_repository = "JQL-AI/JQL-Edu-Heads"
+# Resolve this ref once at scoring start, then use and record the immutable commit SHA for every head download.
+head_repository_revision = "main"
+head_checkpoints = { gemma = "checkpoints/edu-gemma-snowflake-balanced.ckpt", mistral = "checkpoints/edu-mistral-snowflake-balanced.ckpt", llama = "checkpoints/edu-llama-snowflake-balanced.ckpt" }
+score_decimal_places = 6
+quantile_epsilon = 0.000001
+score_scale = "raw model regression output; nominal 0-5"
+normalization = "independent_quantile_to_standard_normal"
+normalization_scope = "full_assessment_corpus_per_judge"
+consensus_mean_weight = 1.0
+consensus_disagreement_penalty = 0.5
+disagreement_standard_deviation = "population"
+# Normalize each judge over the full filtered assessment pool, then prune the
+# bottom quarter by normalized consensus. Final per-language selection is deferred.
+selection_effect = "bottom_quantile_pruning"
+apply_quality_floor = false
+prune_bottom_quantile = 0.25
+pruning_scope = "global_all_languages_after_full_corpus_normalization"
+diagnostic_global_quantile = 0.25
+publish_post_pruning_report = true
+final_selection_requires_user_approval = true
+assessment_sample_per_language = 0
+assessment_all_candidate_rows = true
+assessment_seed = "langid-32-jql-assessment-2026-11-19"
+assessment_batch_size = 2000
+max_seconds = 3600
+max_rows = 0
+shard_batch_rows = 8192
+job_timeout_minutes = 360
+upload_buffer_minutes = 10
+embedding_dimension = 768
+head_hidden_dimension = 1000
+inference_batch_size = 8
+inference_dtype = "bfloat16"
+max_token_length = 8192
+cpu_torch_threads = 4
+shard_count = 8
+max_parallel_shards = 4
+# Calibrated healthy-shard reference: 20 rows/s. Abort below 10% (2 rows/s)
+# after two consecutive 60-second windows; each completed batch is checkpointed first.
+slow_shard_reference_rows_per_second = 20.0
+slow_shard_min_fraction = 0.10
+slow_shard_window_seconds = 60
+slow_shard_consecutive_windows = 2
+python_version = "3.11"
+torch_version = "2.6.0"
+transformers_version = "4.44.2"
+huggingface_hub_version = "0.26.5"
+short_artifact_retention_days = 2
+
+[quality]
+# Boundary checks are annotations/QA flags, not automatic corpus exclusions.
+initial_capitalization = "record_flag_only"
+terminal_punctuation = "record_flag_only"
+
+[execution]
+# Acquisition is scheduled in bounded file batches. Counts are post-filter, post-dedup.
+acquisition_files_per_batch = 1
+acquisition_max_parallel_source_tasks = 20
+acquisition_job_timeout_minutes = 300
+acquisition_global_budget_minutes = 330
+acquisition_safety_margin_minutes = 30
+acquisition_retry_attempts = 3
+acquisition_checkpoint_every_files = 1
+fineweb2_rowgroup_retry_attempts = 8
+fineweb2_rowgroup_retry_base_seconds = 5
+fineweb2_rowgroup_retry_max_seconds = 120
+# Runtime controls are centralized here too; workflows should reference these.
+python_version = "3.12"
+datasets_version = "3.3.2"
+huggingface_hub_version = "0.26.5"
+pyarrow_version = "19.0.1"
+leipzig_pause_seconds = 1
+artifact_retention_days = 30
+checkpoint_retention_days = 7
+max_download_attempts = 12
+sqlite_insert_batch_size = 5000
+sqlite_join_batch_size = 10000
+http_connect_timeout_seconds = 30
+http_probe_timeout_seconds = 60
+# CLARIN.SI can take longer to establish connections; keep its retry policy source-specific.
+parlamint_http_connect_timeout_seconds = 120
+parlamint_http_probe_timeout_seconds = 20
+parlamint_max_download_attempts = 12
+http_read_timeout_seconds = 300
+# Job-log progress (src/langid32/progress.py): one line per long download every
+# progress_interval_seconds, and a stall warning once no bytes arrive for stall_warning_seconds.
+progress_interval_seconds = 120
+stall_warning_seconds = 60
+download_chunk_bytes = 1048576
+file_copy_chunk_bytes = 8388608
+fsspec_block_bytes = 4194304
+curl_retry_count = 3
+
+
+[training]
+torch_version = "2.6.0"
+seed = 42
+max_bytes = 512
+device = "auto"
+# Threshold used before per-language thresholds are tuned on validation.
+prediction_threshold = 0.5
+# 0 keeps every training sentence; a positive value caps training sentences per language
+# (debug runs and learning curves). Validation and test are never capped.
+max_train_sentences_per_language = 0
+
+[training.stopping]
+# Stop when validation macro-F1 (at tuned thresholds) has not improved by min_delta
+# for `patience` epochs, or at the route's max_epochs. The best checkpoint is kept.
+patience = 3
+min_delta = 0.001
+
+[training.mixing]
+# Training mixes are regenerated every epoch from training sentences only.
+fresh_each_epoch = true
+# Share of each training epoch made of mixed-language excerpts.
+epoch_share = 0.30
+
+[training.short_crops]
+# Short-text training (round 3): every epoch adds fresh excerpts of 10-60 characters cut
+# from single-language training sentences (at word boundaries where the script has spaces),
+# keeping their labels. A share of 0.25 adds a quarter of the training sentences as excerpts.
+routes = ["a1", "a2"]
+epoch_share = 0.25
+min_characters = 10
+max_characters = 60
+
+[training.thresholds]
+# Per-language threshold: lowest score whose validation false positive rate is within target.
+target_false_positive_rate = 0.001
+minimum = 0.05
+maximum = 0.95
+
+[training.multilingual_builder]
+seed = 20261204
+min_sentence_characters = 20
+max_sentence_characters = 180
+max_sentence_utf8_bytes = 80
+# Fixed validation and test mixes per anchor language and split.
+mixtures_per_language_per_split = 1000
+language_count_shares = { "2" = 0.50, "3" = 0.30, "4" = 0.15, "5" = 0.05 }
+
+[training.length_balance]
+# Round 4, every route: no source may be long text only, or its length becomes a shortcut
+# for its language (round 2: Croatian FineWeb-2 paragraphs, median 423 characters, always
+# hr; short Croatian news sentences often "other"). Each epoch, every (language, source)
+# group with fewer than `share` of its rows in a band gets enough of its longer rows
+# replaced by an excerpt in that band (word boundaries where the script has spaces).
+# Sentence sources (Leipzig: about 14% up to 50 characters, 65% 51-150) are barely touched;
+# FineWeb-2 (99% over 150) ends up about 15% / 40% / 45% long.
+# Each entry: [min_characters, max_characters, share].
+bands = [[10, 50, 0.15], [51, 150, 0.40]]
+
+[training.out_of_scope]
+# Languages outside the 34 become a 35th presence column, "other" (config/out-of-scope.toml).
+# Training uses it only when the prepared data includes the out-of-scope set.
+label = "other"
+config = "config/out-of-scope.toml"
+# At most this many out-of-scope training rows per epoch, drawn afresh each epoch (round 3:
+# about 390,000 are available; round 2 trained on all of its 136,000 every epoch).
+max_rows_per_epoch = 160000
+
+[training.augmentation]
+# Teach what is not language evidence (docs/training-pipeline.md):
+#   name-only fragments (places, products, given names, numbers) labelled with no language;
+#   a share of sentences copied with 1-2 such names inserted, keeping their own label;
+#   a share of Latin-script sentences copied without diacritics, keeping their own label.
+names_file = "config/name-fragments.txt"
+name_only_rows = { train = 8000, validation = 1000, test = 1000 }
+name_injection_share = 0.03
+diacritic_stripped_share = 0.02
+seed = 20261206
+
+[training.routes.a1]
+learning_rate = 0.002
+batch_size = 256
+max_epochs = 20
+schedule = "plateau"
+ngram_buckets = 65536
+
+[training.routes.a2]
+learning_rate = 0.01
+batch_size = 256
+max_epochs = 30
+schedule = "plateau"
+ngram_buckets = 32768
+embedding_dimension = 32
+
+[training.routes.b]
+learning_rate = 0.0005
+batch_size = 128
+max_epochs = 30
+schedule = "warmup_cosine"
+warmup_steps = 1000
+# Long texts get smaller batches: rows x longest row (bytes) stays within this budget.
+max_batch_bytes = 16384
+# bfloat16 autocast on CUDA (pampam): faster epochs, FP32 weights and checkpoint; ignored elsewhere.
+mixed_precision = "bf16"
+dimension = 128
+layers = 4
+heads = 4
+feedforward_dimension = 384
+dropout = 0.1
+
+[training.routes.b1]
+# B plus a hashed word table (features.word_feature_ids): 65,536 rows x 16, about 1.05 M
+# numbers; B1 is about 1.8 M parameters, 7.3 MB FP32 (objective C5: <= 10 MB, <= 3 MB quantised).
+# Everything else is B's, so the comparison isolates the word table.
+learning_rate = 0.0005
+batch_size = 128
+max_epochs = 30
+schedule = "warmup_cosine"
+warmup_steps = 1000
+max_batch_bytes = 16384
+# bfloat16 autocast on CUDA (pampam): faster epochs, FP32 weights and checkpoint; ignored elsewhere.
+mixed_precision = "bf16"
+dimension = 128
+layers = 4
+heads = 4
+feedforward_dimension = 384
+dropout = 0.1
+word_buckets = 65536
+word_dimension = 16
+# Share of a sentence's word features dropped at random in training, so the byte path keeps
+# learning unseen words, names and typos.
+word_dropout = 0.2
+
+[training.routes.b2]
+# B, wider and deeper: width 192, 6 layers, about 2.38 M parameters, 9.5 MB FP32 and 2.4 MB
+# at 8 bits, the largest at this width within objective C5. Training data and settings as B's.
+learning_rate = 0.0005
+batch_size = 128
+max_epochs = 30
+schedule = "warmup_cosine"
+warmup_steps = 1000
+max_batch_bytes = 16384
+# bfloat16 autocast on CUDA (pampam): faster epochs, FP32 weights and checkpoint; ignored elsewhere.
+mixed_precision = "bf16"
+dimension = 192
+layers = 6
+heads = 6
+feedforward_dimension = 576
+dropout = 0.1
+
+[evaluation]
+# Length buckets (character counts) and prefix truncations reported on the test split.
+length_bucket_edges = [20, 50, 100]
+truncations = [20, 50]
+calibration_bins = 15
+confusion_pairs = [["nb", "nn"], ["cs", "sk"], ["da", "nb"], ["da", "sv"], ["nb", "sv"], ["es", "ca"], ["es", "pt"], ["ca", "pt"], ["ru", "bg"], ["hr", "sl"], ["zh", "ja"]]
+# Threshold-free separation (report "separation"): rank AUC of an in-scope language's score on
+# its own sentences vs these out-of-scope neighbours' (every confusion pair above is also
+# reported, both ways). 1.0 = every own sentence outranks every neighbour's; 0.5 = coin toss.
+separation_out_of_scope = [
+  ["hr", ["bos_Latn", "srp_Latn"]], ["sl", ["bos_Latn", "srp_Latn"]], ["bg", ["mkd_Cyrl"]],
+  ["ru", ["ukr_Cyrl", "bel_Cyrl", "rue_Cyrl"]], ["es", ["ast_Latn", "glg_Latn", "arg_Latn", "ext_Latn"]],
+  ["pt", ["glg_Latn", "mwl_Latn"]], ["zh", ["yue_Hani", "wuu_Hani"]], ["nb", ["fao_Latn"]],
+  ["nn", ["fao_Latn"]], ["da", ["fao_Latn"]], ["is", ["fao_Latn"]], ["it", ["nap_Latn"]],
+  ["nl", ["lim_Latn", "afr_Latn"]], ["de", ["ltz_Latn", "gsw_Latn"]], ["fi", ["krl_Latn", "olo_Latn"]],
+  ["et", ["vro_Latn"]], ["lv", ["ltg_Latn"]], ["pl", ["szl_Latn"]], ["ro", ["rup_Latn"]],
+  ["tr", ["azj_Latn", "gag_Latn", "crh_Latn"]], ["ca", ["oci_Latn", "arg_Latn"]],
+  ["fr", ["oci_Latn", "frp_Latn", "pcd_Latn"]], ["ga", ["gla_Latn", "glv_Latn"]],
+]
+
+[evaluation.targets]
+# Blocking acceptance targets on the frozen test split (docs/evaluation-policy.md).
+detection_rate_min = 0.99
+detection_min_characters = 50
+false_positive_rate_max = 0.001
+single_language_exact_match_min = 0.98
+mix2_language_recall_min = 0.95
+mix2_exact_set_min = 0.85
+mix3to5_language_recall_min = 0.90
+nb_nn_pair_accuracy_min = 0.90
+# Apply only to models trained with the out-of-scope set and augmentation:
+# "other" detected on out-of-scope languages seen in training (their test sentences) and on
+# languages never seen; name-only fragments with no language detected; sentences with names
+# inserted still get exactly their own language.
+out_of_scope_detection_min = 0.95
+out_of_scope_held_out_detection_min = 0.80
+names_only_rejection_min = 0.95
+names_injected_exact_match_min = 0.95
+# Short text: reported only without per-language targets; blocking with them.
+short_text_detection_rate_min = 0.95
+# Every close pair of [evaluation].confusion_pairs, capped per pair like the others.
+pair_accuracy_min = 0.98
+# Per-language targets (decided 2026-12-08, docs/models/objectives.md): each value above is
+# an ambition, capped per language and per close pair at the best existing tool on the same
+# test split minus measurement noise (scripts/build_targets.py). When set, this file
+# replaces the global detection, short-text, false-positive, exact-match and pair targets.
+per_language_file = "config/targets-per-language.json"
+
+[evaluation.out_of_corpus]
+wikipedia_article = "Wikipedia"
+wikipedia_source_wiki = "en"
+# Wikipedia subdomains that differ from the language label.
+wikipedia_domains = { nb = "no", yue = "zh-yue" }
+out_of_scope_languages = ["gl", "oc", "lb", "af", "fo", "bs", "sr", "mk", "uk", "be", "gd", "cy", "yue", "fa", "ur", "eu", "sq", "id", "vi", "hi", "th"]
+minimum_sentence_characters = 20
+flores_dataset = "openlanguagedata/flores_plus"
+flores_split = "devtest"

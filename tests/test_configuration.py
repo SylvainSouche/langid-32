@@ -126,6 +126,27 @@ def test_debug_profile_uses_small_source_and_language_targets():
     assert language_target(debug, "is") == 2000
 
 
+def test_release_40k_profile_is_release_with_more_data():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    big = load_config(root / "config/langid32-40k.toml")
+    release = load_config(root / "config/langid32.toml")
+    assert big["profile"]["name"] == "release-40k"
+    assert big["acquisition"]["first_pass_target_per_source_language"] == 30000
+    for source, rule in big["acquisition"]["source_rules"].items():
+        if not rule.get("exclude", False):
+            assert rule.get("target", 30000) == 30000, source
+    assert acquisition_target(big, "gaois_irish_legislation", "ga") == 30000
+    selection = big["candidate"]["selection"]
+    assert (selection["first_pool_per_language"], selection["second_pool_per_language"]) == (20000, 20000)
+    assert selection["train_extra"]["languages"] == {}
+    # Everything else is release's.
+    assert big["jql"] == release["jql"] and big["project"] == release["project"]
+    assert big["candidate"]["splits"] == release["candidate"]["splits"]
+    assert big["execution"] == release["execution"]
+
+
 def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
     from pathlib import Path
 

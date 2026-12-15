@@ -108,6 +108,8 @@ jobs:
             test "$config_path" = "config/langid32-debug.toml"
           elif [[ "$profile" == "release" ]]; then
             test "$config_path" = "config/langid32.toml"
+          elif [[ "$profile" == "release-40k" ]]; then
+            test "$config_path" = "config/langid32-40k.toml"
           else
             echo "Unknown source-run profile: $profile" >&2
             exit 1

@@ -10,7 +10,7 @@ on:
         description: "Selection profile"
         required: true
         type: choice
-        options: [test, debug, release]
+        options: [test, debug, release, release-40k]
         default: release
       scoring_run_id:
         description: "Successful JQL scoring run containing langid-32-jql-pruned-pool-encrypted"
@@ -39,6 +39,7 @@ jobs:
           if [[ -n "$INPUT_PROFILE" ]]; then
             case "$INPUT_PROFILE" in
               release) config=config/langid32.toml ;;
+              release-40k) config=config/langid32-40k.toml ;;
               debug) config=config/langid32-debug.toml ;;
               test) config=config/langid32-test.toml ;;
             esac
@@ -47,6 +48,7 @@ jobs:
           fi
           case "$config" in
             config/langid32.toml) profile=release ;;
+            config/langid32-40k.toml) profile=release-40k ;;
             config/langid32-debug.toml) profile=debug ;;
             config/langid32-test.toml) profile="test" ;;
             *) echo "::error::Unknown config $config"; exit 1 ;;
@@ -136,9 +138,13 @@ jobs:
           assert len(m["languages"])==34, len(m["languages"])
           for lang,item in m["languages"].items():
               profile=os.environ["SELECTION_PROFILE"]
-              expected=20 if profile=="test" else 2000 if profile=="debug" else 30000
+              expected=20 if profile=="test" else 2000 if profile=="debug" else 40000 if profile=="release-40k" else 30000
               assert item["selected_rows"]==expected+item.get("train_extra_rows",0), (lang,item["selected_rows"])
               assert Path("selection-work/out/languages",item["file"]).is_file()
+              if m["selection"].get("main"):
+                  main=m["selection"]["main"]
+                  assert item["main_rows"]==main["first_pool_per_language"]+main["second_pool_per_language"], (lang,item["main_rows"])
+                  assert item["main_rows"]+item["extra_rows"]==item["selected_rows"], (lang,item["extra_rows"])
           print(json.dumps({"languages":len(m["languages"]),"total_rows":sum(x["selected_rows"] for x in m["languages"].values()),"source_scoring_run_id":m["source_scoring_run_id"]},indent=2))
           PY
       - name: Apply mandatory privacy post-treatment before export

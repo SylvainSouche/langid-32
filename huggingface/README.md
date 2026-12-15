@@ -52,13 +52,28 @@ This dataset repository is the public deposit for versioned project outputs. A r
 
 ## Selection
 
-The release target is 30,000 sentences per language (up to 1,020,000 total):
-- 15,000 sampled with equal allocation across source families and their categories/variants;
-- 15,000 sampled proportionally to the actual candidate population remaining after the first pool.
+Each language gets 40,000 sentences, drawn in two pools of 20,000:
+- the first sampled with equal allocation across source families and their categories/variants;
+- the second sampled proportionally to the candidates remaining after the first pool.
 
-Both pools are sampled uniformly at random without replacement. Selection does not rank or filter records by JQL score. The workflow fails rather than silently padding a language that cannot meet its configured target.
+Both pools are sampled uniformly at random without replacement. Selection does not rank or filter
+records by JQL score. The workflow fails rather than silently padding a language that cannot meet
+its target.
 
-Since 2026-12-08, eight languages have a third pool of 15,000 extra sentences for training only: `nb`, `nn`, `da`, `sv`, `hr`, `sl`, `zh` and `bg`. They are drawn uniformly at random from candidates unused by the two pools (column `selection_pool` = `third_train_extra`). The project's training pipeline keeps them only when their document falls in the training split, so validation and test sentences are the same as before.
+The 40,000 are then published as two sets:
+- **Main set**, 30,000 per language before privacy treatment: 15,000 + 15,000 allocated by the
+  same two-pool rules, as if only they had been drawn. Main rows are a uniform random sample of
+  each source group's selection.
+- **Extra set**, the other 10,000 per language. It shares no sentence with the main set and can
+  be used at will: as a second test set, or for training or fine-tuning.
+
+Privacy treatment then removes whole rows from both sets (about 14%), so a language has about
+26,000 main and 8,600 extra sentences. The column `release_set` (`main` or `extra`) marks each
+row; `selection_pool` gives its pool (`first_balanced`, `second_proportional` or `extra`).
+
+Releases before 2026-12-14 had a single set of 30,000 per language, plus 15,000 training-only
+sentences for eight languages (`selection_pool` = `third_train_extra`). They remain available
+through the repository's commit history.
 
 ## Language definitions
 
@@ -69,11 +84,47 @@ FineWeb-2, and non-Croatian outlets plus reader comments and forums in Leipzig N
 Bokmål- or Nynorsk-labelled sentence when GlotLID v4, OpenLID-v3 and SLIDE all read it as the
 other written standard.
 
+## Cleaning
+
+Since the release that follows 2026-12-14, every candidate sentence goes through the checks
+below before selection. Each check removes the whole row; none edits a sentence, except the
+encoding repair. The manifest counts the rows each check removed, by language and by source.
+
+- **Encoding.** Some sources hold UTF-8 text that was decoded a second time as Windows-1252 or
+  Latin-1, so that `astronómia` reads `astronÃ³mia` and a quotation mark reads `â€œ`. When a
+  sentence shows that pattern and reversing it gives clean text, the sentence is kept in its
+  repaired form. When the damage cannot be reversed, the row is dropped: the Unicode
+  replacement character, or `½`, `¼` or `¾` between two letters (a French `œ` lost in an older
+  encoding, as in `s½ur`).
+- **One-word rows.** In every language except Chinese and Japanese, a row with no space is a
+  term, a heading or a code, not a sentence, and is dropped.
+- **Minimum lengths for Chinese, Japanese and Korean.** Minimum lengths are set in characters
+  for alphabetic scripts, where a word is about five or six characters. For minimums only, a
+  Chinese or Japanese character counts as three characters and a Korean syllable as two, so
+  short but complete sentences in these languages are no longer dropped. Maximum lengths still
+  count real characters.
+- **Mixed-language rows.** A sentence of at least ten words is cut at its sentence breaks,
+  dashes and halfway point. If GlotLID v4 and OpenLID-v3 both read one of the parts as the
+  same other language, each with probability at least 0.9, the row is dropped: it starts in
+  one language and goes on in another. Pairs that the two tools cannot tell apart reliably
+  are not checked against each other: nb, nn, da and sv; cs and sk; hr and sl; es, ca and pt;
+  bg and ru. Chinese and Japanese are not checked.
+- **Privacy.** Added to the rules in [privacy post-treatment](https://github.com/SylvainSouche/langid-32/blob/main/docs/privacy-post-treatment.md):
+  - email addresses written with spaces around `@` (`name @ domain.net`) or spelled out
+    (`[at]`, `arobase`, `chez`, `ät`, `kropka`, `pikk` and the matching words for "dot");
+  - self-introductions followed by a name (`Je m'appelle …`, `My name is …`, `我叫…`,
+    `私の名前は…` and their equivalents in the 34 languages);
+  - `@` followed by a handle, with or without a space.
+
 ## Data layout
 
-The latest selected corpus is stored in the standard Hugging Face `data/` directory:
-- `data/<language>.parquet` — selected records for one language;
-- `data/selection-manifest.json` — counts, allocations, provenance and hashes.
+The latest selected corpus is stored in the standard Hugging Face `data/` directory, the extra
+set beside it:
+- `data/<language>.parquet` — main-set records for one language;
+- `extra/<language>.parquet` — extra-set records for one language;
+- `data/selection-manifest.json` — counts, allocations (whole selection and main set), provenance
+  and hashes;
+- `data/post-treatment-manifest.json` — rows removed by the privacy treatment.
 
 Out-of-scope sentences (label `other`) are in `out_of_scope/`:
 - `out_of_scope/<code>.parquet` — one file per language, for example `bos_Latn.parquet`;

@@ -12,7 +12,14 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Z]{2,}(?![A-Za-z0-9_.-])")
+# Addresses written with a space around "@" ("name @ example.net", a common way past
+# address harvesters) or with the "@" spelled out ("name [at] example [dot] net"). A full stop
+# right after the address ends the sentence, not the address.
+EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+ ?@ ?[\w-]+(?:\.[\w-]+)*\.[A-Z]{2,}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])")
+OBFUSCATED_EMAIL = re.compile(
+    r"(?i)[\w.+-]+\s*[\[({<]\s*(?:at|arobase|chez|ät|kropka|pikk)\s*[\])}>]\s*[\w-]+"
+    r"|[\w-]+\s*[\[({<]\s*(?:dot|point|punkt|pisteet|piste|tečka|bodka|pika)\s*[\])}>]\s*[A-Z]{2,}\b"
+)
 URL = re.compile(r"(?i)(?:https?://|www\.)\S+")
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 IPV6_CANDIDATE = re.compile(r"(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])")
@@ -53,6 +60,23 @@ PERSON_CONTEXT = re.compile(
     r"patient|customer|employee|recipient)\s*[:,-]?\s*"
     r"([A-ZÀ-ÖØ-Þ][\wÀ-ÖØ-öø-ÿ'’-]+(?:\s+[A-ZÀ-ÖØ-Þ][\wÀ-ÖØ-öø-ÿ'’-]+){0,2})"
 )
+# A person introducing themselves ("je m'appelle …", "my name is …"): the next words are
+# almost always a name, whatever their capitalisation ("philippe NOIRIEL").
+SELF_INTRODUCTION = re.compile(
+    r"(?i)(?<!\w)(?:"
+    r"je m['’]appelle|mon nom est|je me nomme|my name is|my name['’]s|"
+    r"ich hei(?:ß|ss)e|mein name ist|me llamo|mi nombre es|em dic|el meu nom és|"
+    r"mi chiamo|il mio nome è|(?:o )?meu nome é|chamo-me|eu me chamo|"
+    r"mijn naam is|ik heet|jeg hedder|mit navn er|jag heter|mitt namn är|jeg heter|"
+    r"mitt navn er|eg heiter|namnet mitt er|ég heiti|nafn mitt er|(?:minun )?nimeni on|"
+    r"minu nimi on|mu nimi on|mani sauc|mans vārds ir|mano vardas|mane vadina|"
+    r"nazywam się|mam na imię|jmenuji se|jmenuju se|mé jméno je|volám sa|menujem sa|"
+    r"moje meno je|moje ime je|ime mi je|zovem se|a nevem|numele meu este|mă numesc|"
+    r"is ainm dom|jisimni|ονομάζομαι|με λένε|το όνομά μου είναι|казвам се|името ми е|"
+    r"меня зовут|мо[её] имя|benim adım|ismim|اسمي"
+    r")\s+\w"
+)
+CJK_SELF_INTRODUCTION = re.compile(r"我叫|我的名字(?:是|叫)|私の名前は|と申します|제 이름은|저의 이름은")
 CJK_PERSON_CONTEXT = re.compile(
     r"(?:氏名|名前|担当者|著者|連絡先|申請者|患者|顧客)\s*[:：]?\s*[一-龯]{2,4}|"
     r"(?:姓名|名字|联系人|聯絡人|作者|申请人|患者|客户)\s*[:：]?\s*[一-龯]{2,4}|"
@@ -177,7 +201,7 @@ def screen_text(value: str, *, record: dict | None = None,
     if not text:
         return PrivacyResult(False, "rejected", ("empty_text",))
     high_confidence = (
-        ("email", EMAIL.search(text)),
+        ("email", EMAIL.search(text) or OBFUSCATED_EMAIL.search(text)),
         ("url", URL.search(text)),
         ("ipv4", _has_ipv4(text)),
         ("ipv6", _has_ipv6(text)),
@@ -185,6 +209,7 @@ def screen_text(value: str, *, record: dict | None = None,
         ("street_address", (STREET.search(text) and (HOUSE_NUMBER.search(text) or STREET_TRAILING_NUMBER.search(text))) or CJK_ADDRESS.search(text)),
         ("person_name_honorific", HONORIFIC.search(text)),
         ("person_name_context", PERSON_CONTEXT.search(text) or CJK_PERSON_CONTEXT.search(text)),
+        ("person_name_self_introduction", SELF_INTRODUCTION.search(text) or CJK_SELF_INTRODUCTION.search(text)),
     )
     rejected = [name for name, matched in high_confidence if matched]
     if rejected:

@@ -12,7 +12,8 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-AT_ID = re.compile(r"@[A-Za-z0-9_-]{2,}")
+# "@" before a name or domain, also with a space after it ("name @ example.net").
+AT_ID = re.compile(r"@ ?[A-Za-z0-9_-]{2,}")
 FOUR_DIGITS = re.compile(r"\d{4,}")
 PHONE = re.compile(r"(?<![A-Za-z0-9])\+?\d[\d\s()./-]{5,}\d(?![A-Za-z0-9])")
 POSTAL = re.compile(
@@ -128,7 +129,7 @@ def process(
 
     manifest = {
         "policy": {
-            "at_token": "@ followed by at least two characters from [A-Za-z0-9_-]",
+            "at_token": "@ followed, after at most one space, by at least two characters from [A-Za-z0-9_-]",
             "numeric_run": "four or more consecutive digits",
             "phone": "phone-like numeric run containing at least seven digits",
             "postal_code": "common international postal-code formats",

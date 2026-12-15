@@ -72,3 +72,28 @@ def test_train_extra_fails_when_too_few_unused_rows(tmp_path):
  try: SELECT.run_selection(src,tmp_path/"out",c)
  except SystemExit as exc: assert "unused" in str(exc)
  else: raise AssertionError("must fail rather than underfill the extra pool")
+
+def test_main_set_is_cut_inside_the_selection_with_its_own_allocation(tmp_path):
+ src=tmp_path/"pool.parquet"; _input(src); out=tmp_path/"out"; c=_config()
+ c["candidate"]["selection"]["main"]={"first_pool_per_language":3,"second_pool_per_language":3}
+ m=SELECT.run_selection(src,out,c,"1"); df=pd.read_parquet(out/"fr.parquet")
+ assert len(df)==12 and df.release_set.value_counts().to_dict()=={"main":6,"extra":6}
+ main=df[df.release_set=="main"]; extra=df[df.release_set=="extra"]
+ first,second=SELECT.allocate_language({("family_a","news"):6,("family_a","wiki"):6,("family_b","main"):12},3,3)
+ got=lambda pool:{k:v for k,v in main[main.selection_pool==pool].groupby(["source","source-variant"]).size().to_dict().items()}
+ assert got("first_balanced")=={k:v for k,v in first.items() if v}
+ assert got("second_proportional")=={k:v for k,v in second.items() if v}
+ assert set(extra.selection_pool)=={"extra"}
+ assert m["languages"]["fr"]["main_rows"]==6 and m["languages"]["fr"]["extra_rows"]==6
+ assert m["selection"]["main"]["first_pool_per_language"]==3
+ # The whole selection is the same rows as without a main set.
+ plain=tmp_path/"plain"; SELECT.run_selection(src,plain,_config(),"1")
+ p=pd.read_parquet(plain/"fr.parquet")
+ assert set(p.id)==set(df.id) and set(p.release_set)=={"main"}
+
+def test_main_set_must_fit_inside_the_selection(tmp_path):
+ src=tmp_path/"pool.parquet"; _input(src); c=_config()
+ c["candidate"]["selection"]["main"]={"first_pool_per_language":7,"second_pool_per_language":3}
+ try: SELECT.run_selection(src,tmp_path/"out",c)
+ except SystemExit as exc: assert "within the selection pools" in str(exc)
+ else: raise AssertionError("main larger than the selection must fail")

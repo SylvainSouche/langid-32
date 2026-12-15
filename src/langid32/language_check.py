@@ -24,6 +24,7 @@ Model files are downloaded at pinned revisions and verified by SHA-256 (MODELS b
 from __future__ import annotations
 
 import hashlib
+import re
 import os
 import time
 from pathlib import Path
@@ -77,11 +78,27 @@ def iso3_class(label: str, languages: set[str]) -> str | None:
     return next((ours for ours in languages if code in ISO3.get(ours, [])), None)
 
 
-def fasttext_detector(path: Path, languages: set[str]) -> Callable[[list[str]], list[str | None]]:
+_FASTTEXT: dict[str, object] = {}
+
+
+def load_fasttext(path: Path):
+    """One loaded fastText model per file, shared by the checks (GlotLID v4 is about 1.7 GB)."""
     import fasttext
 
     fasttext.FastText.eprint = lambda *args, **kwargs: None
-    model = fasttext.load_model(str(path))
+    key = str(path)
+    if key not in _FASTTEXT:
+        _FASTTEXT[key] = fasttext.load_model(key)
+    return _FASTTEXT[key]
+
+
+def release_models() -> None:
+    """Free the shared models before the memory-heavy build."""
+    _FASTTEXT.clear()
+
+
+def fasttext_detector(path: Path, languages: set[str]) -> Callable[[list[str]], list[str | None]]:
+    model = load_fasttext(path)
 
     def run(texts):
         labels, _ = model.predict(texts, k=1)
@@ -152,6 +169,89 @@ class LanguageCheck:
         return [agreed_other(language, list(column)) for column in zip(*votes)]
 
 
+# Segments: sentence-final punctuation, a dash between spaces, and (for longer rows) the two
+# halves by words, so "English start, French end" without punctuation is still seen.
+SEGMENT_SPLIT = re.compile(r"(?<=[.!?;:])\s+|\s+[–—-]\s+")
+
+
+def segments(text: str, min_words: int) -> list[str]:
+    words = text.split()
+    parts = [part for part in SEGMENT_SPLIT.split(text) if len(part.split()) >= min_words]
+    if len(words) >= 2 * min_words:
+        half = len(words) // 2
+        parts += [" ".join(words[:half]), " ".join(words[half:])]
+    return parts if len(parts) >= 2 else []
+
+
+class SegmentCheck:
+    """Mixed-language rows: check(texts, language) -> the other language found, or None.
+
+    A row of one language is dropped when every detector names the same other in-scope
+    language for one of its segments of min_words words or more, each with probability
+    min_probability or more. Close pairs (nb/nn, cs/sk, ...) are left to the close-language
+    check: a detector naming the neighbour on one segment says little. Languages written
+    without spaces (zh, ja) are not checked: their segments cannot be counted in words.
+    """
+
+    def __init__(self, rule: dict, languages, detectors: dict | None = None):
+        self.all_languages = set(languages)
+        self.languages = self.all_languages - set(rule.get("skip_languages", []))
+        self.min_words = int(rule.get("min_words", 5))
+        self.min_probability = float(rule.get("min_probability", 0.9))
+        self.close = {frozenset(pair) for pair in rule.get("close_pairs", [])}
+        names = list(rule.get("detectors", ["glotlid-v4", "openlid-v3"]))
+        if set(names) - {"glotlid-v4", "openlid-v3"}:
+            raise ValueError("segment check detectors must be fastText models: glotlid-v4, openlid-v3")
+        if self.min_words < 2 or not 0.5 <= self.min_probability <= 1.0:
+            raise ValueError("segment check: min_words >= 2 and 0.5 <= min_probability <= 1")
+        if detectors is None:
+            detectors = {}
+            for name in names:
+                model = load_fasttext(model_path(name))
+
+                def run(texts, model=model, codes={}):
+                    labels, probabilities = model.predict(texts, k=1)
+                    out = []
+                    for label, probability in zip(labels, probabilities):
+                        name = label[0] if len(label) else ""
+                        if name not in codes:          # label -> our code, looked up once per label
+                            codes[name] = iso3_class(name, self.all_languages) if name else None
+                        out.append((codes[name], float(probability[0]) if len(probability) else 0.0))
+                    return out
+                detectors[name] = run
+        self.detectors = [detectors[name] for name in names]
+        self.names = names
+
+    def applies(self, language: str) -> bool:
+        return language in self.languages
+
+    def check(self, texts: list[str], language: str) -> list[str | None]:
+        found: list[str | None] = [None] * len(texts)
+        owners, parts = [], []
+        for index, text in enumerate(texts):
+            for part in segments(" ".join(text.split()), self.min_words):
+                owners.append(index)
+                parts.append(part)
+        if not parts:
+            return found
+        votes = [detector(parts) for detector in self.detectors]
+        for owner, column in zip(owners, zip(*votes)):
+            codes = {code for code, _ in column}
+            if (found[owner] is None and len(codes) == 1 and None not in codes
+                    and all(probability >= self.min_probability for _, probability in column)):
+                other = next(iter(codes))
+                if other != language and frozenset((other, language)) not in self.close:
+                    found[owner] = other
+        return found
+
+
+def segment_check_from_config(config: dict) -> SegmentCheck | None:
+    rule = config.get("acquisition", {}).get("segment_check", {})
+    if not rule.get("enabled", False):
+        return None
+    return SegmentCheck(rule, config["project"]["languages"])
+
+
 def from_config(config: dict) -> LanguageCheck | None:
     rule = config.get("acquisition", {}).get("language_check", {})
     if not rule.get("enabled", False):
@@ -164,27 +264,40 @@ def text_key(language: str, text: str) -> tuple[str, str]:
     return language, hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def scan_jsonl(check: LanguageCheck, paths, batch_size: int = 4096) -> dict[tuple[str, str], str]:
-    """Run the check over JSONL candidate files before the build.
+SEGMENT_PREFIX = "segment:"
 
-    Returns {(language, sha256 of the NFC, whitespace-collapsed text): agreed other language}
-    for the sentences to drop. Running it as a separate pass lets the caller release the
-    models (several GB) before the memory-heavy build and merge.
+
+def scan_jsonl(checks, paths, batch_size: int = 4096) -> dict[tuple[str, str], str]:
+    """Run the checks over JSONL candidate files before the build.
+
+    checks: a LanguageCheck, a SegmentCheck, or a list of them. Returns {(language, sha256 of
+    the repaired, NFC, whitespace-collapsed text): reason} for the sentences to drop: the
+    agreed other language for the close-language check, "segment:<language>" for a mixed row.
+    Text goes through the same encoding repair as the build, so the keys match. Running it as
+    a separate pass lets the caller release the models (several GB) before the build and merge.
     """
     import json
     import unicodedata
 
     from .progress import Heartbeat
+    from .text_quality import repair_encoding
 
+    if not isinstance(checks, (list, tuple)):
+        checks = [checks]
+    checks = [check for check in checks if check is not None]
     drops: dict[tuple[str, str], str] = {}
     pending: dict[str, list[str]] = {}
     seen = {"rows": 0}
 
     def flush(language):
         texts = pending.pop(language, [])
-        for text, other in zip(texts, check.check(texts, language)):
-            if other is not None:
-                drops[text_key(language, text)] = other
+        for check in checks:
+            if not check.applies(language):
+                continue
+            prefix = SEGMENT_PREFIX if isinstance(check, SegmentCheck) else ""
+            for text, other in zip(texts, check.check(texts, language)):
+                if other is not None:
+                    drops.setdefault(text_key(language, text), prefix + other)
 
     heartbeat = Heartbeat("language-check pre-pass", lambda: seen["rows"], unit="rows").start()
     for path in paths:
@@ -195,9 +308,12 @@ def scan_jsonl(check: LanguageCheck, paths, batch_size: int = 4096) -> dict[tupl
                 seen["rows"] += 1
                 row = json.loads(line)
                 language = str(row.get("language") or "")
-                if not check.applies(language) or not row.get("text"):
+                if not any(check.applies(language) for check in checks) or not row.get("text"):
                     continue
-                text = unicodedata.normalize("NFC", " ".join(str(row["text"]).split()))
+                repaired, encoding = repair_encoding(str(row["text"]))
+                if encoding == "damaged":
+                    continue
+                text = unicodedata.normalize("NFC", " ".join(repaired.split()))
                 pending.setdefault(language, []).append(text)
                 if len(pending[language]) >= batch_size:
                     flush(language)
