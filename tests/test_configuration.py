@@ -165,7 +165,7 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
         for key in ("learning_rate", "batch_size", "schedule", "warmup_steps", "max_batch_bytes", "dropout",
                     "mixed_precision"):
             assert release["training"]["routes"][variant][key] == release["training"]["routes"]["b"][key]
-    assert release["training"]["stopping"] == {"patience": 3, "min_delta": 0.001}
+    assert release["training"]["stopping"] == {"metric": "validation_loss", "patience": 3, "min_delta": 0.001, "loss_min_relative_delta": 0.002}
     assert release["training"]["mixing"] == {"fresh_each_epoch": True, "epoch_share": 0.30}
     assert release["training"]["thresholds"]["target_false_positive_rate"] == 0.001
     assert release["training"]["max_train_sentences_per_language"] == 0

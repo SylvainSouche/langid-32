@@ -147,3 +147,30 @@ def test_rank_auc_and_separation():
     assert out["hr vs sl"]["auc"] == 1.0 and out["sl vs hr"]["auc"] == 1.0
     # hr scores 0.9 and 0.6 against Bosnian 0.7 and Serbian 0.1: 3 of 4 pairs right; masked row left out
     assert out["hr vs bos_Latn+srp_Latn"] == {"auc": 0.75, "positives": 2, "negatives": 2}
+
+
+def test_by_content_splits_digits_and_latin_words_for_non_latin_scripts():
+    from langid32.evaluation import by_content
+    texts = ["Здравей свят", "През 2024 година", "Сайтът Google", "В 10:30 Google",
+             "Добро утро", "hello world", "in 2024 we"]
+    classes = ["bg", "en", "other"]
+    actual = np.array([[1, 0, 0]] * 5 + [[0, 1, 0]] * 2, bool)
+    predicted = actual.copy(); predicted[3, 0] = False
+    out = by_content(texts, predicted, actual, np.ones(7, bool), classes)
+    assert out["bg"]["digits_and_latin_words"] == {"rows": 1, "detection_rate": 0.0}
+    assert out["bg"]["plain"]["detection_rate"] == 1.0
+    assert set(out["en"]) == {"plain", "digits"} and "other" not in out
+
+
+def test_baseline_confident_mode_needs_confidence_and_margin():
+    from langid32.baselines import BaselineIdentifier
+    import numpy as np
+    reader = BaselineIdentifier("fasttext-lid176", ["hr", "sl", "other"], "top1")
+    top = np.array([[0, 0.9, 0.05],     # sure hr
+                    [0, 0.55, 0.40],    # hr but too close to the runner-up
+                    [1, 0.3, 0.1],      # sl but not confident enough
+                    [-2, 0.95, 0.02],   # sure out-of-scope label -> other
+                    [-1, 0.0, 0.0]], dtype=np.float32)
+    scores = reader.confident_scores(top, confidence=0.5, margin=0.3)
+    assert scores.tolist() == [[1, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 1], [0, 0, 0]]
+    assert reader.confident_scores(top, 0.0, 0.0)[1:3].tolist() == [[1, 0, 0], [0, 1, 0]]

@@ -21,16 +21,39 @@ class SparseNgramLogReg(nn.Module):
 
 
 class CharEmbeddingBag(nn.Module):
-    """A2: mean-pooled hashed character n-gram embeddings + linear head."""
+    """A2: pooled hashed character n-gram embeddings + head.
+
+    hidden > 0 puts ReLU layers of that width (with dropout) between the pooled embedding and the
+    head, so n-gram evidence can interact; hidden_layers sets how many; hidden = 0 is the plain
+    linear head. pooling "mean" averages the n-gram embeddings; "mean_max" concatenates the mean
+    and the per-dimension max, so a language seen in few n-grams (one of five in a mix) still stands
+    out. Both read one embedding table, so the size in bytes barely changes.
+    """
     def __init__(self, buckets: int = 32768, dimension: int = 32,
-                 classes: int = 34):
+                 classes: int = 34, hidden: int = 0, dropout: float = 0.1,
+                 hidden_layers: int = 1, pooling: str = "mean"):
         super().__init__()
+        if pooling not in ("mean", "mean_max"):
+            raise ValueError(f"pooling must be mean or mean_max, not {pooling!r}")
+        if hidden_layers < 1:
+            raise ValueError("hidden_layers must be at least 1")
+        self.pooling = pooling
         self.embedding = nn.EmbeddingBag(buckets, dimension, mode="mean")
-        self.classifier = nn.Linear(dimension, classes)
+        pooled = dimension * (2 if pooling == "mean_max" else 1)
+        layers, width = [], pooled
+        for _ in range(hidden_layers if hidden > 0 else 0):
+            layers += [nn.Linear(width, hidden), nn.ReLU(), nn.Dropout(dropout)]
+            width = hidden
+        self.hidden = nn.Sequential(*layers) if layers else nn.Identity()
+        self.classifier = nn.Linear(width, classes)
 
     def forward(self, token_ids: torch.Tensor,
                 offsets: torch.Tensor) -> torch.Tensor:
-        return self.classifier(self.embedding(token_ids, offsets))
+        pooled = self.embedding(token_ids, offsets)
+        if self.pooling == "mean_max":
+            peak = nn.functional.embedding_bag(token_ids, self.embedding.weight, offsets, mode="max")
+            pooled = torch.cat([pooled, peak], dim=1)
+        return self.classifier(self.hidden(pooled))
 
 
 class TransformerBlock(nn.Module):
@@ -79,15 +102,71 @@ class ByteTransformer(nn.Module):
         return self.classifier(self.sentence_vector(input_ids))
 
     def sentence_vector(self, input_ids: torch.Tensor) -> torch.Tensor:
+        x, _, _ = self.encode_bytes(input_ids)
+        return self.final_norm(x[:, 0])
+
+    def encode_bytes(self, input_ids: torch.Tensor, taps: tuple[int, ...] = ()):
+        """Byte states after the last block, the states at `taps` (0 = embeddings, k = after
+        block k), and the padding mask."""
         _, length = input_ids.shape
         if length > self.max_bytes + 1:
             raise ValueError("sequence exceeds configured max_bytes")
         positions = torch.arange(length, device=input_ids.device).unsqueeze(0)
         x = self.byte_embedding(input_ids) + self.position_embedding(positions)
         padding_mask = input_ids.eq(0)
+        tapped = [x] if 0 in taps else []
+        for k, block in enumerate(self.blocks, start=1):
+            x = block(x, padding_mask)
+            if k in taps:
+                tapped.append(x)
+        return x, tapped, padding_mask
+
+
+class ClusterBranch(nn.Module):
+    """Small Transformer stack that separates the members of language clusters.
+
+    It reads the trunk's byte states at one or more layers (concatenated, then projected back
+    to the trunk width), runs its own blocks and outputs one lean per cluster member.
+    """
+    def __init__(self, taps: int, dimension: int, heads: int, ff_dimension: int, layers: int,
+                 outputs: int, dropout: float = 0.1):
+        super().__init__()
+        self.project = nn.Linear(taps * dimension, dimension)
+        self.blocks = nn.ModuleList([TransformerBlock(dimension, heads, ff_dimension, dropout)
+                                     for _ in range(layers)])
+        self.norm = nn.LayerNorm(dimension)
+        self.head = nn.Linear(dimension, outputs)
+
+    def forward(self, states: list[torch.Tensor], padding_mask: torch.Tensor) -> torch.Tensor:
+        x = self.project(torch.cat(states, dim=-1))
         for block in self.blocks:
             x = block(x, padding_mask)
-        return self.final_norm(x[:, 0])
+        return self.head(self.norm(x[:, 0]))
+
+
+class BranchedByteTransformer(ByteTransformer):
+    """B with a cluster branch: the trunk's head gives every output except the cluster members'
+    leans, which come from the branch (see ClusterBranch). Same outputs as the plain model."""
+    def __init__(self, max_bytes: int = 256, dimension: int = 128, layers: int = 4, heads: int = 4,
+                 ff_dimension: int = 384, classes: int = 34, dropout: float = 0.1,
+                 branch_taps: tuple[int, ...] = (), branch_layers: int = 1,
+                 lean_columns: tuple[int, ...] = ()):
+        super().__init__(max_bytes, dimension, layers, heads, ff_dimension, classes, dropout)
+        if not branch_taps or not lean_columns:
+            raise ValueError("a cluster branch needs tapped layers and lean columns")
+        if any(t < 0 or t > layers for t in branch_taps):
+            raise ValueError(f"branch taps must be between 0 and {layers}")
+        self.branch_taps = tuple(sorted(set(int(t) for t in branch_taps)))
+        self.lean_columns = list(lean_columns)
+        self.branch = ClusterBranch(len(self.branch_taps), dimension, heads, ff_dimension,
+                                    branch_layers, len(self.lean_columns), dropout)
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        x, tapped, padding_mask = self.encode_bytes(input_ids, self.branch_taps)
+        logits = self.classifier(self.final_norm(x[:, 0]))
+        leans = self.branch(tapped, padding_mask)
+        index = torch.tensor(self.lean_columns, device=logits.device)
+        return logits.index_copy(1, index, leans.to(logits.dtype))
 
 
 class WordByteTransformer(ByteTransformer):

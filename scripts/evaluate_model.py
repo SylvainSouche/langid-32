@@ -29,12 +29,19 @@ def evaluate(checkpoint: Path, data: Path, config_path: str | None, split: str) 
     texts, labels, lengths, sources = rows.texts, rows.labels, rows.lengths, rows.sources
     import time
     started = time.perf_counter()
-    scores = model.scores(texts)
+    presence = None
+    if getattr(model, "clusters", None):
+        scores, presence = model.scores_and_presence(texts)
+    else:
+        scores = model.scores(texts)
     seconds = time.perf_counter() - started
     result = {"scoring_seconds": seconds, "texts_per_second": len(texts) / seconds if seconds else None,"checkpoint": str(checkpoint), "route": model.route, "best_epoch": model.epoch,
               "thresholds_source": getattr(model, "thresholds_source", "checkpoint"),
               "split": split,
-              "full": report(scores, labels, model.thresholds, classes, lengths, sources, evaluation_cfg)}
+              "full": report(scores, labels, model.thresholds, classes, lengths, sources, evaluation_cfg,
+                            texts=texts)}
+    if presence is not None:
+        result["clusters"] = cluster_report(model, presence, labels, lengths, sources, classes)
     mono = rows.take(np.flatnonzero(rows.language_counts == 1))
     for limit in evaluation_cfg.get("truncations", []):
         keep = np.flatnonzero(mono.lengths > limit)
@@ -52,6 +59,39 @@ def evaluate(checkpoint: Path, data: Path, config_path: str | None, split: str) 
     result["checks"] = check_targets(result["full"], evaluation_cfg["targets"])
     result["accepted"] = accepted(result["checks"])
     return result
+
+
+def cluster_report(model, presence: np.ndarray, labels: np.ndarray, lengths: np.ndarray,
+                   sources: list[str], classes: list[str]) -> dict:
+    """Per cluster: presence detected on its members' texts, and on everything else."""
+    from langid32.evaluation import rank_auc
+    other = classes.index("other") if "other" in classes else -1
+    source_codes = np.array([s.split(":", 1)[1] if s.startswith(("oos:", "oos-heldout:")) else "" for s in sources],
+                            dtype=object)
+    out = {}
+    for k, cluster in enumerate(model.clusters):
+        member = (labels[:, cluster["public"]] == 1).any(1) | np.isin(source_codes, cluster["oos"])
+        unknown = (labels[:, cluster["public"]] < 0).any(1)
+        if other >= 0:
+            unknown |= (labels[:, other] == 1) & (source_codes == "") & ~member
+        negative = ~member & ~unknown
+        limit = float(model.cluster_thresholds[k])
+        hit = presence[:, k] >= limit
+        short = lengths <= 50
+        out[cluster["name"]] = {
+            "threshold": limit,
+            "detection_rate": float(hit[member].mean()) if member.any() else None,
+            "detection_support": int(member.sum()),
+            "short_text_detection_rate": float(hit[member & short].mean()) if (member & short).any() else None,
+            "false_positive_rate": float(hit[negative].mean()) if negative.any() else None,
+            "false_positive_support": int(negative.sum()),
+            "auc": rank_auc(presence[member, k], presence[negative, k]) if member.any() and negative.any() else None,
+            "by_member": {name: float(hit[(labels[:, i] == 1) if name in classes else (source_codes == name)].mean())
+                          for name, i in [(c, classes.index(c)) for c in cluster["name"].split("|") if c in classes]
+                          + [(c, -1) for c in cluster["oos"]]
+                          if ((labels[:, i] == 1) if name in classes else (source_codes == name)).any()},
+        }
+    return out
 
 
 def markdown(result: dict) -> str:

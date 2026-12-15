@@ -9,9 +9,15 @@ Two decision modes make the comparison fair in both directions:
 * ``tuned`` — the full probability vector with per-language thresholds tuned on our validation
   split by the same rule as our models (scripts/tune_baseline_thresholds.py), which lets a
   softmax tool report several languages for a mix.
+* ``confident`` — the top label, counted only when the tool is sure: its probability is at least
+  a confidence cut-off and ahead of the second-best by at least a margin; otherwise nothing is
+  detected (read as "other"). Candidates are our classes (the tool's labels summed per class)
+  and each out-of-scope label on its own, so many small out-of-scope labels never add up. Both
+  cut-offs are chosen on our validation split, as the pair giving the tool its best macro-F1
+  (scripts/tune_baseline_thresholds.py), and saved to runs/baselines/<name>.confident.json.
 
-A baseline is named ``baseline:<name>`` or ``baseline:<name>:top1`` wherever a checkpoint path
-is accepted (evaluate_model, eval_flores, eval_wikipedia, criteria_table).
+A baseline is named ``baseline:<name>`` or ``baseline:<name>:<mode>`` (mode top1 or confident)
+wherever a checkpoint path is accepted (evaluate_model, eval_flores, eval_wikipedia, criteria_table).
 """
 from __future__ import annotations
 
@@ -32,6 +38,9 @@ BASELINES = {
     "fasttext-lid176": {"kind": "fasttext", "labels": "iso1", "file": ("url", "lid.176.bin",
                         "https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.bin"),
                         "about": "fastText lid.176 (Meta, 2017), 176 languages, CC BY-SA 3.0"},
+    "fasttext-lid176-ftz": {"kind": "fasttext", "labels": "iso1", "file": ("url", "lid.176.ftz",
+                            "https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.ftz"),
+                            "about": "fastText lid.176, compressed .ftz (917 KB), 176 languages, CC BY-SA 3.0"},
     "glotlid-v4": {"kind": "fasttext", "labels": "iso3", "file": ("hf", "cis-lmu/glotlid", "model_v4.bin"),
                    "about": "GlotLID v4 (CIS LMU), ~2,100 language varieties"},
     "openlid-v2": {"kind": "fasttext", "labels": "iso3", "file": ("hf", "laurievb/OpenLID-v2", "model.bin"),
@@ -105,11 +114,18 @@ class BaselineIdentifier:
     def __init__(self, name: str, classes: list[str], mode: str = "tuned"):
         if name not in BASELINES:
             raise ValueError(f"Unknown baseline {name!r}; known: {', '.join(BASELINES)}")
-        if mode not in ("tuned", "top1"):
-            raise ValueError("mode must be tuned or top1")
+        if mode not in ("tuned", "top1", "confident"):
+            raise ValueError("mode must be tuned, top1 or confident")
         self.name, self.mode, self.classes = name, mode, list(classes)
         self.spec = BASELINES[name]
-        self.route = name if mode == "tuned" else f"{name}:top1"
+        self.route = name if mode == "tuned" else f"{name}:{mode}"
+        self.confidence, self.margin = 0.0, 0.0
+        if mode == "confident":
+            saved = THRESHOLDS / f"{name}.confident.json"
+            if not saved.is_file():
+                raise ValueError(f"{saved} is missing: run scripts/tune_baseline_thresholds.py --confident")
+            data = json.loads(saved.read_text(encoding="utf-8"))
+            self.confidence, self.margin = float(data["confidence"]), float(data["margin"])
         self.epoch, self.hyper, self.device = None, {}, "cpu"
         self.load_seconds = 0.0
         self._model = None
@@ -174,6 +190,47 @@ class BaselineIdentifier:
             result = [model.pairs(text) for text in texts]
         return result
 
+    def top_two(self, texts: list[str]) -> np.ndarray:
+        """Per text: best candidate (class index, -2 = an out-of-scope label, -1 = none), its
+        probability and the second-best's (see the ``confident`` mode). Cached on disk."""
+        digest = hashlib.sha256(("\0".join([self.name, "top2", *self.classes, ""]) + "\0".join(texts))
+                                .encode("utf-8", "surrogatepass")).hexdigest()[:24]
+        path = CACHE / "scores" / f"{self.name}-top2-{digest}.npy"
+        if self.use_cache and path.is_file():
+            return np.load(path)
+        index = {c: i for i, c in enumerate(self.classes)}
+        out = np.zeros((len(texts), 3), dtype=np.float32)
+        out[:, 0] = -1
+        for row, pairs in enumerate(self._distributions(texts)):
+            candidates: dict = {}
+            for label, value in pairs:
+                target = class_for(label, self.spec["labels"], self.classes)
+                if target is None:
+                    continue
+                key = index[target] if target in index and target != OTHER else ("oos", label)
+                candidates[key] = candidates.get(key, 0.0) + value
+            ranked = sorted(candidates.items(), key=lambda kv: -kv[1])
+            if ranked:
+                best = ranked[0][0]
+                out[row] = (best if isinstance(best, int) else -2, ranked[0][1],
+                            ranked[1][1] if len(ranked) > 1 else 0.0)
+        if self.use_cache:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.save(path, out)
+            if self.unload_after_scoring and self.spec["kind"] == "fasttext":
+                self._model = None
+        return out
+
+    def confident_scores(self, top: np.ndarray, confidence: float, margin: float) -> np.ndarray:
+        """One-hot scores: the best class when sure enough, "other" for a sure out-of-scope label."""
+        scores = np.zeros((len(top), len(self.classes)), dtype=np.float32)
+        sure = (top[:, 1] >= confidence) & (top[:, 1] - top[:, 2] >= margin)
+        rows = np.flatnonzero(sure & (top[:, 0] >= 0))
+        scores[rows, top[rows, 0].astype(int)] = 1.0
+        if OTHER in self.classes:
+            scores[np.flatnonzero(sure & (top[:, 0] == -2)), self.classes.index(OTHER)] = 1.0
+        return scores
+
     def _matrix(self, texts: list[str]) -> np.ndarray:
         index = {c: i for i, c in enumerate(self.classes)}
         scores = np.zeros((len(texts), len(self.classes)), dtype=np.float32)
@@ -197,6 +254,8 @@ class BaselineIdentifier:
 
     def scores(self, texts: list[str], batch_size: int = 0) -> np.ndarray:
         """Score matrix; raw distributions are cached per text set on disk."""
+        if self.mode == "confident":
+            return self.confident_scores(self.top_two(texts), self.confidence, self.margin)
         if not self.use_cache or (self.spec["kind"] == "cld3" and os.environ.get("LANGID32_CLD3_RECORD")):
             return self._matrix(texts)
         digest = hashlib.sha256(("\0".join([self.name, self.mode, *self.classes, ""]) + "\0".join(texts))

@@ -22,11 +22,17 @@ from langid32.settings import load_config  # noqa: E402
 from langid32.train import load_prepared  # noqa: E402
 
 
+CONFIDENCE_GRID = [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
+MARGIN_GRID = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", type=Path, default=Path("runs/training-data"))
     parser.add_argument("--baselines", nargs="+", default=list(BASELINES))
     parser.add_argument("--config")
+    parser.add_argument("--confident", action="store_true",
+                        help="also choose the confident mode's cut-offs (confidence, margin) on validation")
     args = parser.parse_args()
     bounds = load_config(args.config)["training"]["thresholds"]
     _, classes, splits = load_prepared(args.data)
@@ -49,6 +55,22 @@ def main():
         (THRESHOLDS / f"{name}.json").write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
         print(f"{name}: validation macro-F1 tuned {result['validation_macro_f1']:.4f}, "
               f"top-1 {result['validation_macro_f1_top1']:.4f} ({result['seconds']} s)", flush=True)
+        if args.confident:
+            reader = BaselineIdentifier(name, classes, "top1")
+            top = reader.top_two(valid.texts)
+            grid = [(macro_f1(reader.confident_scores(top, c, m), valid.labels, 0.5), c, m)
+                    for c in CONFIDENCE_GRID for m in MARGIN_GRID]
+            score, confidence, margin = max(grid, key=lambda g: (g[0], -g[1], -g[2]))
+            plain = next(g[0] for g in grid if g[1] == 0.0 and g[2] == 0.0)
+            (THRESHOLDS / f"{name}.confident.json").write_text(json.dumps(
+                {"baseline": name, "classes": classes, "confidence": confidence, "margin": margin,
+                 "validation_macro_f1": score, "validation_macro_f1_top1_candidates": plain,
+                 "rule": "best candidate counted only if probability >= confidence and ahead of the "
+                         "second-best by >= margin; cut-offs chosen on validation for the best macro-F1",
+                 "grid": [{"confidence": c, "margin": m, "macro_f1": f} for f, c, m in grid]}, indent=1) + "\n",
+                encoding="utf-8")
+            print(f"{name}: confident mode, confidence {confidence}, margin {margin}: validation macro-F1 "
+                  f"{score:.4f} (no cut-off: {plain:.4f})", flush=True)
 
 
 if __name__ == "__main__":

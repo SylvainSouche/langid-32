@@ -178,7 +178,8 @@ def test_masked_loss_and_metrics_ignore_minus_one():
     assert result["single_language_exact_match"] == 1.0
 
 
-def test_train_only_pool_never_enters_validation_or_test(tmp_path):
+@pytest.mark.parametrize("pool", ["third_train_extra", "extra"])
+def test_train_only_pool_never_enters_validation_or_test(tmp_path, pool):
     from pathlib import Path
     from langid32.settings import load_config
 
@@ -192,7 +193,7 @@ def test_train_only_pool_never_enters_validation_or_test(tmp_path):
     for lang in languages:
         rows = [{"sentence": f"This is a sufficiently long example sentence for {lang} number {i}.",
                  "id": f"{lang}-{i}", "lang": lang, "group_id": f"{lang}-doc-{i}",
-                 "selection_pool": "third_train_extra" if i >= 60 else "first_balanced"}
+                 "selection_pool": pool if i >= 60 else "first_balanced"}
                 for i in range(100)]
         path = source / f"{lang}.parquet"
         pq.write_table(pa.Table.from_pylist(rows), path)

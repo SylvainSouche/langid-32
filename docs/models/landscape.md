@@ -117,5 +117,59 @@ These are the reference points for the comparative goals in [objectives](objecti
 - `lid.176.ftz` and GlotLID `v4_small.ftz`: the compressed variants are the fair
   comparison for "with less"; they are next to add.
 - OpenLID-v3: used in the corpus check, not yet scored on the test split.
-- Transformer identifiers (for example XLM-RoBERTa fine-tuned for language
-  identification): hundreds of MB and a GPU-class runtime; outside the "with less" aim.
+
+## Transformer identifiers (2026-12-14)
+
+Six public XLM-RoBERTa-base fine-tunes (dinalzein and Joshi-Aryan added 2026-12-15, GitHub run 49510275212) (278 M parameters, 1.1 GB each), scored on our round-4
+test split rebuilt from the public dataset (revision `0755dfaf611e`, checked by hash) on GitHub
+runners (`scripts/bench_transformer_lid.py`, `.github/workflows/benchmark-transformer-lid.yml`,
+branch `bench/transformer-lid`). Each is limited to its own languages: kept rows are original
+sentences and mixes whose languages it knows, with no out-of-scope rows; decisions are read on
+those languages only, for every tool. "Tuned" thresholds use our rule (false positive rate at most
+0.1% on the same rows of the validation split), which lets a single-label model report a mix. Our
+models (B2 r10, A2 r11, A1 r7, int8) were scored on the same rows locally with their own
+thresholds.
+
+| Rows | Tool | Size | Macro-F1 | Single-language exact | 2-language mixes exact | 5-language mixes exact |
+|---|---|---|---:|---:|---:|---:|
+| 33 languages (no nn), 115,429 texts | polyglot-tagger multi-label | 1.1 GB | 98.11 | 97.8 | 93.5 | 77.3 |
+| | polyglot-tagger per-token | 1.1 GB | 96.99 | 98.4 | 90.4 | 47.9 |
+| | **our B2** | 3.3 MB | **98.56** | **98.3** | **95.3** | **87.0** |
+| | our A2 | 4.5 MB | 97.22 | 98.0 | 87.6 | 48.1 |
+| | our A1 | 2.4 MB | 95.08 | 95.9 | 80.5 | 27.5 |
+| 24 languages, 75,267 texts | qanastek 51-languages | 1.1 GB | 89.02 | 99.2 | 6.6 | 0.0 |
+| | **our B2** | 3.3 MB | **99.12** | 99.0 | 96.0 | 86.2 |
+| 15 languages, 43,303 texts | papluca xlm-roberta-base | 1.1 GB | 94.23 | 98.9 | 10.1 | 0.0 |
+| | dinalzein xlm-roberta-base (same 20 languages as papluca) | 1.1 GB | 93.79 | 98.95 | 2.0 | 0.0 |
+| | **our B2** | 3.3 MB | **99.38** | **99.2** | 96.7 | – |
+| 5 languages (en fr de ru ar), 13,600 texts | Joshi-Aryan xlm-roberta-base | 1.1 GB | 98.44 | **99.55** | 4.3 | – |
+| | **our B2** | 3.3 MB | **99.60** | 99.32 | **97.0** | – |
+| | our A2 | 4.5 MB | 99.29 | 98.85 | 89.7 | – |
+| | our A1 | 2.4 MB | 98.39 | 97.15 | 85.4 | – |
+
+Speed, one GitHub runner (AMD EPYC 9V45, 4 vCPUs), texts per second, one text per call:
+
+| Tool | 1 thread | 4 threads | Processes, one per core* |
+|---|---:|---:|---:|
+| XLM-RoBERTa identifiers (all four) | 9 | 14 | – |
+| our B2, ONNX Runtime int8 | 166 | 244 | – |
+| our B2, PyTorch FP32 | 52 | 86 | – |
+| our A2, NumPy runtime | 2,670 | 2,599 | 4,838* |
+| our A1, NumPy runtime | 3,089 | 2,967 | 5,897* |
+
+\* Benchmark only: one worker process per core, each scoring its share of a large batch. A
+single request runs at the one-thread speed, and a multithreaded service on standard Python stays
+near one core for A1 and A2, whose n-gram hashing holds the interpreter lock.
+
+Joshi-Aryan knows only five languages and always answers one of them, so its single-language
+exact rate is measured on a closed choice of five; ours must also stay silent on the 28 other
+languages. Its card states no license (benchmark only), and its card table (precision 1.0000 for
+every language with recall below 1) cannot come from a single-label confusion matrix.
+
+Our timings use random weights of the published shapes (speed does not depend on the values).
+GitHub assigns different processors to different runs, so only figures from one run compare.
+
+What it shows: B2 is ahead of the best transformer on every measure, at 1/340 of its size and
+about 17 times its speed on one thread. The single-label classifiers are accurate on
+one-language sentences but cannot report mixes. The polyglot-tagger training data is not
+documented; any overlap with our test sentences would favour it.

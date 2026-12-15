@@ -113,6 +113,36 @@ class GlotLID:
         return result
 
 
+# --- Serbian script ---------------------------------------------------------------------
+
+_SR_LATIN = dict(zip("абвгдђежзијклмнопрстћуфхцчшАБВГДЂЕЖЗИЈКЛМНОПРСТЋУФХЦЧШ",
+                     "abvgdđežzijklmnoprstćufhcčšABVGDĐEŽZIJKLMNOPRSTĆUFHCČŠ"))
+_SR_DIGRAPHS = {"љ": "lj", "њ": "nj", "џ": "dž", "Љ": "Lj", "Њ": "Nj", "Џ": "Dž"}
+_CYRILLIC = re.compile("[\u0400-\u04FF]")
+
+
+def serbian_to_latin(text: str) -> str | None:
+    """Serbian Cyrillic to the standard Latin alphabet (one letter or digraph per letter, the
+    mapping sr.wikipedia uses for its Latin view). None when Cyrillic letters outside the
+    Serbian alphabet remain (Russian, Ukrainian, Macedonian ...): those are not Serbian text."""
+    out = []
+    for index, char in enumerate(text):
+        if char in _SR_DIGRAPHS:
+            latin = _SR_DIGRAPHS[char]
+            following = text[index + 1:index + 2]
+            preceding = text[index - 1:index] if index else ""
+            if char.isupper() and (following.isupper() or (not following.isalpha() and preceding.isupper())):
+                latin = latin.upper()   # ЉУБАВ -> LJUBAV
+            out.append(latin)
+        else:
+            out.append(_SR_LATIN.get(char, char))
+    result = "".join(out)
+    return None if _CYRILLIC.search(result) else result
+
+
+TRANSFORMS = {"serbian_to_latin": serbian_to_latin}
+
+
 # --- name fragments ---------------------------------------------------------------------
 
 def load_names(path: Path | None = None) -> list[str]:

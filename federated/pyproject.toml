@@ -1,0 +1,70 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "langid32-fl"
+version = "0.1.0"
+description = "Federated training trial of the langid-32 byte Transformer (B) with Flower"
+dependencies = ["flwr[simulation]==1.46.0", "torch==2.15.0", "pyarrow==19.0.1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["langid32_fl"]
+
+[tool.flwr.app]
+publisher = "langid32"
+
+[tool.flwr.app.components]
+serverapp = "langid32_fl.server_app:app"
+clientapp = "langid32_fl.client_app:app"
+
+[tool.flwr.app.config]
+# Model: B (byte Transformer). The local test uses a small one; the trial uses B2's size.
+max-bytes = 512
+dimension = 64
+layers = 2
+heads = 4
+feedforward-dimension = 192
+dropout = 0.1
+# Client side.
+partitions-dir = "/Users/Shared/programming/ai/langid-32/runs/fl/partitions"
+mix-share = 0.30
+learning-rate = 0.0005
+batch-size = 64
+max-batch-bytes = 16384
+local-seconds = 30.0
+local-steps = 1000000
+bf16 = 1
+# Server side (the minimal test server only).
+strategy = "fedavgm"
+server-lr = 1.0
+server-momentum = 0.9
+num-rounds = 3
+fraction-train = 1.0
+min-nodes = 4
+validation-data = "/Users/Shared/programming/ai/langid-32/runs/r6/training-data-45k"
+validation-rows = 3000
+output-dir = "/Users/Shared/programming/ai/langid-32/runs/fl/local-test"
+
+
+#######################################################################
+# CONFIGURATION MIGRATION NOTICE:
+#
+# What was previously called "federation config" for SuperLink
+# connections in pyproject.toml has been renamed and moved.
+#
+# These settings are now **SuperLink connection configuration**
+# and are defined in the Flower configuration file.
+#
+# The entries below are commented out intentionally and are kept
+# only as a migration reference.
+#
+# Docs: https://flower.ai/docs/framework/ref-flower-configuration.html
+#######################################################################
+
+# [tool.flwr.federations]
+# default = "local-simulation"
+
+# [tool.flwr.federations.local-simulation]
+# options.num-supernodes = 4
+# options.backend.client-resources.num-cpus = 2

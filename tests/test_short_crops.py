@@ -93,3 +93,32 @@ def test_word_features_and_b1_word_dropout():
     torch.testing.assert_close(first, second)                 # no dropout outside training
     model.train()
     assert model(bytes_in, words, offsets).shape == (2, 3)
+
+
+def test_out_of_scope_output_modes_targets_and_public_scores():
+    import numpy as np
+    from langid32.train import internal_targets
+    from langid32.inference import public_scores, output_count
+    # columns: en, fr, other (other at index 2); rows: en, oos group 1, oos unknown (mix), masked
+    labels = np.array([[1, 0, 0], [0, 0, 1], [1, 0, 1], [-1, 0, 1]], dtype=np.int8)
+    groups = np.array([-1, 1, -2, 0])
+    assert (internal_targets(labels, groups, "single", 2, 0) == labels).all()
+    assert internal_targets(labels, groups, "none", 2, 0).tolist() == [[1, 0], [0, 0], [1, 0], [-1, 0]]
+    assert internal_targets(labels, groups, "groups", 2, 2).tolist() == [
+        [1, 0, 0, 0], [0, 0, 0, 1], [1, 0, -1, -1], [-1, 0, 1, 0]]
+    hyper = {"oos_output": "groups", "other_index": 2, "oos_groups": ["a", "b"]}
+    assert output_count(hyper, 3) == 4
+    raw = np.array([[0.9, 0.1, 0.2, 0.7]], dtype=np.float32)
+    assert np.allclose(public_scores(raw, hyper), [[0.9, 0.1, 0.7]])
+    none = {"oos_output": "none", "other_index": 2}
+    assert output_count(none, 3) == 2
+    assert np.allclose(public_scores(raw[:, :2], none), [[0.9, 0.1, 0.1]])
+
+
+def test_out_of_scope_groups_follow_near_and_script(tmp_path):
+    from langid32.train import out_of_scope_groups
+    cfg = tmp_path / "oos.toml"
+    cfg.write_text('[languages]\nbos_Latn = { group = "neighbour", near = ["hr"] }\n'
+                   'hin_Deva = { group = "distant" }\nkat_Geor = { group = "distant" }\n')
+    groups = out_of_scope_groups(cfg, {"near": {"hr": "bcms"}, "script": {"Deva": "brahmic"}})
+    assert groups == {"bos_Latn": "bcms", "hin_Deva": "brahmic", "kat_Geor": "distant-other-script"}

@@ -8,6 +8,10 @@ steps below are ordered by expected gain for effort. None changes what the model
 so each can be checked by re-scoring the test split: the result must stay within
 measurement noise of the FP32 PyTorch model.
 
+**Where models are published (decided 2026-12-08).** Trained models go to their own Hugging
+Face *model* repository, never into the dataset repository. The model card names the dataset
+revision it was trained on (`datasets:` metadata); the runtime library is a separate package.
+
 ## 1. Remove PyTorch from inference
 
 | Step | What | Expected effect |

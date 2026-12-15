@@ -25,6 +25,12 @@ oversample = 1.5
 # Stop reading a language after this many documents even if the target is not reached.
 max_documents = 60000
 seed = 20261206
+# Languages with `sources` (round 6) mix FineWeb-2 with Leipzig Corpora Collection archives
+# (CC BY 4.0). No such row may match these normalized sentence hashes: Croatian Wikipedia
+# (Bosnian Wikipedia copies some of it; hr means standard Croatian) and the paired hr/bs
+# Wikipedia test (scripts/eval_wiki_pairs.py), which must stay out of training.
+exclude_leipzig = ["hrv_wikipedia_2021_300K"]
+exclude_hash_files = ["config/test-exclusions/wiki-pairs-zaporizja.sha256"]
 
 [targets]
 neighbour = 4000
@@ -48,8 +54,12 @@ arg_Latn = { group = "neighbour", near = ["es", "ca"] }
 ukr_Cyrl = { group = "neighbour", near = ["ru", "bg"] }
 bel_Cyrl = { group = "neighbour", near = ["ru"] }
 mkd_Cyrl = { group = "neighbour", near = ["bg"], target = 10000 }
-bos_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000 }   # hr means standard Croatian: Bosnian is "other"
-srp_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000 }   # Latin-script Serbian is "other" too
+# hr means standard Croatian: Bosnian and Latin-script Serbian are "other". Round 6: a third
+# each from web text (FineWeb-2), Wikipedia and news, as hr's own data mixes Wikipedia, news,
+# EU legal text and web text; with web text only, the models read encyclopedic Bosnian as hr
+# (paired hr/bs Wikipedia test, 2026-12-09). Leipzig's Serbian is Cyrillic: converted to Latin.
+bos_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000, sources = { fineweb2 = 5000, "leipzig:bos_wikipedia_2021_300K" = 5000, "leipzig:bos_news_2020_300K" = 5000 } }
+srp_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000, transform = "serbian_to_latin", sources = { fineweb2 = 5000, "leipzig:srp_wikipedia_2021_300K" = 5000, "leipzig:srp_news_2019_30K+srp_news_2020_10K" = 5000 } }
 srp_Cyrl = { group = "neighbour", near = ["ru", "bg"], target = 10000 }
 afr_Latn = { group = "neighbour", near = ["nl"] }
 fry_Latn = { group = "neighbour", near = ["nl", "de"] }

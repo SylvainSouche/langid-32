@@ -26,3 +26,4 @@ langid-32-*.zip
 /selection-manifest.json
 /test.py
 .claude/
+.venv-flower/

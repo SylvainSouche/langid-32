@@ -59,6 +59,13 @@ overlap this measures, so a low value means the model has not learned the differ
 whatever its detection and false-positive rates say. Round 2: hr against Bosnian/Serbian
 0.92 for every model, against 0.99+ for hr against Slovene.
 
+**By content (test evaluation, since 2026-12-08, not yet a target).** `by_content` gives each
+language's detection rate on sentences without digits, with digits, and, for languages not
+written in Latin script, with Latin-script words and with both. On FLORES+, round-3 B
+detected about 90% of bg and ru sentences with both digits and Latin words against 98–99%
+of plain ones; A1 detected all of them. Round-4 B1 and B2 decide whether bg and ru get a
+training-only pool of such sentences in round 5.
+
 Every result is also reported by original source (DGT, Common Voice, FineWeb2, Leipzig…),
 by sentence length (< 20, 20–49, 50–99, ≥ 100 characters), and on test sentences cut to
 their first 20 and 50 characters.

@@ -7,6 +7,7 @@ same code serves validation during training, the frozen test split and out-of-co
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -122,8 +123,40 @@ def separation(scores: np.ndarray, labels: np.ndarray, classes: list[str], singl
     return out
 
 
+DIGIT = re.compile(r"\d")
+LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
+
+
+def by_content(texts: list[str], predicted: np.ndarray, actual: np.ndarray,
+               rows: np.ndarray, classes: list[str]) -> dict:
+    """Detection rate per language for sentences with and without digits and Latin-script words.
+
+    Latin-script words are only a separate category for languages written in another script
+    (most of their sentences have no Latin word); for the others only digits are split out.
+    """
+    digits = np.array([bool(DIGIT.search(t)) for t in texts])
+    latin = np.array([bool(LATIN_WORD.search(t)) for t in texts])
+    out = {}
+    for j, language in enumerate(classes):
+        if language == OTHER:
+            continue
+        own = rows & actual[:, j]
+        if not own.any():
+            continue
+        if latin[own].mean() < 0.5:
+            groups = {"plain": ~digits & ~latin, "digits": digits & ~latin,
+                      "latin_words": latin & ~digits, "digits_and_latin_words": digits & latin}
+        else:
+            groups = {"plain": ~digits, "digits": digits}
+        out[language] = {name: {"rows": int((own & g).sum()),
+                                "detection_rate": _rate(predicted[own & g, j].sum(), (own & g).sum())}
+                         for name, g in groups.items()}
+    return out
+
+
 def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str],
-           lengths: np.ndarray, sources: list[str], evaluation_cfg: dict) -> dict:
+           lengths: np.ndarray, sources: list[str], evaluation_cfg: dict,
+           texts: list[str] | None = None) -> dict:
     """Full metric set described in docs/evaluation-policy.md."""
     thresholds = np.asarray(thresholds, dtype=np.float32)
     predicted = scores >= thresholds
@@ -260,6 +293,7 @@ def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str
         "by_source": by_source,
         "confusion_pairs": pairs,
         "separation": separation(scores, labels, classes, mono, source_array, evaluation_cfg),
+        **({"by_content": by_content(texts, predicted, actual, mono, classes)} if texts is not None else {}),
         **sections,
     }
 

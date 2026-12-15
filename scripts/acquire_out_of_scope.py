@@ -22,6 +22,7 @@ import hashlib
 import json
 import random
 import sys
+import tarfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -31,7 +32,7 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from langid32.out_of_scope import (  # noqa: E402
-    OTHER, GlotLID, has_required_marker, load_config, normalized_hash, plausible_sentence,
+    OTHER, TRANSFORMS, GlotLID, has_required_marker, load_config, normalized_hash, plausible_sentence,
     split_sentences, target_for,
 )
 from langid32.privacy import screen_text  # noqa: E402
@@ -170,6 +171,185 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
     return report
 
 
+LEIPZIG_BASE = "https://downloads.wortschatz-leipzig.de/corpora/"
+
+
+def leipzig_archive(data_id: str, cache: Path) -> Path:
+    """A Leipzig Corpora Collection archive (CC BY 4.0), downloaded once into the cache."""
+    path = cache / f"{data_id}.tar.gz"
+    if not path.is_file() or not path.stat().st_size:
+        import urllib.request
+        cache.mkdir(parents=True, exist_ok=True)
+        request = urllib.request.Request(LEIPZIG_BASE + data_id + ".tar.gz",
+                                         headers={"User-Agent": "langid-32 corpus acquisition/1.0"})
+        with urllib.request.urlopen(request, timeout=300) as response, path.with_suffix(".part").open("wb") as out:
+            for block in iter(lambda: response.read(1 << 20), b""):
+                out.write(block)
+        path.with_suffix(".part").replace(path)
+    return path
+
+
+def _tsv(archive: tarfile.TarFile, suffix: str):
+    member = next((m for m in archive.getmembers() if m.isfile() and m.name.endswith(suffix)), None)
+    if member is None:
+        return
+    for raw in archive.extractfile(member):
+        parts = raw.decode("utf-8", "replace").rstrip("\r\n").split("\t")
+        if len(parts) > 1:
+            yield parts
+
+
+def leipzig_sentences(data_id: str, cache: Path) -> list[str]:
+    with tarfile.open(leipzig_archive(data_id, cache), "r:gz") as archive:
+        return ["\t".join(p[1:]).strip() for p in _tsv(archive, "-sentences.txt")]
+
+
+def leipzig_documents(data_ids: list[str], cache: Path, seed: int):
+    """Yield (document id, sentences) per source page (URL) of one or more Leipzig archives,
+    pages in seeded random order. Leipzig archives hold sentences already split and shuffled."""
+    pages: dict[str, list[str]] = {}
+    for data_id in data_ids:
+        with tarfile.open(leipzig_archive(data_id, cache), "r:gz") as archive:
+            text = {p[0]: "\t".join(p[1:]).strip() for p in _tsv(archive, "-sentences.txt")}
+            urls = {p[0]: p[1] for p in _tsv(archive, "-sources.txt")}
+            for source_id, sentence_id in _tsv(archive, "-inv_so.txt"):
+                if sentence_id in text:
+                    pages.setdefault(urls.get(source_id, f"{data_id}:{source_id}"), []).append(text.pop(sentence_id))
+            for sentence_id, sentence in text.items():   # sentences without a source page
+                pages.setdefault(f"{data_id}:sentence:{sentence_id}", []).append(sentence)
+    order = sorted(pages)
+    random.Random(seed).shuffle(order)
+    for page in order:
+        yield page, pages[page]
+
+
+def exclusion_hashes(settings: dict, cache: Path) -> tuple[set[str], dict]:
+    """Normalized hashes no out-of-scope row may have: sentences of the in-scope language's own
+    corpora (copied text, e.g. Croatian Wikipedia in Bosnian Wikipedia) and of test documents."""
+    hashes, report = set(), {}
+    for data_id in settings.get("exclude_leipzig", []):
+        before = len(hashes)
+        hashes.update(normalized_hash(s) for s in leipzig_sentences(data_id, cache))
+        report[f"leipzig:{data_id}"] = len(hashes) - before
+    root = Path(__file__).resolve().parents[1]
+    for name in settings.get("exclude_hash_files", []):
+        lines = [l.strip() for l in (root / name).read_text(encoding="utf-8").splitlines()]
+        found = {l for l in lines if len(l) == 64 and not l.startswith("#")}
+        hashes |= found
+        report[name] = len(found)
+    return hashes, report
+
+
+def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Path, cache: Path) -> dict:
+    """One language drawn from several sources with a quota each (entry.sources), e.g. FineWeb-2
+    web text plus Leipzig Wikipedia and news, so its mix of text types resembles the in-scope
+    language it is confused with. Same filters as FineWeb-2 rows, plus an optional script
+    transform (entry.transform) and the exclusion hashes, applied before the GlotLID check."""
+    settings = config["acquisition"]
+    entry = config["languages"][code]
+    min_chars, max_chars = int(settings["min_sentence_characters"]), int(settings["max_sentence_characters"])
+    per_document = int(settings["max_sentences_per_document"])
+    min_score = float(settings["fineweb2_min_language_score"])
+    min_probability = float(settings["glotlid_min_probability"])
+    transform = TRANSFORMS[entry["transform"]] if entry.get("transform") else None
+    excluded, exclusion_report = exclusion_hashes(settings, cache)
+    seen: set[str] = set()
+    rows, sources_report = [], {}
+    started = time.perf_counter()
+    for source, quota in entry["sources"].items():
+        quota = int(quota)
+        seed = int(settings["seed"]) + int.from_bytes(hashlib.sha256(f"{code}|{source}".encode()).digest()[:4], "big")
+        rng = random.Random(seed)
+        reasons: Counter = Counter()
+        if source == "fineweb2":
+            stream = ((str(r.get("id") or r.get("url") or f"{f}:{i}"), split_sentences(r.get("text")), r.get("language_score"))
+                      for i, (f, r) in enumerate(documents(code, settings["dataset"], revision, seed)))
+            label = f"fineweb2:{code}"
+        elif source.startswith("leipzig:"):
+            ids = source.removeprefix("leipzig:").split("+")
+            stream = ((page, sents, None) for page, sents in leipzig_documents(ids, cache, seed))
+            label = source
+        else:
+            raise SystemExit(f"{code}: unknown source {source!r}")
+        wanted = int(quota * float(settings["oversample"]))
+        candidates, read = [], 0
+        for document_id, sentences, score in stream:
+            read += 1
+            if read > int(entry.get("max_documents", settings["max_documents"])) * 10 or len(candidates) >= wanted:
+                break
+            if score is not None and score < min_score:
+                reasons["document_language_score"] += 1
+                continue
+            batch = []
+            for sentence in sentences:
+                if transform is not None:
+                    converted = transform(sentence)
+                    if converted is None:
+                        reasons["transform_rejected"] += 1
+                        continue
+                    sentence = converted
+                if not plausible_sentence(sentence, min_chars, max_chars):
+                    reasons["length_or_noise"] += 1
+                    continue
+                if not has_required_marker(sentence, entry["require_any"]):
+                    reasons["missing_required_marker"] += 1
+                    continue
+                privacy = screen_text(sentence)
+                if not privacy.accepted:
+                    reasons["privacy_" + privacy.status] += 1
+                    continue
+                digest = normalized_hash(sentence)
+                if digest in excluded:
+                    reasons["excluded_hash"] += 1
+                    continue
+                if digest in seen:
+                    reasons["duplicate"] += 1
+                    continue
+                batch.append((sentence, digest))
+            if not batch:
+                continue
+            kept = []
+            expected = entry.get("glotlid", code)
+            for (sentence, digest), (lid_label, probability) in zip(batch, lid.predict([s for s, _ in batch])):
+                if lid_label != expected or probability < min_probability:
+                    reasons["glotlid_" + ("other_language" if lid_label != expected else "low_probability")] += 1
+                    continue
+                kept.append((sentence, digest, probability))
+            rng.shuffle(kept)
+            for sentence, digest, probability in kept[:per_document]:
+                seen.add(digest)
+                candidates.append({"sentence": sentence, "digest": digest, "group_id": document_id,
+                                   "probability": probability})
+            reasons["accepted"] += min(len(kept), per_document)
+        rng.shuffle(candidates)
+        chosen = candidates[:quota]
+        rows += [{
+            "sentence": c["sentence"], "id": f"oos:{code}:{c['digest'][:24]}", "lang": OTHER,
+            "oos_language": code, "group_id": f"{code}:{c['group_id']}", "source": label,
+            "held_out": bool(entry["held_out"]), "mask": list(entry["mask"]),
+            "glotlid_probability": c["probability"],
+        } for c in chosen]
+        sources_report[source] = {"quota": quota, "rows": len(chosen), "documents_read": read,
+                                  "candidates": len(candidates), "reasons": dict(reasons)}
+        print(f"{code} {source}: {len(chosen)}/{quota} from {read} documents", flush=True)
+    rows.sort(key=lambda r: r["id"])
+    target = target_for(config, code)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{code}.parquet"
+    pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), path, compression="zstd")
+    report = {"language": code, "group": entry["group"], "held_out": entry["held_out"], "mask": entry["mask"],
+              "near": entry["near"], "target": target, "rows": len(rows), "sources": sources_report,
+              "transform": entry.get("transform"), "exclusions": exclusion_report,
+              "documents_read": sum(r["documents_read"] for r in sources_report.values()),
+              "candidates": sum(r["candidates"] for r in sources_report.values()),
+              "reasons": dict(sum((Counter(r["reasons"]) for r in sources_report.values()), Counter())),
+              "fineweb2_revision": revision, "seconds": round(time.perf_counter() - started, 1),
+              "sha256": sha256(path), "short_of_target": len(rows) < target}
+    (out / f"{code}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"{code}: {len(rows)}/{target} sentences in {report['seconds']} s", flush=True)
+    return report
+
+
 def chunk(codes: list[str], spec: str | None) -> list[str]:
     if not spec:
         return codes
@@ -187,6 +367,11 @@ def cmd_acquire(args):
         raise SystemExit("Not in the out-of-scope config: " + ", ".join(unknown))
     if args.target:
         config["targets"] = {k: min(int(v), args.target) for k, v in config["targets"].items()}
+        for entry in config["languages"].values():
+            if "target" in entry:
+                entry["target"] = min(int(entry["target"]), args.target)
+            if "sources" in entry:
+                entry["sources"] = {k: min(int(v), args.target) for k, v in entry["sources"].items()}
     settings = config["acquisition"]
     revision = resolve_revision(settings["dataset"], "dataset", args.revision)
     lid_revision = resolve_revision(settings["glotlid_repo"], "model", args.glotlid_revision)
@@ -197,7 +382,10 @@ def cmd_acquire(args):
             print(f"{code}: already acquired", flush=True)
             continue
         try:
-            report = acquire_language(code, config, lid, revision, args.out)
+            if config["languages"][code].get("sources"):
+                report = acquire_mixed(code, config, lid, revision, args.out, args.leipzig_cache)
+            else:
+                report = acquire_language(code, config, lid, revision, args.out)
             report["glotlid_revision"] = lid_revision
             (args.out / f"{code}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         except Exception as error:  # keep going: one unreachable language must not lose the chunk
@@ -241,7 +429,8 @@ def cmd_assemble(args):
         "missing_languages": missing,
         "short_of_target": short,
         "splits": config["splits"],
-        "license": "FineWeb-2 is released under ODC-BY 1.0; sentence provenance is kept per row.",
+        "license": ("FineWeb-2 is released under ODC-BY 1.0; Leipzig Corpora Collection archives under "
+                    "CC BY 4.0. Sentence provenance (source) is kept per row."),
         "languages": {c: {k: r[k] for k in ("group", "held_out", "mask", "near", "target", "rows", "sha256")}
                       | {"file": f"{c}.parquet"} for c, r in sorted(reports.items())},
     }
@@ -261,6 +450,8 @@ def main():
     acquire.add_argument("--glotlid-revision")
     acquire.add_argument("--out", type=Path, required=True)
     acquire.add_argument("--force", action="store_true")
+    acquire.add_argument("--leipzig-cache", type=Path, default=Path("out/leipzig-archives"),
+                         help="Where Leipzig archives are downloaded (languages with entry.sources)")
     acquire.add_argument("--allow-failures", action="store_true",
                          help="Exit 0 when some (not all) languages fail; they are reported as missing")
     acquire.set_defaults(func=cmd_acquire)
