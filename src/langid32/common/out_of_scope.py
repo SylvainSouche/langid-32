@@ -45,6 +45,9 @@ def load_config(path: Path | None = None) -> dict:
         entry.setdefault("near", [])
         entry.setdefault("held_out", False)
         entry.setdefault("require_any", "")
+    for code in config.get("plain_text_check", {}).get("pairs", {}):
+        if code not in config["languages"]:
+            raise ValueError(f"plain_text_check: {code} is not an out-of-scope language")
     return config
 
 

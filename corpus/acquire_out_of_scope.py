@@ -6,7 +6,8 @@
               sentences that pass the length/noise filter, the privacy screen (clean only),
               de-duplication and a sentence-level GlotLID check against the document's
               language, then sample the configured number per language, at most a few per
-              document. Writes <out>/<config>.parquet and <out>/<config>.json.
+              document. Sentences in plain French, Spanish... filed under a related language are
+              dropped before sampling ([plain_text_check]). Writes <out>/<config>.parquet and <out>/<config>.json.
     assemble  Merge acquired languages into one folder with out-of-scope-manifest.json
               (row counts, SHA-256, revisions, held-out languages and masks).
 
@@ -35,6 +36,7 @@ from langid32.common.out_of_scope import (  # noqa: E402
     OTHER, TRANSFORMS, GlotLID, has_required_marker, load_config, normalized_hash, plausible_sentence,
     split_sentences, target_for,
 )
+from langid32.corpus.plain_text import plain_language, word_counts  # noqa: E402
 from langid32.corpus.privacy import screen_text  # noqa: E402
 
 SCHEMA = pa.schema([
@@ -88,6 +90,32 @@ def documents(config_name: str, dataset: str, revision: str, seed: int):
                 time.sleep(10 * (attempt + 1))
             except GeneratorExit:
                 return
+
+
+_profiles: dict[str, Counter] = {}
+
+
+def reference_profile(language: str, check: dict) -> Counter:
+    """Word counts of our published sentences in one in-scope language."""
+    if language not in _profiles:
+        from huggingface_hub import hf_hub_download
+        path = hf_hub_download(check["reference_repo"], f"data/{language}.parquet", repo_type="dataset",
+                               revision=check["reference_revision"])
+        _profiles[language] = word_counts(pq.read_table(path, columns=["sentence"]).column("sentence").to_pylist())
+    return _profiles[language]
+
+
+def drop_plain(code: str, candidates: list[dict], config: dict, reasons: Counter) -> list[dict]:
+    """Candidates without those written in a related in-scope language."""
+    check = config.get("plain_text_check", {})
+    near = check.get("pairs", {}).get(code, []) if check.get("enabled") else []
+    if not near or not candidates:
+        return candidates
+    references = {language: reference_profile(language, check) for language in near}
+    found = plain_language([c["sentence"] for c in candidates], references,
+                           float(check["min_probability"]), int(check["min_words"]))
+    reasons.update(f"plain_{language}" for language in found if language)
+    return [c for c, language in zip(candidates, found) if language is None]
 
 
 def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: Path) -> dict:
@@ -150,6 +178,8 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
         reasons["accepted"] += min(len(kept), per_document)
         if read % 2000 == 0:
             print(f"{code}: {read} documents, {len(candidates)} candidates", flush=True)
+    collected = len(candidates)
+    candidates = drop_plain(code, candidates, config, reasons)
     rng.shuffle(candidates)
     chosen = sorted(candidates[:target], key=lambda c: c["digest"])
     rows = [{
@@ -163,7 +193,7 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
     pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), path, compression="zstd")
     report = {"language": code, "group": entry["group"], "held_out": entry["held_out"], "mask": entry["mask"],
               "near": entry["near"], "target": target, "rows": len(rows), "documents_read": read,
-              "candidates": len(candidates), "reasons": dict(reasons), "fineweb2_revision": revision,
+              "candidates": collected, "reasons": dict(reasons), "fineweb2_revision": revision,
               "seconds": round(time.perf_counter() - started, 1), "sha256": sha256(path),
               "short_of_target": len(rows) < target}
     (out / f"{code}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -321,6 +351,8 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
                 candidates.append({"sentence": sentence, "digest": digest, "group_id": document_id,
                                    "probability": probability})
             reasons["accepted"] += min(len(kept), per_document)
+        collected = len(candidates)
+        candidates = drop_plain(code, candidates, config, reasons)
         rng.shuffle(candidates)
         chosen = candidates[:quota]
         rows += [{
@@ -330,7 +362,7 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
             "glotlid_probability": c["probability"],
         } for c in chosen]
         sources_report[source] = {"quota": quota, "rows": len(chosen), "documents_read": read,
-                                  "candidates": len(candidates), "reasons": dict(reasons)}
+                                  "candidates": collected, "reasons": dict(reasons)}
         print(f"{code} {source}: {len(chosen)}/{quota} from {read} documents", flush=True)
     rows.sort(key=lambda r: r["id"])
     target = target_for(config, code)
