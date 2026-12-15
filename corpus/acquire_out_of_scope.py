@@ -430,6 +430,12 @@ def cmd_acquire(args):
         print("WARNING " + message + " (left out; assemble records them as missing)", flush=True)
 
 
+def plain_removed(report: dict) -> dict[str, int]:
+    """Candidates dropped by [plain_text_check], per in-scope language."""
+    return {reason.removeprefix("plain_"): count for reason, count in sorted(report["reasons"].items())
+            if reason.startswith("plain_")}
+
+
 def cmd_assemble(args):
     config = load_config(args.config)
     reports = {}
@@ -464,7 +470,8 @@ def cmd_assemble(args):
         "license": ("FineWeb-2 is released under ODC-BY 1.0; Leipzig Corpora Collection archives under "
                     "CC BY 4.0. Sentence provenance (source) is kept per row."),
         "languages": {c: {k: r[k] for k in ("group", "held_out", "mask", "near", "target", "rows", "sha256")}
-                      | {"file": f"{c}.parquet"} for c, r in sorted(reports.items())},
+                      | {"file": f"{c}.parquet", "candidates": r["candidates"], "plain_text_removed": plain_removed(r)}
+                      for c, r in sorted(reports.items())},
     }
     (args.out / "out-of-scope-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: manifest[k] for k in ("rows", "missing_languages", "short_of_target")}, indent=2))

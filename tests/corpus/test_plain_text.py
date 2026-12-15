@@ -70,3 +70,7 @@ def test_unknown_language_in_pairs_is_refused(tmp_path):
     path.write_text('[plain_text_check.pairs]\nzzz_Latn = ["fr"]\n[languages]\n')
     with pytest.raises(ValueError, match="zzz_Latn"):
         load_config(path)
+
+
+def test_removal_counts_are_reported():
+    assert acquire.plain_removed({"reasons": {"accepted": 9, "plain_fr": 3, "plain_es": 1, "duplicate": 2}}) == {"es": 1, "fr": 3}
