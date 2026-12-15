@@ -106,3 +106,42 @@ def test_release_profiles_enable_the_segment_check():
         assert rule["enabled"] is True and rule["detectors"] == ["glotlid-v4", "openlid-v3"]
         assert rule["min_words"] == 5 and rule["min_probability"] == 0.9
         assert set(rule["skip_languages"]) == {"zh", "ja"}
+
+
+def whole_check(*probabilities, rule=None):
+    from langid32.corpus.language_check import WHOLE_DETECTORS, WholeSentenceCheck
+
+    def detector(probability):
+        return lambda texts: [("en", probability) if "fail" in t else ("sv", 0.99) if "hej" in t
+                              else (None, 0.99) if "frp" in t else ("es", 0.99) for t in texts]
+    return WholeSentenceCheck(rule or {"close_pairs": [["es", "sv"]]}, ["es", "en", "sv"],
+                              detectors=dict(zip(WHOLE_DETECTORS, map(detector, probabilities))))
+
+
+def test_whole_sentence_check_reads_short_rows():
+    check = whole_check(0.6, 0.9, 1.0, 0.5)
+    texts = ["We cannot fail!", "No podemos perder", "hej", "frp"]      # last: outside our languages
+    assert check.check(texts, "es") == ["en", None, None, None]
+    assert check.check(["We cannot fail!"], "en") == [None]
+    assert check.check([], "es") == []
+
+
+def test_whole_sentence_check_needs_every_detector():
+    assert whole_check(0.9, 0.9, 0.9, 0.49).check(["We cannot fail!"], "es") == [None]
+    with pytest.raises(ValueError):
+        whole_check(1, 1, 1, 1, rule={"detectors": ["cld2", "lid176"]})
+
+
+def test_lid176_labels():
+    assert iso3_class("__label__no", GROUP) == "nb"
+    assert iso3_class("__label__sv", GROUP) == "sv"
+    assert iso3_class("__label__sh", {"hr"}) is None       # Serbo-Croatian says nothing about hr
+    assert iso3_class("__label__oc", GROUP) is None
+
+
+def test_release_profiles_enable_the_whole_sentence_check():
+    from langid32.common.settings import load_config
+
+    for path in ("config/langid32.toml", "config/langid32-40k.toml"):
+        rule = load_config(path)["acquisition"]["whole_sentence_check"]
+        assert rule["enabled"] is True and len(rule["detectors"]) == 4 and rule["min_probability"] == 0.5

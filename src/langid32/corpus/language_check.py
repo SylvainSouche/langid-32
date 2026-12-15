@@ -18,6 +18,7 @@ Detectors:
     openlid-v3   OpenLID-v3 (HPLT, fastText), top-1 label
     slide-fast   SLIDE-fast (ltg, University of Oslo): an MLP over GlotLID v3 sentence
                  vectors with sigmoid outputs nb/nn/da/sv; no output >= 0.5 means "none"
+    glotlid-v3, nllb-lid218, lid176   fastText, used by the whole-sentence check only
 
 Model files are downloaded at pinned revisions and verified by SHA-256 (MODELS below).
 """
@@ -27,12 +28,13 @@ import hashlib
 import re
 import os
 import time
+import urllib.request
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
-from langid32.common.baselines import ISO3
+from langid32.common.baselines import ISO1_EXTRA, ISO3
 
 MODELS = {
     "glotlid-v4": ("cis-lmu/glotlid", "model_v4.bin", "e9592e0a9bc3b6f2a946de94faaa188d1dd6f522",
@@ -43,7 +45,13 @@ MODELS = {
                    "01ec5bbf85975c52673c52b3d8585bc4cc0e4eb4636ad5591467bab56b118821"),
     "slide-fast": ("ltg/SLIDE-fast", "pytorch_model.bin", "742756ade1df5c72233131fa74aed35a24a7ef87",
                    "252efe954b2529ebea0c98653878d8dfdda074cd762caedab0befd7dc008755c"),
+    "nllb-lid218": ("facebook/fasttext-language-identification", "model.bin",
+                    "3af127d4124fc58b75666f3594bb5143b9757e78",
+                    "8ded5749a2ad79ae9ab7c9190c7c8b97ff20d54ad8b9527ffa50107238fc7f6a"),
 }
+# The lid.176 file is only distributed at this address; it is checked by SHA-256 like the others.
+LID176 = ("https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.bin",
+          "7e69ec5451bc261cc7844e49e4792a85d7f09c06789ec800fc4a44aec362764e")
 SLIDE_LABELS = ["nb", "nn", "da", "sv"]
 DETECTORS = ("glotlid-v4", "openlid-v3", "slide-fast")
 
@@ -56,10 +64,20 @@ def model_path(name: str) -> Path:
 
     from langid32.common.progress import Heartbeat, folder_size, human_bytes
 
-    repo, filename, revision, expected = MODELS[name]
     started = time.monotonic()
-    with Heartbeat(f"model {repo}/{filename}", lambda: folder_size(hf_constants.HF_HUB_CACHE)):
-        path = Path(hf_hub_download(repo, filename, revision=revision))
+    if name == "lid176":
+        (url, expected), repo, filename = LID176, "fasttext", "lid.176.bin"
+        path = Path(hf_constants.HF_HUB_CACHE).parent / "langid32" / filename
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_suffix(".part")
+            with Heartbeat(f"model {filename}", lambda: folder_size(path.parent)):
+                urllib.request.urlretrieve(url, partial)
+            partial.replace(path)
+    else:
+        repo, filename, revision, expected = MODELS[name]
+        with Heartbeat(f"model {repo}/{filename}", lambda: folder_size(hf_constants.HF_HUB_CACHE)):
+            path = Path(hf_hub_download(repo, filename, revision=revision))
     print(f"[language-check] {name}: {human_bytes(path.stat().st_size)} ready in "
           f"{time.monotonic() - started:.0f}s", flush=True)
     if os.environ.get("LANGID32_SKIP_MODEL_HASH") != "1":
@@ -73,8 +91,11 @@ def model_path(name: str) -> Path:
 
 
 def iso3_class(label: str, languages: set[str]) -> str | None:
-    """Map a GlotLID / OpenLID label (e.g. __label__nob_Latn) to a checked language or None."""
+    """Map a fastText label (__label__nob_Latn, or lid.176's __label__no) to a checked language."""
     code = label.removeprefix("__label__").split("_")[0]
+    if len(code) == 2:
+        code = ISO1_EXTRA.get(code, code)
+        return code if code in languages else None
     return next((ours for ours in languages if code in ISO3.get(ours, [])), None)
 
 
@@ -183,6 +204,23 @@ def segments(text: str, min_words: int) -> list[str]:
     return parts if len(parts) >= 2 else []
 
 
+def probability_detector(name: str, languages: set[str]):
+    """run(texts) -> [(our language or None, probability)] for one fastText model."""
+    model = load_fasttext(model_path(name))
+    codes: dict[str, str | None] = {}
+
+    def run(texts):
+        labels, probabilities = model.predict(texts, k=1)
+        out = []
+        for label, probability in zip(labels, probabilities):
+            top = label[0] if len(label) else ""
+            if top not in codes:          # label -> our code, looked up once per label
+                codes[top] = iso3_class(top, languages) if top else None
+            out.append((codes[top], float(probability[0]) if len(probability) else 0.0))
+        return out
+    return run
+
+
 class SegmentCheck:
     """Mixed-language rows: check(texts, language) -> the other language found, or None.
 
@@ -205,20 +243,7 @@ class SegmentCheck:
         if self.min_words < 2 or not 0.5 <= self.min_probability <= 1.0:
             raise ValueError("segment check: min_words >= 2 and 0.5 <= min_probability <= 1")
         if detectors is None:
-            detectors = {}
-            for name in names:
-                model = load_fasttext(model_path(name))
-
-                def run(texts, model=model, codes={}):
-                    labels, probabilities = model.predict(texts, k=1)
-                    out = []
-                    for label, probability in zip(labels, probabilities):
-                        name = label[0] if len(label) else ""
-                        if name not in codes:          # label -> our code, looked up once per label
-                            codes[name] = iso3_class(name, self.all_languages) if name else None
-                        out.append((codes[name], float(probability[0]) if len(probability) else 0.0))
-                    return out
-                detectors[name] = run
+            detectors = {name: probability_detector(name, self.all_languages) for name in names}
         self.detectors = [detectors[name] for name in names]
         self.names = names
 
@@ -245,6 +270,55 @@ class SegmentCheck:
         return found
 
 
+WHOLE_DETECTORS = ("glotlid-v3", "openlid-v3", "nllb-lid218", "lid176")
+
+
+class WholeSentenceCheck:
+    """Sentences in another in-scope language: check(texts, language) -> that language, or None.
+
+    Pieces of a document take the document's language, so a quoted title or an untranslated
+    name is filed under the wrong one. The segment check compares parts of a row and skips rows
+    it cannot cut (most rows under ten words). Here the whole row is read, whatever its length:
+    it is dropped when all detectors name the same other language, each with min_probability or
+    more. Four must agree, so the limit can be lower than for two: fastText is seldom sure of a
+    short sentence, even when it is right.
+    """
+
+    def __init__(self, rule: dict, languages, detectors: dict | None = None):
+        self.languages = set(languages)
+        self.min_probability = float(rule.get("min_probability", 0.5))
+        self.close = {frozenset(pair) for pair in rule.get("close_pairs", [])}
+        self.names = list(rule.get("detectors", WHOLE_DETECTORS))
+        if len(self.names) < 2 or set(self.names) - set(WHOLE_DETECTORS):
+            raise ValueError("whole-sentence check: two or more detectors of " + ", ".join(WHOLE_DETECTORS))
+        if not 0 < self.min_probability <= 1:
+            raise ValueError("whole-sentence check: 0 < min_probability <= 1")
+        if detectors is None:
+            detectors = {name: probability_detector(name, self.languages) for name in self.names}
+        self.detectors = [detectors[name] for name in self.names]
+
+    def applies(self, language: str) -> bool:
+        return language in self.languages
+
+    def check(self, texts: list[str], language: str) -> list[str | None]:
+        if not texts:
+            return []
+        clean = [" ".join(text.split()) for text in texts]
+        found = []
+        for column in zip(*(detector(clean) for detector in self.detectors)):
+            other = agreed_other(language, [code for code, _ in column])
+            sure = all(probability >= self.min_probability for _, probability in column)
+            found.append(other if other and sure and frozenset((other, language)) not in self.close else None)
+        return found
+
+
+def whole_sentence_check_from_config(config: dict) -> WholeSentenceCheck | None:
+    rule = config.get("acquisition", {}).get("whole_sentence_check", {})
+    if not rule.get("enabled", False):
+        return None
+    return WholeSentenceCheck(rule, config["project"]["languages"])
+
+
 def segment_check_from_config(config: dict) -> SegmentCheck | None:
     rule = config.get("acquisition", {}).get("segment_check", {})
     if not rule.get("enabled", False):
@@ -265,14 +339,16 @@ def text_key(language: str, text: str) -> tuple[str, str]:
 
 
 SEGMENT_PREFIX = "segment:"
+WHOLE_PREFIX = "whole:"
 
 
 def scan_jsonl(checks, paths, batch_size: int = 4096) -> dict[tuple[str, str], str]:
     """Run the checks over JSONL candidate files before the build.
 
-    checks: a LanguageCheck, a SegmentCheck, or a list of them. Returns {(language, sha256 of
+    checks: one check (LanguageCheck, SegmentCheck, WholeSentenceCheck) or a list of them. Returns {(language, sha256 of
     the repaired, NFC, whitespace-collapsed text): reason} for the sentences to drop: the
-    agreed other language for the close-language check, "segment:<language>" for a mixed row.
+    agreed other language for the close-language check, "segment:<language>" for a mixed row,
+    "whole:<language>" for a row entirely in another language.
     Text goes through the same encoding repair as the build, so the keys match. Running it as
     a separate pass lets the caller release the models (several GB) before the build and merge.
     """
@@ -294,7 +370,8 @@ def scan_jsonl(checks, paths, batch_size: int = 4096) -> dict[tuple[str, str], s
         for check in checks:
             if not check.applies(language):
                 continue
-            prefix = SEGMENT_PREFIX if isinstance(check, SegmentCheck) else ""
+            prefix = (SEGMENT_PREFIX if isinstance(check, SegmentCheck)
+                      else WHOLE_PREFIX if isinstance(check, WholeSentenceCheck) else "")
             for text, other in zip(texts, check.check(texts, language)):
                 if other is not None:
                     drops.setdefault(text_key(language, text), prefix + other)

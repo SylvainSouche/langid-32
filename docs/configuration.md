@@ -96,6 +96,30 @@ Leipzig News), out of about 25,000 each. A sample review found nearly all of the
 correctly flagged. The same rule applied to Danish and Swedish would mostly have removed
 correct sentences (Danish read as Bokmål, Swedish read as Danish or Bokmål), so those two
 languages are not checked.
+
+### Whole-sentence check
+
+A sentence cut from a document takes the document's language, so a quoted title or an
+untranslated name is filed under the wrong one. The candidate stage drops a sentence when
+four detectors all name the same other project language, each at 0.5 or more. It reads every
+sentence whole, whatever its length; the mixed-language check only compares parts of a row and
+skips most rows under ten words. The report counts each case as
+`whole_sentence_check_<label>_as_<detected>`. Close pairs (Norwegian and Danish, Czech and
+Slovak...) are left out.
+
+```toml
+[acquisition.whole_sentence_check]
+enabled = true
+detectors = ["glotlid-v3", "openlid-v3", "nllb-lid218", "lid176"]
+min_probability = 0.5
+```
+
+It adds two models (about 1.3 GB) to the pre-pass: NLLB LID (Meta, CC BY-NC 4.0) and lid.176
+(Meta, CC BY-SA 3.0). As for the other checks, no model output is published.
+
+It cannot find plain French filed under an out-of-scope regional language: detectors that know
+the regional language confirm the wrong label.
+
 Note that the key `exclude = true` on a source rule means something else: the whole
 source is excluded by source policy.
 

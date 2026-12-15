@@ -19,7 +19,8 @@ from langid32.common.settings import load_config, acquisition_target, source_quo
 from langid32.corpus.privacy import screen_record, sanitize_provenance
 from langid32.corpus.text_quality import effective_length, effective_letters, is_one_word, repair_encoding
 from langid32.corpus.language_check import (SEGMENT_PREFIX, from_config as check_from_config, release_models,
-                                     scan_jsonl, segment_check_from_config, text_key)
+                                     scan_jsonl, segment_check_from_config, text_key,
+                                     whole_sentence_check_from_config, WHOLE_PREFIX)
 
 FAMILY_PREFIXES = (
     "temu_cc0",
@@ -151,6 +152,10 @@ def normalize_file(source_path: Path, destination: Path, *, config=None, source_
                     # Mixed-language row (config [acquisition.segment_check]).
                     filtered[f"segment_check_{language}_with_{other[len(SEGMENT_PREFIX):]}"] += 1
                     continue
+                if other is not None and other.startswith(WHOLE_PREFIX):
+                    # Entirely in another language (config [acquisition.whole_sentence_check]).
+                    filtered[f"whole_sentence_check_{language}_as_{other[len(WHOLE_PREFIX):]}"] += 1
+                    continue
                 if other is not None:
                     filtered[f"language_check_{language}_as_{other}"] += 1
                     continue
@@ -275,7 +280,8 @@ def main():
     # models), then release the models (several GB) before the memory-heavy normalization,
     # merge and deduplication.
     language_drops = {}
-    checks = [check for check in (check_from_config(cfg), segment_check_from_config(cfg)) if check is not None]
+    checks = [check for check in (check_from_config(cfg), segment_check_from_config(cfg),
+                                  whole_sentence_check_from_config(cfg)) if check is not None]
     if checks:
         for check in checks:
             print(f"[candidate-stage] {type(check).__name__} languages={sorted(check.languages)} "
