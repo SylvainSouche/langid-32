@@ -111,6 +111,12 @@ jobs:
               print(f"| {code} | {e['group']} | {'yes' if e['held_out'] else ''} | {', '.join(e['mask'])} | {e['rows']} / {e['target']} | "
                     f"{e['candidates']} | {', '.join(f'{l} {n}' for l, n in e['plain_text_removed'].items())} |")
           PY
+      # Counts, settings and hashes only: no sentence text.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-of-scope-manifest
+          path: hf-publish/out_of_scope/out-of-scope-manifest.json
+          if-no-files-found: error
       - name: Privacy re-check of the assembled sentences
         run: |
           python - <<'PY'
