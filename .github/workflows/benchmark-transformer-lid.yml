@@ -71,7 +71,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        model: ${{ fromJSON(inputs.models != '' && inputs.models || '["papluca-xlmr", "qanastek-51", "polyglot-multilabel", "polyglot-tokens", "dinalzein-xlmr"]') }}
+        model: ${{ fromJSON(inputs.models != '' && inputs.models || '["papluca-xlmr", "qanastek-51", "polyglot-multilabel", "polyglot-tokens", "dinalzein-xlmr", "joshi-xlmr"]') }}
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(inputs.models != '' && inputs.models || '["papluca-xlmr", "qanastek-51", "polyglot-multilabel", "polyglot-tokens", "dinalzein-xlmr"]') }}
+        model: ${{ fromJSON(inputs.models != '' && inputs.models || '["papluca-xlmr", "qanastek-51", "polyglot-multilabel", "polyglot-tokens", "dinalzein-xlmr", "joshi-xlmr"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -48,6 +48,9 @@ MODELS = {
     "polyglot-tokens": {"repo": "polyglot-tagger/language-identification",
                         "revision": "545415c5f7629213e9c7aaec2674614c022e3e5e", "kind": "tokens",
                         "about": "XLM-RoBERTa-base, 105 languages, a language per token (MIT)"},
+    "joshi-xlmr": {"repo": "Joshi-Aryan/Fine_Tuned_HF_Language_Identification_Model",
+                   "revision": "e47c0f642c509d74c46c65c161a70ef20ffa37a8", "kind": "softmax",
+                   "about": "XLM-RoBERTa-base fine-tuned on 5 languages, labels as names (no license stated)"},
     "dinalzein-xlmr": {"repo": "dinalzein/xlm-roberta-base-finetuned-language-identification",
                        "revision": "c369439fa6258c051d624f2da8903481a4830033", "kind": "softmax",
                        "about": "XLM-RoBERTa-base fine-tuned on 20 languages (papluca's set) (MIT)"},
@@ -57,6 +60,8 @@ DATASET_REVISION = "0755dfaf611e6d01d0f91987a4c74b23b4925839"
 TEST_SHA256 = "170ff00eb69cfe9e6c0f20611ebc7c2b66e80e7938a26386dea9a6784b0322f5"
 AUGMENTED = ("names_only", "names_injected", "diacritics_stripped")
 OTHER = "other"
+# Labels written as English language names (Joshi-Aryan) rather than codes.
+LANGUAGE_NAMES = {"arabic": "ar", "english": "en", "french": "fr", "german": "de", "russian": "ru"}
 NORWEGIAN = {"no": "nb"}            # an unsplit Norwegian label counts as Bokmal, as for lid.176
 MAX_TOKENS = 512
 
@@ -94,6 +99,7 @@ def our_class(label: str, classes: list[str]) -> str | None:
         return None
     if label[:2] in ("B-", "I-"):
         label = label[2:]
+    label = LANGUAGE_NAMES.get(label.lower(), label)
     code = label.replace("_", "-").split("-")[0].lower()
     code = NORWEGIAN.get(code, code)
     return code if code in classes and code != OTHER else OTHER
