@@ -1,0 +1,60 @@
+# Models in the benchmark. Add a [[model]] and push: only its missing results are computed.
+#
+#   name       short unique name, used in file names
+#   kind       "transformer": a text or token classifier on Hugging Face
+#              "ours":        one of our exported models (.safetensors) on Hugging Face
+#   repo       Hugging Face repository
+#   revision   full commit id, so the result stays tied to exact weights
+#   output     transformer only: "softmax" (one label), "sigmoid" (several labels), "tokens"
+#   file       "ours" only: the file in the repository
+#   labels     optional: the model's label -> our language code, when labels are not codes
+#   about      free text; changing it does not rerun anything
+
+[[model]]
+name = "papluca-xlmr"
+kind = "transformer"
+repo = "papluca/xlm-roberta-base-language-detection"
+revision = "9865598389ca9d95637462f743f683b51d75b87b"
+output = "softmax"
+about = "XLM-RoBERTa-base, 20 languages (MIT)"
+
+[[model]]
+name = "qanastek-51"
+kind = "transformer"
+repo = "qanastek/51-languages-classifier"
+revision = "966ca1a15a30f218ad48561943f046d809d4ed26"
+output = "softmax"
+about = "XLM-RoBERTa-base trained on MASSIVE, 51 languages (CC BY 4.0)"
+
+[[model]]
+name = "polyglot-multilabel"
+kind = "transformer"
+repo = "polyglot-tagger/multilabel-language-identification"
+revision = "163392aa1aaa890138b8575fe4e8d5b17159b485"
+output = "sigmoid"
+about = "XLM-RoBERTa-base, 105 languages, one score per language (MIT)"
+
+[[model]]
+name = "polyglot-tokens"
+kind = "transformer"
+repo = "polyglot-tagger/language-identification"
+revision = "545415c5f7629213e9c7aaec2674614c022e3e5e"
+output = "tokens"
+about = "XLM-RoBERTa-base, 105 languages, one language per token (MIT)"
+
+[[model]]
+name = "dinalzein-xlmr"
+kind = "transformer"
+repo = "dinalzein/xlm-roberta-base-finetuned-language-identification"
+revision = "c369439fa6258c051d624f2da8903481a4830033"
+output = "softmax"
+about = "XLM-RoBERTa-base, 20 languages (MIT)"
+
+[[model]]
+name = "joshi-xlmr"
+kind = "transformer"
+repo = "Joshi-Aryan/Fine_Tuned_HF_Language_Identification_Model"
+revision = "e47c0f642c509d74c46c65c161a70ef20ffa37a8"
+output = "softmax"
+labels = { arabic = "ar", english = "en", french = "fr", german = "de", russian = "ru" }
+about = "XLM-RoBERTa-base, 5 languages (no licence stated)"

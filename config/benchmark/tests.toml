@@ -1,0 +1,64 @@
+# Tests in the benchmark. Add a [[test]] and push: every model is scored on it.
+#
+#   name       short unique name, used in file names
+#   kind       "corpus": the test split rebuilt from our published dataset
+#              "table":  any labelled Parquet, JSONL, CSV or TSV files on Hugging Face
+#   repo       Hugging Face dataset
+#   revision   full commit id
+#   shards     parallel jobs per model
+#   sha256     optional: fingerprint of the rows; a different one stops the run. The run prints it
+#   gated      true: the text needs HF_TOKEN and is never cached between jobs
+#   about      free text; changing it does not rerun anything
+#
+# "table" only:
+#   files             file patterns, for example ["devtest/*.jsonl"]
+#   text              name of the text column
+#   label             name of the language column, or "filename" when there is one file per language
+#   scheme            "iso3" (fra, fra_Latn) or "iso1" (fr, fr-FR)
+#   labels            optional: label -> our code, "other" or "skip" (exact label, checked first)
+#   per_label         optional: at most this many rows per label, drawn with a fixed seed
+#   scope             "in": our languages only, "out": other languages only, "both" (default)
+#   report_apart      optional: label prefixes left out of the averages and averaged apart
+#
+# [calibration] names the corpus test whose validation split sets the "tuned" thresholds.
+
+[calibration]
+test = "corpus-r4"
+
+[[test]]
+name = "corpus-r4"
+kind = "corpus"
+repo = "SylvainSouche/langid-32"
+revision = "0755dfaf611e6d01d0f91987a4c74b23b4925839"
+sha256 = "170ff00eb69cfe9e6c0f20611ebc7c2b66e80e7938a26386dea9a6784b0322f5"
+shards = 12
+about = "Our test split (round 4): single sentences and mixes of 2 to 5 languages"
+
+[[test]]
+name = "flores-out"
+kind = "table"
+repo = "openlanguagedata/flores_plus"
+revision = "cc95975e3c0cf80679291780d5f9ce9eb73ba2de"
+gated = true
+sha256 = "e1be46686d1d649f90357b4885a3a88a2cbfde92c9950a174a51552e08972ea9"
+files = ["devtest/*.jsonl"]
+text = "text"
+label = "filename"
+scheme = "iso3"
+per_label = 200
+scope = "out"
+shards = 6
+about = "FLORES+ devtest, languages outside ours: does the model still name one of its languages?"
+# Arabic varieties and romanised Arabic: neither clearly ours nor clearly other.
+report_apart = ["acm_", "acq_", "aeb_", "apc_", "apd_", "ars_", "ary_", "arz_", "arb_Latn"]
+[test.labels]
+acm_Arab = "other"
+acq_Arab = "other"
+aeb_Arab = "other"
+apc_Arab_nort3139 = "other"
+apc_Arab_sout3123 = "other"
+apd_Arab = "other"
+ars_Arab = "other"
+ary_Arab = "other"
+arz_Arab = "other"
+arb_Latn = "other"

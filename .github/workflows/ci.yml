@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore:
       - jql-queue
+      - benchmark-results
   pull_request:
   workflow_dispatch:
 
