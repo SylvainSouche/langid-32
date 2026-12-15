@@ -23,6 +23,10 @@ on:
         description: "Run the speed job"
         type: boolean
         default: true
+      flores:
+        description: "Only the FLORES+ out-of-scope test (gated: uses HF_TOKEN; no text leaves the job)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,7 +68,7 @@ jobs:
 
   score:
     needs: prepare
-    if: ${{ !contains(github.event.head_commit.message, '[speed only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[speed only]') && !inputs.flores }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -95,7 +99,7 @@ jobs:
 
   evaluate:
     needs: [prepare, score]
-    if: ${{ !contains(github.event.head_commit.message, '[speed only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[speed only]') && !inputs.flores }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -127,10 +131,44 @@ jobs:
           path: reports/
           retention-days: 90
 
+  flores-score:
+    # Out-of-scope FLORES+ languages: does each tool name one of its languages? Scores only.
+    needs: prepare
+    if: ${{ inputs.flores }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        model: ${{ fromJSON(inputs.models != '' && inputs.models || '["papluca-xlmr", "qanastek-51", "polyglot-multilabel", "polyglot-tokens", "dinalzein-xlmr", "joshi-xlmr"]') }}
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/prepared
+          key: ${{ needs.prepare.outputs.key }}
+          fail-on-cache-miss: true
+      - run: |
+          python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q -e . numpy pyarrow huggingface_hub transformers sentencepiece protobuf
+      - run: python scripts/bench_transformer_lid.py flores-score --model ${{ matrix.model }} --data work/prepared --shard ${{ matrix.shard }} --shards ${{ env.SHARDS }} --out out/flores-${{ matrix.model }}-${{ matrix.shard }}.npz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flores-${{ matrix.model }}-${{ matrix.shard }}
+          path: out/
+          retention-days: 30
+
   speed:
     # Every tool timed in this one job, on one machine.
     needs: prepare
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.speed }}
+    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.speed && !inputs.flores) }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:

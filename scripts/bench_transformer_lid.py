@@ -212,6 +212,151 @@ def score(args):
     np.savez_compressed(args.out, **out)
 
 
+# --- FLORES+ out of scope -----------------------------------------------------------------
+# Languages outside our 33, from FLORES+ devtest: does a tool name one of its (kept) languages?
+# The text is downloaded where it is scored (gated, CC BY-SA 4.0) and never written out.
+FLORES = "openlanguagedata/flores_plus"
+FLORES_REVISION = "cc95975e3c0cf80679291780d5f9ce9eb73ba2de"
+FLORES_PER_LANGUAGE = 200
+# FLORES+ files of our own languages (incl. Valencian and radical Bokmal), left out.
+FLORES_IN_SCOPE = {
+    "bul_Cyrl", "hrv_Latn", "ces_Latn", "dan_Latn", "nld_Latn", "eng_Latn", "ekk_Latn", "fin_Latn",
+    "fra_Latn", "deu_Latn", "ell_Grek", "hun_Latn", "gle_Latn", "ita_Latn", "lvs_Latn", "lit_Latn",
+    "mlt_Latn", "pol_Latn", "por_Latn", "ron_Latn", "slk_Latn", "slv_Latn", "spa_Latn", "swe_Latn",
+    "nob_Latn", "nob_Latn_radical", "nno_Latn", "rus_Cyrl", "jpn_Jpan", "cmn_Hans", "cmn_Hant",
+    "kor_Hang", "arb_Arab", "tur_Latn", "cat_Latn", "cat_Latn_vale1252", "isl_Latn"}
+# Arabic varieties and romanised Arabic: neither clearly ours nor clearly other; reported apart.
+FLORES_AMBIGUOUS_PREFIXES = ("acm_", "acq_", "aeb_", "apc_", "apd_", "ars_", "ary_", "arz_", "arb_Latn")
+
+
+def flores_rows():
+    """[(code, text)] for every out-of-scope FLORES+ devtest file, FLORES_PER_LANGUAGE each."""
+    import random
+    from huggingface_hub import HfApi, hf_hub_download
+    files = sorted(f for f in HfApi().list_repo_files(FLORES, repo_type="dataset", revision=FLORES_REVISION)
+                   if f.startswith("devtest/") and f.endswith(".jsonl"))
+    rows = []
+    for path in files:
+        code = path[len("devtest/"):-len(".jsonl")]
+        if code in FLORES_IN_SCOPE:
+            continue
+        local = hf_hub_download(FLORES, path, repo_type="dataset", revision=FLORES_REVISION)
+        with open(local, encoding="utf-8") as stream:
+            texts = [json.loads(line)["text"] for line in stream if line.strip()]
+        chosen = sorted(random.Random(f"flores:{code}").sample(range(len(texts)), min(FLORES_PER_LANGUAGE, len(texts))))
+        rows += [(code, texts[i]) for i in chosen]
+    return rows
+
+
+def flores_digest(rows) -> str:
+    digest = hashlib.sha256()
+    for code, text in rows:
+        digest.update(code.encode() + b"\0" + text.encode("utf-8", "surrogatepass") + b"\n")
+    return digest.hexdigest()
+
+
+def flores_score(args):
+    """Scores of one transformer on its shard of the out-of-scope FLORES+ rows (no text saved)."""
+    import numpy as np
+    from langid32.train import load_prepared
+    _, classes, _ = load_prepared(args.data)
+    rows = flores_rows()
+    print(f"FLORES+ out-of-scope rows {len(rows)}, sha256 {flores_digest(rows)}", flush=True)
+    index = np.arange(len(rows))[args.shard::args.shards]
+    order = index[np.argsort([len(rows[i][1]) for i in index], kind="stable")]
+    model = Transformer(args.model, classes)
+    scores = np.zeros((len(order), len(classes)), np.float16)
+    top = np.zeros(len(order), np.int16)
+    for start in range(0, len(order), args.batch):
+        part = order[start:start + args.batch]
+        s, t = model([rows[i][1] for i in part])
+        scores[start:start + len(part)], top[start:start + len(part)] = s, t
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(args.out, classes=np.array(classes), index=order, scores=scores, top=top,
+                        codes=np.array([rows[i][0] for i in order]), digest=np.array(flores_digest(rows)))
+
+
+def flores_ours(args):
+    """Scores of our checkpoints on all out-of-scope FLORES+ rows (run where FLORES+ is accessible)."""
+    import numpy as np
+    from langid32.baselines import load_identifier
+    from langid32.train import load_prepared
+    _, classes, splits = load_prepared(args.data)
+    rows = flores_rows()
+    known = set(splits["train"].texts)
+    print(f"FLORES+ out-of-scope rows {len(rows)}, sha256 {flores_digest(rows)}, "
+          f"in our training split: {sum(text in known for _, text in rows)}", flush=True)
+    out = {"codes": np.array([c for c, _ in rows]), "digest": np.array(flores_digest(rows)),
+           "classes": np.array(classes)}
+    for checkpoint in args.checkpoints:
+        model = load_identifier(checkpoint, classes)
+        name = Path(checkpoint).parent.name
+        out[f"{name}__scores"] = model.scores([t for _, t in rows]).astype(np.float16)
+        out[f"{name}__thresholds"] = np.asarray(model.thresholds, np.float32)
+        print("scored", name, flush=True)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(args.out, **out)
+
+
+def flores_report(args):
+    """Rejection of out-of-scope FLORES+ languages: each tool on its kept languages, ours alongside."""
+    import numpy as np
+    ours = np.load(args.ours)
+    digest, codes = str(ours["digest"]), ours["codes"]
+    classes = [str(c) for c in ours["classes"]]
+    ambiguous = np.array([c.startswith(FLORES_AMBIGUOUS_PREFIXES) for c in codes])
+
+    def summary(fp):
+        """fp: rows wrongly given a language. Rejection per FLORES+ language, then means."""
+        per = {}
+        for code in sorted(set(codes)):
+            rows = codes == code
+            per[code] = round(1 - float(fp[rows].mean()), 4)
+        main = [v for c, v in per.items() if not c.startswith(FLORES_AMBIGUOUS_PREFIXES)]
+        side = [v for c, v in per.items() if c.startswith(FLORES_AMBIGUOUS_PREFIXES)]
+        worst = sorted((v, c) for c, v in per.items() if not c.startswith(FLORES_AMBIGUOUS_PREFIXES))[:8]
+        return {"rejected_mean": round(float(np.mean(main)), 4), "languages": len(main),
+                "rows": int((~ambiguous).sum()),
+                "fully_rejected_languages": sum(v >= 0.99 for v in main),
+                "arabic_varieties_rejected_mean": round(float(np.mean(side)), 4) if side else None,
+                "worst": [[c, v] for v, c in worst], "per_language": per}
+
+    report = {"dataset": FLORES, "revision": FLORES_REVISION, "per_language": FLORES_PER_LANGUAGE,
+              "sha256": digest, "tools": {}}
+    names = sorted({n.split("__")[0] for n in ours.files if "__" in n})
+    report["ours_all_languages"] = {
+        name: summary((ours[f"{name}__scores"] >= ours[f"{name}__thresholds"])[:, [classes.index(c) for c in classes if c != OTHER]].any(1))
+        for name in names}
+    for path in sorted(args.reports):
+        tool_report = json.loads(Path(path).read_text())
+        tool = tool_report["model"]
+        shards = sorted(args.shards_dir.glob(f"flores-{tool}-*.npz"))
+        if not shards:
+            continue
+        scores = np.zeros((len(codes), len(classes)), np.float32)
+        top = np.full(len(codes), -1, np.int16)
+        for shard in shards:
+            part = np.load(shard)
+            if str(part["digest"]) != digest:
+                raise SystemExit(f"{shard}: FLORES+ rows differ from ours")
+            scores[part["index"]], top[part["index"]] = part["scores"], part["top"]
+        kept = list(tool_report["languages"])
+        columns = [classes.index(c) for c in kept]
+        tuned = np.array([tool_report["tuned_thresholds"][c] for c in kept], np.float32)
+        entry = {"languages": kept,
+                 "top1": summary(np.isin(top, columns)),
+                 "tuned": summary((scores[:, columns] >= tuned).any(1)),
+                 "ours_on_same_languages": {
+                     name: summary((ours[f"{name}__scores"][:, columns] >= ours[f"{name}__thresholds"][columns]).any(1))
+                     for name in names}}
+        report["tools"][tool] = entry
+        print(tool, "top1", entry["top1"]["rejected_mean"], "tuned", entry["tuned"]["rejected_mean"],
+              {n: v["rejected_mean"] for n, v in entry["ours_on_same_languages"].items()})
+    print("ours, all 33 languages", {n: v["rejected_mean"] for n, v in report["ours_all_languages"].items()})
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, indent=1) + "\n")
+
+
 # --- metrics ------------------------------------------------------------------------------
 def metrics(predicted, actual, languages: list[str]) -> dict:
     """predicted / actual: (rows, languages) booleans over the kept languages only."""
@@ -497,6 +642,22 @@ def main():
     p.add_argument("--shards-dir", type=Path)
     p.add_argument("--shards", type=int, default=0)
     p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("flores-score")
+    p.add_argument("--model", choices=MODELS, required=True)
+    p.add_argument("--data", type=Path, required=True)
+    p.add_argument("--shard", type=int, required=True)
+    p.add_argument("--shards", type=int, required=True)
+    p.add_argument("--batch", type=int, default=32)
+    p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("flores-ours")
+    p.add_argument("--data", type=Path, required=True)
+    p.add_argument("--checkpoints", nargs="+", required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("flores-report")
+    p.add_argument("--ours", type=Path, required=True)
+    p.add_argument("--reports", nargs="+", required=True, help="transformer reports (languages, tuned thresholds)")
+    p.add_argument("--shards-dir", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("speed")
     p.add_argument("--data", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
@@ -518,7 +679,8 @@ def main():
             print(name, len(languages), " ".join(languages),
                   {split: len(index) for split, (_, index) in chosen.items()})
         return
-    {"prepare": prepare, "score": score, "evaluate": evaluate, "speed": speed}[args.command](args)
+    {"prepare": prepare, "score": score, "evaluate": evaluate, "speed": speed, "flores-score": flores_score,
+     "flores-ours": flores_ours, "flores-report": flores_report}[args.command](args)
 
 
 if __name__ == "__main__":
