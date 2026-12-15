@@ -65,9 +65,9 @@ jobs:
           FORCE: ${{ inputs.force && '--force' || '' }}
         # The two inputs are lists separated by spaces.
         run: |
-          read -ra models <<< "$MODELS"
-          read -ra tests <<< "$TESTS"
-          python evaluation/benchmark.py plan --results results --models "${models[@]}" --tests "${tests[@]}" ${FORCE:+"$FORCE"}
+          read -ra only_models <<< "$MODELS"
+          read -ra only_tests <<< "$TESTS"
+          python evaluation/benchmark.py plan --results results --models "${only_models[@]}" --tests "${only_tests[@]}" ${FORCE:+"$FORCE"}
       - uses: actions/upload-artifact@v4
         with:
           name: plan
