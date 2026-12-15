@@ -137,3 +137,21 @@ def test_segment_check_drops_mixed_rows_and_matches_repaired_text(tmp_path):
     retained = [json.loads(line)["text"] for line in destination.read_text(encoding="utf-8").splitlines()]
     assert report["filtered_superseded_sources"]["segment_check_nn_with_en"] == 2
     assert not any("Cookie" in text for text in retained)
+
+
+def test_whole_sentence_check_drops_short_rows_in_another_language(tmp_path):
+    from langid32.corpus.language_check import WHOLE_DETECTORS, WholeSentenceCheck, scan_jsonl
+
+    config = load_config()
+    rows = [_row("maalfrid2026", "nn", i) for i in range(2)]
+    rows[0]["text"] = "The user has read and accepted the terms."
+    source, destination = tmp_path / "input.jsonl", tmp_path / "normalized.jsonl"
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    detector = lambda texts: [("en", 0.6) if "terms" in t else ("nn", 0.99) for t in texts]
+    check = WholeSentenceCheck({}, config["project"]["languages"], detectors=dict.fromkeys(WHOLE_DETECTORS, detector))
+
+    drops = scan_jsonl(check, [source])
+    assert list(drops.values()) == ["whole:en"]
+    report = MODULE.normalize_file(source, destination, config=config, language_drops=drops)
+    assert report["filtered_superseded_sources"]["whole_sentence_check_nn_as_en"] == 1
+    assert "accepted the terms" not in destination.read_text(encoding="utf-8")
