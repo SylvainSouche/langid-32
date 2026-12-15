@@ -1,0 +1,63 @@
+{
+ "fingerprint": "214d910b4ab04175",
+ "model": "joshi-xlmr",
+ "test": "corpus-r4",
+ "model_revision": "e47c0f642c509d74c46c65c161a70ef20ffa37a8",
+ "test_revision": "0755dfaf611e6d01d0f91987a4c74b23b4925839",
+ "languages": [
+  "en",
+  "fr",
+  "de",
+  "ru",
+  "ar"
+ ],
+ "rows_sha256": "170ff00eb69cfe9e6c0f20611ebc7c2b66e80e7938a26386dea9a6784b0322f5",
+ "modes": {
+  "top1": {
+   "in_scope": {
+    "rows": 13600,
+    "macro_f1": 0.9847574994202531,
+    "single_exact": 0.9969128830660342,
+    "f1": {
+     "en": 0.9756,
+     "fr": 0.9819,
+     "de": 0.9804,
+     "ru": 0.9934,
+     "ar": 0.9925
+    },
+    "false_positive_rate": {
+     "en": 0.001209,
+     "fr": 0.001382,
+     "de": 0.001103,
+     "ru": 9.3e-05,
+     "ar": 0.0
+    },
+    "mix2_exact": 0.0,
+    "mix3_exact": 0.0
+   }
+  },
+  "tuned": {
+   "in_scope": {
+    "rows": 13600,
+    "macro_f1": 0.9843776844422804,
+    "single_exact": 0.9954822679015134,
+    "f1": {
+     "en": 0.9704,
+     "fr": 0.9818,
+     "de": 0.981,
+     "ru": 0.9941,
+     "ar": 0.9947
+    },
+    "false_positive_rate": {
+     "en": 0.000744,
+     "fr": 0.001474,
+     "de": 0.001379,
+     "ru": 9.3e-05,
+     "ar": 0.0
+    },
+    "mix2_exact": 0.04304635761589404,
+    "mix3_exact": 0.0
+   }
+  }
+ }
+}
