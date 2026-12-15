@@ -13,8 +13,11 @@
 
 [acquisition]
 dataset = "HuggingFaceFW/fineweb-2"
+dataset_revision = "af9c13333eb981300149d5ca60a8e9d659b276b9"
 glotlid_repo = "cis-lmu/glotlid"
 glotlid_file = "model_v4.ftz"
+# Pinned: the authors removed this compressed file from the main branch on 2026-12-15.
+glotlid_revision = "e9592e0a9bc3b6f2a946de94faaa188d1dd6f522"
 glotlid_min_probability = 0.5
 fineweb2_min_language_score = 0.5
 min_sentence_characters = 20

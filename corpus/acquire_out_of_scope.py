@@ -405,8 +405,8 @@ def cmd_acquire(args):
             if "sources" in entry:
                 entry["sources"] = {k: min(int(v), args.target) for k, v in entry["sources"].items()}
     settings = config["acquisition"]
-    revision = resolve_revision(settings["dataset"], "dataset", args.revision)
-    lid_revision = resolve_revision(settings["glotlid_repo"], "model", args.glotlid_revision)
+    revision = resolve_revision(settings["dataset"], "dataset", args.revision or settings.get("dataset_revision"))
+    lid_revision = resolve_revision(settings["glotlid_repo"], "model", args.glotlid_revision or settings.get("glotlid_revision"))
     lid = GlotLID(settings["glotlid_repo"], settings["glotlid_file"], lid_revision)
     failures = []
     for code in codes:
@@ -485,7 +485,7 @@ def main():
     acquire.add_argument("--languages", nargs="*")
     acquire.add_argument("--chunk", help="i/n: every n-th language starting at i (sorted order)")
     acquire.add_argument("--target", type=int, help="Cap every per-language target (smoke runs)")
-    acquire.add_argument("--revision", help="FineWeb-2 revision (default: current main, recorded)")
+    acquire.add_argument("--revision", help="FineWeb-2 revision (default: the one in the configuration)")
     acquire.add_argument("--glotlid-revision")
     acquire.add_argument("--out", type=Path, required=True)
     acquire.add_argument("--force", action="store_true")
