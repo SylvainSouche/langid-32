@@ -179,8 +179,9 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
         if read % 2000 == 0:
             print(f"{code}: {read} documents, {len(candidates)} candidates", flush=True)
     collected = len(candidates)
-    candidates = drop_plain(code, candidates, config, reasons)
     rng.shuffle(candidates)
+    # After the shuffle: a dropped sentence is replaced by the next one, the others stay chosen.
+    candidates = drop_plain(code, candidates, config, reasons)
     chosen = sorted(candidates[:target], key=lambda c: c["digest"])
     rows = [{
         "sentence": c["sentence"], "id": f"oos:{code}:{c['digest'][:24]}", "lang": OTHER,
@@ -352,8 +353,9 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
                                    "probability": probability})
             reasons["accepted"] += min(len(kept), per_document)
         collected = len(candidates)
-        candidates = drop_plain(code, candidates, config, reasons)
         rng.shuffle(candidates)
+        # After the shuffle: a dropped sentence is replaced by the next one, the others stay chosen.
+        candidates = drop_plain(code, candidates, config, reasons)
         chosen = candidates[:quota]
         rows += [{
             "sentence": c["sentence"], "id": f"oos:{code}:{c['digest'][:24]}", "lang": OTHER,
