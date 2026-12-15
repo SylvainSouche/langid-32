@@ -147,6 +147,29 @@ thresholds.
 | | our A2 | 4.5 MB | 99.29 | 98.85 | 89.7 | – |
 | | our A1 | 2.4 MB | 98.39 | 97.15 | 85.4 | – |
 
+### Text in other languages (FLORES+, 2026-12-15)
+
+Does the tool stay silent when the text is in none of its languages? 189 FLORES+ devtest languages
+outside our 34, 200 sentences each (37,800 texts, revision `cc95975e3c0c`, GitHub run 49517905484).
+A text counts as rejected when the tool names none of the languages it shares with ours. Our models
+(B2-ft r10, A2 r11, A1 r7, int8) are read on the same languages. Mean over languages, in percent:
+
+| Languages read | Tool | Top label | Tuned thresholds | our B2 | our A2 | our A1 |
+|---:|---|---:|---:|---:|---:|---:|
+| 33 | polyglot-tagger per-token | 91.8 | 89.9 | **95.4** | 94.9 | 93.4 |
+| 33 | polyglot-tagger multi-label | 91.4 | 86.8 | **95.4** | 94.9 | 93.4 |
+| 24 | qanastek 51-languages | 77.8 | 75.4 | **96.1** | 95.5 | 94.7 |
+| 15 | papluca | 64.4 | 53.2 | **97.5** | 95.8 | 95.1 |
+| 15 | dinalzein | 63.7 | 62.5 | **97.5** | 95.8 | 95.1 |
+| 5 | Joshi-Aryan | 0.0 | 14.0 | **98.7** | 98.1 | 98.0 |
+
+Our weak spots are languages in scripts or spellings the models rarely saw: Meitei, Chakma and
+Arabic-script Kanuri (B2), Arabic-script Kanuri and Banjar (A1, A2), and Bosnian (B2 68.5, A1 55.5).
+Ten further files, spoken Arabic varieties and romanised Arabic, are left out of the means: every
+tool rejects 10% of them or less, which is expected since they are close to our `ar`.
+
+### Speed
+
 Speed, one GitHub runner (AMD EPYC 9V45, 4 vCPUs), texts per second, one text per call:
 
 | Tool | 1 thread | 4 threads | Processes, one per core* |

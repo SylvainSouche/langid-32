@@ -1,0 +1,190 @@
+name: Benchmark
+
+# Add a model or a test in config/benchmark/ and push: only the missing results are computed.
+# They are kept on the benchmark-results branch, with a table in its README.
+# Jobs pass scores to each other, never text. See evaluation/benchmark.py.
+
+on:
+  push:
+    branches-ignore: [benchmark-results, jql-queue]
+    paths:
+      - config/benchmark/**
+      - .github/workflows/benchmark.yml
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Only these models, separated by spaces (empty = all)"
+        default: ""
+      tests:
+        description: "Only these tests, separated by spaces (empty = all)"
+        default: ""
+      force:
+        description: "Compute again even if up to date"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A push during a run waits for it, then computes what is still missing.
+concurrency:
+  group: benchmark-${{ github.ref }}
+
+env:
+  RESULTS_BRANCH: benchmark-results
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  TRANSFORMERS_VERBOSITY: error
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      count: ${{ steps.plan.outputs.count }}
+      rows: ${{ steps.key.outputs.rows }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . numpy "pyarrow>=19,<20" huggingface_hub
+      - name: Fetch the existing results
+        run: |
+          mkdir results
+          if git ls-remote --exit-code --heads origin "$RESULTS_BRANCH"; then
+            git fetch -q --depth 1 origin "$RESULTS_BRANCH"
+            git archive FETCH_HEAD | tar -x -C results
+          fi
+      - id: plan
+        env:
+          MODELS: ${{ inputs.models }}
+          TESTS: ${{ inputs.tests }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        # The two inputs are lists separated by spaces.
+        run: |
+          read -ra only_models <<< "$MODELS"
+          read -ra only_tests <<< "$TESTS"
+          python evaluation/benchmark.py plan --results results --models "${only_models[@]}" --tests "${only_tests[@]}" ${FORCE:+"$FORCE"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+      - id: key
+        run: |
+          code=${{ hashFiles('src/langid32/training/training_data.py', 'src/langid32/evaluation/benchmark.py', 'config/langid32.toml') }}
+          echo "prefix=benchmark-rows-${code}-" >> "$GITHUB_OUTPUT"
+          echo "rows=benchmark-rows-${code}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.count != '0'
+        uses: actions/cache/restore@v4
+        with:
+          path: work/rows
+          key: ${{ steps.key.outputs.rows }}
+          restore-keys: ${{ steps.key.outputs.prefix }}
+      - id: prepare
+        if: steps.plan.outputs.count != '0'
+        # A test that cannot be prepared is reported by the finish job; the others go on.
+        continue-on-error: true
+        run: |
+          mkdir -p work/rows
+          touch work/rows/.keep
+          python evaluation/benchmark.py prepare
+      - if: steps.plan.outputs.count != '0'
+        uses: actions/cache/save@v4
+        with:
+          path: work/rows
+          key: ${{ steps.key.outputs.rows }}
+
+  score:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    name: ${{ matrix.job.model }} / ${{ matrix.job.unit }} (${{ matrix.job.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/rows
+          key: ${{ needs.plan.outputs.rows }}
+          fail-on-cache-miss: true
+      - run: python -m pip install -q -e . numpy "pyarrow>=19,<20" huggingface_hub torch transformers sentencepiece protobuf
+      - env:
+          HF_TOKEN: ${{ matrix.job.gated && secrets.HF_TOKEN || '' }}
+        run: >-
+          python evaluation/benchmark.py score --model "${{ matrix.job.model }}" --unit "${{ matrix.job.unit }}"
+          --shard ${{ matrix.job.shard }} --shards ${{ matrix.job.shards }} --out scores
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scores-${{ matrix.job.model }}--${{ matrix.job.unit }}--${{ matrix.job.shard }}
+          path: scores/
+          retention-days: 30
+          overwrite: true
+
+  finish:
+    needs: [plan, score]
+    # Also when some scoring jobs failed: the complete pairs are kept.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . numpy "pyarrow>=19,<20" huggingface_hub
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - if: needs.plan.outputs.count != '0'
+        uses: actions/cache/restore@v4
+        with:
+          path: work/rows
+          key: ${{ needs.plan.outputs.rows }}
+          fail-on-cache-miss: true
+      - if: needs.plan.outputs.count != '0'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: scores-*
+          path: shards
+          merge-multiple: true
+      - name: Compute the metrics and save them
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          mkdir -p shards
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git worktree remove --force results 2>/dev/null || true
+            if git ls-remote --exit-code --heads origin "$RESULTS_BRANCH"; then
+              git fetch -q --depth 1 origin "$RESULTS_BRANCH"
+              git worktree add -q --detach results FETCH_HEAD
+            else
+              git worktree add -q --detach --no-checkout results
+              git -C results checkout -q --orphan "new-results-$attempt"
+              git -C results rm -rqf --ignore-unmatch .   # start empty, without the code
+            fi
+            python evaluation/benchmark.py finish --results results --shards-dir shards
+            python evaluation/benchmark.py table --results results
+            git -C results add -A
+            if git -C results diff --cached --quiet; then break; fi
+            git -C results commit -q -m "Benchmark results for ${GITHUB_SHA::8}"
+            if git -C results push -q origin "HEAD:refs/heads/$RESULTS_BRANCH"; then break; fi
+            if [ "$attempt" = 5 ]; then echo "::error::could not push the results"; exit 1; fi
+          done
+          cat results/README.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail if a planned result is missing
+        run: python evaluation/benchmark.py check --results results

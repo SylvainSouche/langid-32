@@ -4,8 +4,16 @@ Scores our checkpoints and external tools on the same tests, with the same rules
 `evaluate_model.py` (test split and acceptance checks); the criteria are in the
 [evaluation policy](../docs/evaluation-policy.md). `native/` holds C++ speed benchmarks.
 
+## Benchmark against other models
+
+List a model in `config/benchmark/models.toml`, or a test in `config/benchmark/tests.toml`, and push.
+GitHub Actions computes only the missing results and writes them to the
+[`benchmark-results`](https://github.com/SylvainSouche/langid-32/tree/benchmark-results) branch.
+Changing an entry (for example its `revision`) recomputes that entry; changing its `about` text does not.
+
 | Script | Purpose |
 |---|---|
+| `benchmark.py` | Benchmark the registered models on the registered tests. |
 | `bench_onnx.py` | Speed and agreement of a byte-Transformer (B/B2) checkpoint under PyTorch, the NumPy runtime and ONNX Runtime (FP32, and int8 with ONNX Runtime's dynamic quantisation |
 | `build_targets.py` | Per-language acceptance targets from the best existing tool on the same test split. |
 | `compare_models.py` | Side-by-side comparison of our models and baseline tools on the same tests and metrics. |
