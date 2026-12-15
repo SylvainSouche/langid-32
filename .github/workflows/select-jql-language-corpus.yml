@@ -65,7 +65,7 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          from langid32.settings import load_config
+          from langid32.common.settings import load_config
           config=load_config()
           if not config["candidate"]["selection"].get("enabled"):
               raise SystemExit("Selection is disabled")
@@ -121,12 +121,12 @@ jobs:
       - name: Decrypt exact successful JQL scoring artifact
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
-        run: python scripts/checkpoint.py unpack --root stage --archive encrypted/jql-pruned-pool.bin
+        run: python ci/checkpoint.py unpack --root stage --archive encrypted/jql-pruned-pool.bin
       - name: Randomly select two pools and write one Parquet per language
         run: |
           set -euo pipefail
           mkdir -p selection-work/out
-          python scripts/select_jql_consensus.py \
+          python corpus/select_jql_consensus.py \
             --consensus stage/out/jql-consensus-pruned.parquet \
             --output-dir selection-work/out/languages \
             --config "$LANGID32_CONFIG" \
@@ -150,7 +150,7 @@ jobs:
       - name: Apply mandatory privacy post-treatment before export
         run: |
           set -euo pipefail
-          python scripts/post_treat_jql_corpus.py \
+          python corpus/post_treat_jql_corpus.py \
             --input-dir selection-work/out/languages \
             --output-dir selection-work/out/treated-languages \
             --exclude-ids-file config/privacy-manual-exclusions.json \
@@ -168,7 +168,7 @@ jobs:
       - name: Encrypt suppressed rows separately for curator review
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
-        run: python scripts/checkpoint.py pack --root suppressed-work --archive suppressed-rows.bin --key-env EXPORT_LANGID32_LEY --include suppressed
+        run: python ci/checkpoint.py pack --root suppressed-work --archive suppressed-rows.bin --key-env EXPORT_LANGID32_LEY --include suppressed
       - name: Upload encrypted suppressed rows
         uses: actions/upload-artifact@v4
         with:
@@ -179,7 +179,7 @@ jobs:
       - name: Encrypt export corpus with the independently managed export key
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
-        run: python scripts/checkpoint.py pack --root selection-work --archive selected-corpus.bin --key-env EXPORT_LANGID32_LEY
+        run: python ci/checkpoint.py pack --root selection-work --archive selected-corpus.bin --key-env EXPORT_LANGID32_LEY
       - name: Upload encrypted per-language corpus
         uses: actions/upload-artifact@v4
         with:

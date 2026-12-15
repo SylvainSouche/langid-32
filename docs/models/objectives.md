@@ -61,7 +61,7 @@ value is an ambition, and the target actually applied to a language (or pair) is
 v3 and v2, NLLB-218, fastText lid.176, CLD2, langid.py, Lingua), each with thresholds tuned
 on our validation split by the same rule as our models. "Noise" is the 95% half-width of
 that value, so sampling noise alone never fails a model. The values are in
-`config/targets-per-language.json`, built by `scripts/build_targets.py` from the frozen test
+`config/targets-per-language.json`, built by `evaluation/build_targets.py` from the frozen test
 split of round 2 (unchanged in round 3). Where the ambition is lower than the best tool, the
 ambition applies: matching the tools is the floor of "better", not the goal.
 

@@ -5,7 +5,7 @@ This is a focused review of the publisher documentation and associated literatur
 ## 1. TeMU-BSC Catalan CC0 sentences — constituent review
 
 Repository: https://github.com/TeMU-BSC/catalan_CC0_sentences  
-Acquisition code: `scripts/acquire_waiting_sources.py`, source group `catalan`  
+Acquisition code: `corpus/acquire_waiting_sources.py`, source group `catalan`  
 Measured evidence: waiting-source run [44241908630](https://github.com/SylvainSouche/langid-32/actions/runs/44241908630), artifact 14403758073.
 
 The current script selects exactly these 12 files. Counts below are the measured sampled candidates in the run manifest, not the source files' total sizes.

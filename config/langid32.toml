@@ -391,10 +391,15 @@ prediction_threshold = 0.5
 max_train_sentences_per_language = 0
 
 [training.stopping]
-# Stop when validation macro-F1 (at tuned thresholds) has not improved by min_delta
-# for `patience` epochs, or at the route's max_epochs. The best checkpoint is kept.
+# Stop when the watched validation measure has not improved for `patience` epochs, or at the
+# route's max_epochs. The best checkpoint (by that measure) is kept.
+#   metric = "validation_loss": masked binary cross-entropy on validation, threshold-free
+#            (since round 5); an epoch improves when the loss falls by loss_min_relative_delta.
+#   metric = "macro_f1": macro-F1 at re-tuned thresholds (rounds 1-4); improves by min_delta.
+metric = "validation_loss"
 patience = 3
 min_delta = 0.001
+loss_min_relative_delta = 0.002
 
 [training.mixing]
 # Training mixes are regenerated every epoch from training sentences only.
@@ -445,6 +450,60 @@ config = "config/out-of-scope.toml"
 # At most this many out-of-scope training rows per epoch, drawn afresh each epoch (round 3:
 # about 390,000 are available; round 2 trained on all of its 136,000 every epoch).
 max_rows_per_epoch = 160000
+# How the model represents "other" (round-5 experiment; the reported scores are always the
+# 34 languages plus "other"):
+#   "single": one trained "other" output (rounds 1-4);
+#   "none":   no "other" output; out-of-scope rows train every in-scope output to 0, and
+#             other = 1 - the highest in-scope score;
+#   "groups": one output per group of out-of-scope languages (below), other = the highest group.
+output = "single"
+
+# Groups for output = "groups". Neighbours go to the group of the first in-scope language in their `near` list;
+# distant languages to the group of their script (anything else: "distant-other-script").
+[training.out_of_scope.groups.near]
+de = "west-germanic"
+nl = "west-germanic"
+en = "west-germanic"
+da = "nordic"
+nb = "nordic"
+nn = "nordic"
+sv = "nordic"
+is = "nordic"
+es = "ibero-romance"
+pt = "ibero-romance"
+ca = "ibero-romance"
+fr = "romance-other"
+it = "romance-other"
+ro = "romance-other"
+hr = "south-slavic-west"
+sl = "south-slavic-west"
+bg = "slavic-cyrillic"
+ru = "slavic-cyrillic"
+cs = "west-slavic"
+sk = "west-slavic"
+pl = "west-slavic"
+fi = "finnic"
+et = "finnic"
+lv = "baltic"
+lt = "baltic"
+tr = "turkic"
+ar = "semitic"
+mt = "semitic"
+ga = "celtic"
+el = "greek"
+zh = "sinitic"
+ja = "sinitic"
+ko = "sinitic"
+
+[training.out_of_scope.groups.script]
+Latn = "distant-latin"
+Cyrl = "distant-cyrillic"
+Arab = "distant-arabic"
+Deva = "distant-brahmic"
+Beng = "distant-brahmic"
+Guru = "distant-brahmic"
+Gujr = "distant-brahmic"
+Orya = "distant-brahmic"
 
 [training.augmentation]
 # Teach what is not language evidence (docs/training-pipeline.md):

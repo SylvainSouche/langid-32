@@ -5,7 +5,7 @@ name: Export sentence provenance
 # re-encrypts it with the curator-held EXPORT_LANGID32_LEY for local download.
 #
 # Locally:  gh run download <run-id> -n langid-32-provenance-encrypted
-#           python scripts/checkpoint.py unpack --archive provenance.bin --key-env EXPORT_LANGID32_LEY --root provenance
+#           python ci/checkpoint.py unpack --archive provenance.bin --key-env EXPORT_LANGID32_LEY --root provenance
 
 on:
   workflow_dispatch:
@@ -48,7 +48,7 @@ jobs:
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: |
-          python scripts/checkpoint.py unpack --archive checkpoint/candidate.bin --root candidate-work
+          python ci/checkpoint.py unpack --archive checkpoint/candidate.bin --root candidate-work
           rm -f checkpoint/candidate.bin
           ls -la candidate-work/out/candidate
       - name: Extract provenance
@@ -56,13 +56,13 @@ jobs:
           PYTHONPATH: src
           LANGUAGES: ${{ inputs.languages }}
         run: |
-          python scripts/export_provenance.py --records candidate-work/out/candidate/records.jsonl \
+          python corpus/export_provenance.py --records candidate-work/out/candidate/records.jsonl \
             --output provenance-work/out/provenance.parquet ${LANGUAGES:+--languages $LANGUAGES}
           rm -rf candidate-work
       - name: Re-encrypt with the export key
         env:
           EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
-        run: python scripts/checkpoint.py pack --root provenance-work --archive provenance.bin --key-env EXPORT_LANGID32_LEY --include out
+        run: python ci/checkpoint.py pack --root provenance-work --archive provenance.bin --key-env EXPORT_LANGID32_LEY --include out
       - uses: actions/upload-artifact@v4
         with:
           name: langid-32-provenance-encrypted

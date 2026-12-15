@@ -51,7 +51,7 @@ Best tool = best value among the seven tools, either reading ([landscape](landsc
 | Training time | 7 epochs × 20 min | 6 × 14 min | 10 × 60 min | — | — | — |
 
 The parameter counts of the fastText models are estimates from file sizes (32-bit floats).
-CPU timings of our models: `scripts/time_models.py`, 20,000 test texts, batches of 512, PyTorch
+CPU timings of our models: `evaluation/time_models.py`, 20,000 test texts, batches of 512, PyTorch
 2.15 on one thread (Mac and native Windows). The GPU figures time the scoring of the whole test
 split (longer mixes included, features still built on the CPU, every batch copied to the GPU),
 so they are not comparable with the CPU figures. A1 and A2 spend 94% and 99% of their time

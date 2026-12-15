@@ -15,6 +15,8 @@ runs without a deep learning framework, under the MIT licence.
 | [Landscape](landscape.md) | The existing identifiers: coverage, method, licence, what they need to run and what they achieve on our 34 languages |
 | [Results](results.md) | Our three models against those tools, on accuracy and on resources, round by round |
 | [Routes](routes.md) | The three models (A1, A2, B): design, training, the literature and precursor models they follow, and where they diverge |
+| [History](history.md) | Every training run from round 1 to round 7: what changed, why, and what it gave |
+| [Synthesis](synthesis.md) | Rounds 1 to 13 in one page, the candidates, and what to publish |
 | [Evolution](evolution.md) | Making them lighter: no PyTorch, quantisation, pruning, distillation, and the evaluation still to add |
 | [References](references.md) | Bibliography |
 

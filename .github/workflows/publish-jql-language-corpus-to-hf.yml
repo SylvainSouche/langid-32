@@ -94,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s encrypted/selected-corpus.bin
-          python scripts/checkpoint.py unpack --root stage --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_LEY
+          python ci/checkpoint.py unpack --root stage --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_LEY
           python - <<'PY'
           import hashlib, json
           from pathlib import Path

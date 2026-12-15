@@ -18,7 +18,7 @@ This note records a direct schema/provenance inspection of the completed GitHub 
 
 ### Waiting-source rows
 
-The candidate rows emitted by `scripts/acquire_waiting_sources.py` contain only `text`, `language`, `source` and `group_id`. This applies to the Catalan, Icelandic, Norwegian, Korean, Arabic and FineWeb2 waiting-source members. The global merge requires the seven non-empty fields `text`, `language`, `source`, `source_release`, `group_id`, `licence_id` and `text_origin`; it also needs retained provenance for auditability.
+The candidate rows emitted by `corpus/acquire_waiting_sources.py` contain only `text`, `language`, `source` and `group_id`. This applies to the Catalan, Icelandic, Norwegian, Korean, Arabic and FineWeb2 waiting-source members. The global merge requires the seven non-empty fields `text`, `language`, `source`, `source_release`, `group_id`, `licence_id` and `text_origin`; it also needs retained provenance for auditability.
 
 Do not fix this by assigning a generic permissive licence or inventing source-document URLs. The correct repair is to change acquisition so each row carries, where available:
 
@@ -57,7 +57,7 @@ The global merge now implements the current pool policy:
 - 20,000-record core per language, split 80/10/10; a separate 10,000-record reserve per language, excluded from every group used in core and emitted without a train/validation/test split.
 - Internal provenance sidecar counts explicit rights statuses; missing source-specific statuses receive a conservative hold/review status.
 
-The builder `scripts/build_multisource_candidate.py` prepares current source artifacts, filters superseded DGT/Tatoeba rows from historical v5, normalizes component/config/file suffixes to dataset-level source families for quota accounting, and unifies Catalan-DPO `messages`/`chosen` records by their common dataset-row ID. Builder normalization tests and merge tests pass in CI. The candidate build itself has **not** yet been run.
+The builder `corpus/build_multisource_candidate.py` prepares current source artifacts, filters superseded DGT/Tatoeba rows from historical v5, normalizes component/config/file suffixes to dataset-level source families for quota accounting, and unifies Catalan-DPO `messages`/`chosen` records by their common dataset-row ID. Builder normalization tests and merge tests pass in CI. The candidate build itself has **not** yet been run.
 
 The repository is public. GitHub allows users with repository read access to download Actions artifacts; previous workflows uploaded text-bearing candidate artifacts. Workflows have now been changed to upload metadata manifests only. See [public repository artifact policy](public-repository-artifact-policy.md). Do not upload another text-bearing artifact from this repository.
 
