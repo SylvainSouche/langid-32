@@ -1,7 +1,7 @@
 # langid-32 operational configuration
 
 The only numeric policy source is [`config/langid32.toml`](../config/langid32.toml).
-Scripts load it through `langid32.settings`; workflows must not duplicate
+Scripts load it through `langid32.common.settings`; workflows must not duplicate
 acquisition, corpus-size, source-balance, split, or JQL policy values.
 
 ## Override precedence

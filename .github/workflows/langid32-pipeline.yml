@@ -36,14 +36,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: config-path
-        run: python3 scripts/resolve_pipeline_config.py
+        run: python3 ci/resolve_pipeline_config.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - id: runtime
         env:
           LANGID32_CONFIG: ${{ steps.config-path.outputs.config_path }}
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Fail-closed preflight before any acquisition
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,7 +51,7 @@ jobs:
           LANGID32_CONFIG: ${{ steps.config-path.outputs.config_path }}
         run: |
           python3 -c 'import os,sys; k=os.environ.get("LANGID32_CHECKPOINT_KEY",""); sys.exit(0 if len(k)>=32 else "LANGID32_CHECKPOINT_KEY is missing or shorter than 32 characters")'
-          python3 scripts/validate_pipeline_trigger.py
+          python3 ci/validate_pipeline_trigger.py
       - name: Preserve preflight manifest
         uses: actions/upload-artifact@v4
         with:
@@ -71,10 +71,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: runtime
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Enforce shared six-hour workflow budget
         run: >-
-          python3 scripts/check_runtime_budget.py
+          python3 ci/check_runtime_budget.py
           --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
           --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
           --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
@@ -88,13 +88,13 @@ jobs:
       - run: python -m pip install -e . -r requirements-corpus.txt cryptography
       - name: Acquire Common Voice HF text
         id: acquire
-        run: python stages/01-acquisition/run.py --target common-voice
+        run: python corpus/stages/01-acquisition/run.py --target common-voice
       - name: Encrypt successful Common Voice checkpoint
         id: checkpoint
         if: steps.acquire.outcome == 'success'
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --archive checkpoint.bin
+        run: python ci/checkpoint.py pack --archive checkpoint.bin
       - uses: actions/upload-artifact@v4
         if: steps.acquire.outcome == 'success' && steps.checkpoint.outcome == 'success'
         with:
@@ -197,10 +197,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: runtime
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Enforce shared six-hour workflow budget
         run: >-
-          python3 scripts/check_runtime_budget.py
+          python3 ci/check_runtime_budget.py
           --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
           --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
           --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
@@ -216,13 +216,13 @@ jobs:
         id: acquire
         env:
           LANGID32_ACQUISITION_STARTED_EPOCH: "${{ needs.config.outputs.acquisition_started_epoch }}"
-        run: python stages/01-acquisition/run.py --target "${{ matrix.target }}" ${{ matrix.config && format('--config {0}', matrix.config) || '' }}
+        run: python corpus/stages/01-acquisition/run.py --target "${{ matrix.target }}" ${{ matrix.config && format('--config {0}', matrix.config) || '' }}
       - name: Encrypt successful acquisition checkpoint
         id: checkpoint
         if: always() && steps.acquire.outcome != 'skipped'
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --archive checkpoint.bin
+        run: python ci/checkpoint.py pack --archive checkpoint.bin
       - uses: actions/upload-artifact@v4
         if: steps.acquire.outcome == 'success' && steps.checkpoint.outcome == 'success'
         with:
@@ -242,10 +242,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: runtime
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Enforce shared six-hour workflow budget
         run: >-
-          python3 scripts/check_runtime_budget.py
+          python3 ci/check_runtime_budget.py
           --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
           --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
           --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
@@ -259,13 +259,13 @@ jobs:
       - run: python -m pip install -e . -r requirements-corpus.txt requests pyarrow cryptography
       - name: Acquire Leipzig News and Wikipedia afresh
         id: acquire
-        run: python stages/01-acquisition/run.py --target leipzig
+        run: python corpus/stages/01-acquisition/run.py --target leipzig
       - name: Encrypt successful acquisition checkpoint
         id: checkpoint
         if: steps.acquire.outcome == 'success'
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --archive checkpoint.bin
+        run: python ci/checkpoint.py pack --archive checkpoint.bin
       - uses: actions/upload-artifact@v4
         if: steps.acquire.outcome == 'success' && steps.checkpoint.outcome == 'success'
         with:
@@ -285,10 +285,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: runtime
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Enforce shared six-hour workflow budget
         run: >-
-          python3 scripts/check_runtime_budget.py
+          python3 ci/check_runtime_budget.py
           --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
           --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
           --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
@@ -302,13 +302,13 @@ jobs:
       - run: python -m pip install -e . -r requirements-corpus.txt cryptography
       - name: Acquire Tatoeba CC0 export afresh
         id: acquire
-        run: python stages/01-acquisition/run.py --target tatoeba
+        run: python corpus/stages/01-acquisition/run.py --target tatoeba
       - name: Encrypt successful acquisition checkpoint
         id: checkpoint
         if: steps.acquire.outcome == 'success'
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --archive checkpoint.bin
+        run: python ci/checkpoint.py pack --archive checkpoint.bin
       - uses: actions/upload-artifact@v4
         if: steps.acquire.outcome == 'success' && steps.checkpoint.outcome == 'success'
         with:
@@ -328,10 +328,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: runtime
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Enforce shared six-hour workflow budget
         run: >-
-          python3 scripts/check_runtime_budget.py
+          python3 ci/check_runtime_budget.py
           --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
           --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
           --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
@@ -345,13 +345,13 @@ jobs:
       - run: python -m pip install -e . -r requirements-corpus.txt cryptography
       - name: Acquire DGT-TM 2021 volumes afresh
         id: acquire
-        run: python stages/01-acquisition/run.py --target dgt
+        run: python corpus/stages/01-acquisition/run.py --target dgt
       - name: Encrypt successful acquisition checkpoint
         id: checkpoint
         if: steps.acquire.outcome == 'success'
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --archive checkpoint.bin
+        run: python ci/checkpoint.py pack --archive checkpoint.bin
       - uses: actions/upload-artifact@v4
         if: steps.acquire.outcome == 'success' && steps.checkpoint.outcome == 'success'
         with:
@@ -371,10 +371,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: runtime
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Enforce shared six-hour workflow budget
         run: >-
-          python3 scripts/check_runtime_budget.py
+          python3 ci/check_runtime_budget.py
           --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
           --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
           --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
@@ -405,12 +405,12 @@ jobs:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
         run: |
           find checkpoints -name checkpoint.bin -print0 | while IFS= read -r -d '' f; do
-            python scripts/checkpoint.py unpack --archive "$f"
+            python ci/checkpoint.py unpack --archive "$f"
           done
       - name: Build candidate corpus
         env:
           PYTHONPATH: src
-        run: python stages/02-candidate/run.py
+        run: python corpus/stages/02-candidate/run.py
       - name: Report candidate workspace size
         if: always()
         run: |
@@ -421,7 +421,7 @@ jobs:
       - name: Encrypt candidate checkpoint (JQL inputs and candidate provenance only)
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --include out --archive candidate.bin
+        run: python ci/checkpoint.py pack --include out --archive candidate.bin
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-checkpoint
@@ -440,10 +440,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: runtime
-        run: python3 scripts/emit_runtime_config.py
+        run: python3 ci/emit_runtime_config.py
       - name: Enforce shared six-hour workflow budget
         run: >-
-          python3 scripts/check_runtime_budget.py
+          python3 ci/check_runtime_budget.py
           --started-epoch "${{ needs.config.outputs.acquisition_started_epoch }}"
           --budget-minutes "${{ needs.config.outputs.acquisition_global_budget_minutes }}"
           --safety-margin-minutes "${{ needs.config.outputs.acquisition_safety_margin_minutes }}"
@@ -462,12 +462,12 @@ jobs:
       - name: Restore candidate checkpoint
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py unpack --archive checkpoint/candidate.bin
-      - run: python stages/03-jql/run.py
+        run: python ci/checkpoint.py unpack --archive checkpoint/candidate.bin
+      - run: python corpus/stages/03-jql/run.py
       - name: Encrypt final assessment
         env:
           LANGID32_CHECKPOINT_KEY: "${{ secrets.LANGID32_CHECKPOINT_KEY }}"
-        run: python scripts/checkpoint.py pack --archive final.bin
+        run: python ci/checkpoint.py pack --archive final.bin
       - uses: actions/upload-artifact@v4
         with:
           name: langid-32-jql-assessment-full-encrypted

@@ -54,11 +54,11 @@ jobs:
           set -euo pipefail
           cap=()
           if [ "${TARGET_CAP:-0}" != "0" ]; then cap=(--target "$TARGET_CAP"); fi
-          python scripts/acquire_out_of_scope.py acquire --chunk "$CHUNK" --out out/oos --allow-failures "${cap[@]}"
+          python corpus/acquire_out_of_scope.py acquire --chunk "$CHUNK" --out out/oos --allow-failures "${cap[@]}"
       - name: Encrypt chunk
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
-        run: python scripts/checkpoint.py pack --archive chunk.bin --include out
+        run: python ci/checkpoint.py pack --archive chunk.bin --include out
       - id: name
         run: echo "suffix=$(echo '${{ matrix.chunk }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
@@ -96,9 +96,9 @@ jobs:
           for archive in encrypted/*/chunk.bin; do
             dir="chunks/$(basename "$(dirname "$archive")")"
             mkdir -p "$dir"
-            python scripts/checkpoint.py unpack --root "$dir" --archive "$archive"
+            python ci/checkpoint.py unpack --root "$dir" --archive "$archive"
           done
-          python scripts/acquire_out_of_scope.py assemble --inputs chunks/*/out/oos --out hf-publish/out_of_scope --allow-missing
+          python corpus/acquire_out_of_scope.py assemble --inputs chunks/*/out/oos --out hf-publish/out_of_scope --allow-missing
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
           m = json.load(open("hf-publish/out_of_scope/out-of-scope-manifest.json"))
@@ -115,7 +115,7 @@ jobs:
           python - <<'PY'
           import pyarrow.parquet as pq
           from pathlib import Path
-          from langid32.privacy import screen_text
+          from langid32.corpus.privacy import screen_text
           bad = 0
           for path in Path("hf-publish/out_of_scope").glob("*.parquet"):
               for text in pq.read_table(path, columns=["sentence"]).column("sentence").to_pylist():

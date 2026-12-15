@@ -8,8 +8,8 @@ This historical workflow builds a private working sample from the current merged
 
 - `out/jql-assessment-34k.parquet`: columns `id`, `lang`, `sentence`, `source`, `source-variant`.
 - `out/jql-assessment-34k-summary.json`: exact per-language and source/variant counts.
-- `scripts/sample_jql_assessment.py`: deterministic source-balanced sample builder.
-- `scripts/score_jql_parquet.py`: JQL scorer; output CSV columns are `id`, `language`, `ratings`.
+- `corpus/sample_jql_assessment.py`: deterministic source-balanced sample builder.
+- `corpus/score_jql_parquet.py`: JQL scorer; output CSV columns are `id`, `language`, `ratings`.
 
 Sampling is deterministic. It balances source families first and source variants within each family, then selects by a SHA-256 rank within each bucket. If any language has fewer than 1,000 eligible rows, the build fails rather than silently producing an undersized file.
 
@@ -19,7 +19,7 @@ After the normal candidate build has produced its private `records.jsonl`:
 
 ```sh
 python -m pip install pyarrow
-python scripts/sample_jql_assessment.py \
+python corpus/sample_jql_assessment.py \
   --input out/candidate/records.jsonl \
   --output out/jql-assessment-34k.parquet \
   --summary out/jql-assessment-34k-summary.json \
@@ -42,7 +42,7 @@ On Apple Silicon, the regular PyTorch wheel includes MPS support. On Windows/Lin
 ## Run all three JQL-Edu heads
 
 ```sh
-python scripts/score_jql_parquet.py \
+python corpus/score_jql_parquet.py \
   --input out/jql-assessment-34k.parquet \
   --output out/jql-assessment-34k-ratings.csv \
   --device auto \

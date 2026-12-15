@@ -24,6 +24,9 @@ concurrency:
   group: jql-full-assessment-global
   cancel-in-progress: false
 
+env:
+  QUEUE_BRANCH: jql-queue   # live queue state; kept off main
+
 jobs:
   prepare:
     if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
@@ -164,7 +167,7 @@ jobs:
           PY
       - id: config
         name: Read authoritative JQL shard configuration
-        run: python scripts/emit_jql_matrix.py
+        run: python ci/emit_jql_matrix.py
       - name: Download and decrypt full assessment from the exact source run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -179,19 +182,19 @@ jobs:
           gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir source
           archive="$(find source -type f -name final.bin -print -quit)"
           test -n "$archive"
-          python scripts/checkpoint.py unpack --root stage --archive "$archive"
+          python ci/checkpoint.py unpack --root stage --archive "$archive"
           test -s stage/out/jql-assessment-full.parquet
           cp stage/out/jql-assessment-full.parquet jql-work/out/jql-assessment-full.parquet
-          python scripts/split_jql_parquet.py \
+          python corpus/split_jql_parquet.py \
             --input jql-work/out/jql-assessment-full.parquet \
             --output-dir jql-work/out/jql-shards \
             --batch-rows "$JQL_SHARD_BATCH_ROWS" \
             --shards "$JQL_LOGICAL_SHARDS" \
             --config "$LANGID32_CONFIG"
-          python scripts/check_sentence_boundaries.py \
+          python corpus/check_sentence_boundaries.py \
             --input jql-work/out/jql-assessment-full.parquet \
             --output quality/sentence-boundary-flags.csv
-          python scripts/checkpoint.py pack --root jql-work --archive jql-shards.bin
+          python ci/checkpoint.py pack --root jql-work --archive jql-shards.bin
       - name: Upload encrypted assessment and shards
         uses: actions/upload-artifact@v4
         with:
@@ -228,7 +231,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           LANGID32_CONFIG: ${{ needs.prepare.outputs.config_path }}
-        run: python scripts/jql_queue_worker.py --init --config "$LANGID32_CONFIG"
+        run: python ci/jql_queue_worker.py --init --config "$LANGID32_CONFIG"
 
   supervise:
     needs: [prepare, initialize]
@@ -246,7 +249,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           EXPECTED_SHARDS: ${{ needs.prepare.outputs.logical_shards }}
           SUPERVISOR_TIMEOUT_MINUTES: ${{ needs.prepare.outputs.work_budget_minutes }}
-        run: python scripts/jql_supervisor.py
+        run: python ci/jql_supervisor.py
 
   score:
     needs: [prepare, initialize]
@@ -311,7 +314,7 @@ jobs:
           RESERVED_WATCHDOG_START: ${{ needs.prepare.outputs.reserved_watchdog_start }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/jql-shard-queue.json?ref=main" \
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/jql-shard-queue.json?ref=$QUEUE_BRANCH" \
             | jq -r '.content' | base64 -d > jql-queue-peek.json
           python3 - <<'PY'
           import json, os, time
@@ -391,13 +394,13 @@ jobs:
         if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
-        run: python scripts/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
+        run: python ci/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
       - name: Claim FIFO batches and score each batch with one model initialization
         if: ${{ steps.cpu.outputs.has_bf16 == 'true' && (steps.queue_peek.outputs.has_work == 'true' || fromJSON(env.BENCHMARK_REPLICA) >= fromJSON(needs.prepare.outputs.reserved_watchdog_start)) }}
         env:
           JQL_JOB_STARTED_EPOCH: ${{ steps.job_clock.outputs.started_epoch }}
         run: |
-          python scripts/jql_queue_worker.py \
+          python ci/jql_queue_worker.py \
             --shards-dir jql-work/out/jql-shards \
             --output-dir jql-worker-results \
             --config "$LANGID32_CONFIG" \
@@ -466,7 +469,7 @@ jobs:
           EXPECTED_SHARDS: ${{ needs.prepare.outputs.logical_shards }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/jql-shard-queue.json?ref=main" \
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/jql-shard-queue.json?ref=$QUEUE_BRANCH" \
             | jq -r '.content' | base64 -d > jql-queue.json
           python - <<'PY'
           import json, os
@@ -525,7 +528,7 @@ jobs:
       - name: Restore assessment and validate complete three-judge coverage
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
-        run: python scripts/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
+        run: python ci/checkpoint.py unpack --root jql-work --archive encrypted/jql-shards.bin
       - name: Normalize, calculate consensus and prune the global bottom quarter
         env:
           LANGID32_SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
@@ -533,7 +536,7 @@ jobs:
           JQL_EXPECTED_SHARDS: ${{ needs.prepare.outputs.logical_shards }}
         run: |
           mkdir -p results result-work/out
-          python scripts/merge_jql_ratings.py \
+          python corpus/merge_jql_ratings.py \
             --input jql-work/out/jql-assessment-full.parquet \
             --ratings-dir ratings \
             --quality quality/sentence-boundary-flags.csv \
@@ -551,7 +554,7 @@ jobs:
       - name: Encrypt full and pruned JQL outputs
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
-        run: python scripts/checkpoint.py pack --root result-work --archive jql-pruned-pool.bin
+        run: python ci/checkpoint.py pack --root result-work --archive jql-pruned-pool.bin
       - name: Upload encrypted full and pruned JQL outputs
         uses: actions/upload-artifact@v4
         with:

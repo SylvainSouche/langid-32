@@ -2,8 +2,8 @@ name: CI
 
 on:
   push:
-    paths-ignore:
-      - ".github/jql-shard-queue.json"
+    branches-ignore:
+      - jql-queue
   pull_request:
   workflow_dispatch:
 
@@ -29,6 +29,6 @@ jobs:
           curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz | tar -xz -C /tmp actionlint
           /tmp/actionlint .github/workflows/*.yml
       - name: Compile pipeline scripts
-        run: python -m compileall -q scripts stages src
+        run: python -m compileall -q corpus training evaluation ci src
       - name: Run tests
         run: python -m pytest -q

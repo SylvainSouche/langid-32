@@ -63,7 +63,7 @@ jobs:
 
       - name: Run full-corpus PII scanner
         run: |
-          python scripts/pii_scan.py scan-input --out pii_hits.csv
+          python corpus/pii_scan.py scan-input --out pii_hits.csv
           python - <<'PY'
           import csv
           from collections import Counter

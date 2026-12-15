@@ -71,7 +71,7 @@ jobs:
           # The out-of-scope set, when published, adds the 35th presence column "other".
           oos=()
           if [ -f hf-dataset/out_of_scope/out-of-scope-manifest.json ]; then oos=(--out-of-scope-dir hf-dataset/out_of_scope); fi
-          python scripts/prepare_training_dataset.py \
+          python training/prepare_training_dataset.py \
             --input-dir hf-dataset/data \
             --output-dir training-data \
             --config "$LANGID32_CONFIG" "${oos[@]}"
@@ -84,7 +84,7 @@ jobs:
       - name: Score each route on the frozen test split against the acceptance targets
         run: |
           for route in a1 a2 b; do
-            python scripts/evaluate_model.py --checkpoint "runs/$route/best.pt" --data training-data \
+            python evaluation/evaluate_model.py --checkpoint "runs/$route/best.pt" --data training-data \
               --output "runs/$route/test-report" --config "$LANGID32_CONFIG"
             cat "runs/$route/test-report.md" >> "$GITHUB_STEP_SUMMARY"
           done
@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
           mkdir -p stage/out/models
           cp -a runs/. stage/out/models/
-          python scripts/checkpoint.py pack --root stage --archive trained-models.bin --key-env EXPORT_LANGID32_LEY --include out
+          python ci/checkpoint.py pack --root stage --archive trained-models.bin --key-env EXPORT_LANGID32_LEY --include out
       - name: Upload encrypted model checkpoints and metadata-only reports
         uses: actions/upload-artifact@v4
         with:

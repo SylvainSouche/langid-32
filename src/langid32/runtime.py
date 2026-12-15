@@ -251,7 +251,7 @@ _ROUTES = {"a1": _A1, "a2": _A2, "b": _B, "b2": _B}
 # Decisions ------------------------------------------------------------------------------------
 
 def split_clusters(raw: np.ndarray, hyper: dict, cluster_thresholds, lean_cutoffs: dict):
-    """Outputs -> (outputs with member scores, cluster presence). See langid32.clusters.split."""
+    """Outputs -> (outputs with member scores, cluster presence). See langid32.training.clusters.split."""
     clusters = hyper.get("clusters") or []
     if not clusters:
         return raw, np.zeros((len(raw), 0), dtype=np.float32)

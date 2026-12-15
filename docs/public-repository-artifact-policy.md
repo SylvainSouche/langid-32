@@ -23,7 +23,7 @@ Metadata-only artifacts may be uploaded in plaintext. This includes hashes, coun
 
 The later `docs/pipeline-contract.md` defines a specific exception for the staged corpus and JQL workflows. The repository remains public, so every Actions artifact is still publicly downloadable. Text-bearing data is therefore allowed in a new staged-pipeline artifact **only as authenticated ciphertext**:
 
-- `scripts/checkpoint.py` packages the `input/` and `out/` working trees and encrypts the archive in 64 MiB chunks with AES-256-GCM.
+- `ci/checkpoint.py` packages the `input/` and `out/` working trees and encrypts the archive in 64 MiB chunks with AES-256-GCM.
 - The AES key is derived from the GitHub Actions secret `LANGID32_CHECKPOINT_KEY` using SHA-256. The secret is not committed, printed, written into a manifest or uploaded. It must be a high-entropy random value of at least 32 characters; the workflow checks the minimum length before acquisition.
 - Text-bearing acquisition, candidate, full JQL assessment, shard and pruned-pool artifacts are uploaded only as encrypted checkpoint files. No plaintext sentence JSONL, text-bearing Parquet, source archive or decrypted checkpoint is uploaded.
 - Plaintext source/candidate/assessment workspaces are removed by `if: always()` cleanup steps after artifact upload on ordinary success/failure paths. The waiting-source Hugging Face cache is kept inside the workspace and removed by the same cleanup. Scoring model weights may remain in the job-local cache because they are not corpus text. A hard runner cancellation/timeout can interrupt cleanup; GitHub-hosted runner disposal is then the final cleanup boundary.

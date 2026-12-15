@@ -10,7 +10,7 @@ refuses an unfiltered directory.
 
     python -m pip install -e ".[train]"
     hf download SylvainSouche/langid-32 --repo-type dataset --include "data/*" --local-dir hf-dataset
-    python scripts/prepare_training_dataset.py --input-dir hf-dataset/data --output-dir runs/training-data
+    python training/prepare_training_dataset.py --input-dir hf-dataset/data --output-dir runs/training-data
 
 The builder assigns source-document groups to train, validation or test (80/10/10), then
 writes five Parquets:
@@ -55,9 +55,9 @@ identified as its document's language by GlotLID, which drops English or other i
 sentences embedded in those pages. Per language: 4,000 sentences for neighbours, 1,000 for
 distant languages, 1,000 for held-out ones, at most three per document.
 
-    python scripts/acquire_out_of_scope.py acquire --out work/oos      # or --chunk i/n
-    python scripts/acquire_out_of_scope.py assemble --inputs work/oos --out hf-dataset/out_of_scope
-    python scripts/prepare_training_dataset.py --input-dir hf-dataset/data \
+    python corpus/acquire_out_of_scope.py acquire --out work/oos      # or --chunk i/n
+    python corpus/acquire_out_of_scope.py assemble --inputs work/oos --out hf-dataset/out_of_scope
+    python training/prepare_training_dataset.py --input-dir hf-dataset/data \
         --out-of-scope-dir hf-dataset/out_of_scope --output-dir runs/training-data
 
 ## Multi-label target
@@ -88,9 +88,9 @@ by 0.001 for three epochs. `best.pt` holds the best epoch with its thresholds;
 
 ## Stage 3 — evaluate
 
-    python scripts/evaluate_model.py --checkpoint runs/a1/best.pt --data runs/training-data --output runs/a1/test-report
-    python scripts/eval_wikipedia.py --checkpoints runs/*/best.pt --corpus-dir hf-dataset/data --output runs/wikipedia
-    python scripts/eval_flores.py --checkpoints runs/*/best.pt --corpus-dir hf-dataset/data --output runs/flores
+    python evaluation/evaluate_model.py --checkpoint runs/a1/best.pt --data runs/training-data --output runs/a1/test-report
+    python evaluation/eval_wikipedia.py --checkpoints runs/*/best.pt --corpus-dir hf-dataset/data --output runs/wikipedia
+    python evaluation/eval_flores.py --checkpoints runs/*/best.pt --corpus-dir hf-dataset/data --output runs/flores
 
 `evaluate_model.py` scores the frozen test split and checks every acceptance target.
 The two out-of-corpus scripts report detection for the 34 languages and rejection for

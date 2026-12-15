@@ -22,7 +22,7 @@ the size and speed plan [evolution](evolution.md).
   called hr. The rule is chosen on validation and is the same for every model.
 - **Sizes.**
   - FP32 size = parameters × 4 bytes.
-  - int8 size = int8 weights plus FP16 scales, measured with `scripts/quantize_checkpoint.py`.
+  - int8 size = int8 weights plus FP16 scales, measured with `training/quantize_checkpoint.py`.
 - **Where models were trained.**
   - Mac (Apple M3, MPS): A1 and A2.
   - pampam (RTX, CUDA, bf16 from round 4): the B routes.

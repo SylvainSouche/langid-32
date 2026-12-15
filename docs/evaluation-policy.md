@@ -109,7 +109,7 @@ threshold gives the best detection rate allowed by the false-positive budget.
 
 1. **Wikipedia article "Wikipedia"**, in the 34 languages and 21 out-of-scope ones,
    fetched through the MediaWiki API at a recorded revision
-   (`scripts/eval_wikipedia.py`). Out-of-scope languages are chosen to probe
+   (`evaluation/eval_wikipedia.py`). Out-of-scope languages are chosen to probe
    - close relatives of in-scope languages: Galician, Occitan, Luxembourgish,
      Afrikaans, Faroese, Bosnian, Serbian, Macedonian, Ukrainian, Belarusian,
      Scottish Gaelic, Welsh, Cantonese;
@@ -119,7 +119,7 @@ threshold gives the best detection rate allowed by the false-positive budget.
 
    Sentences that also occur in the training corpus are removed (the corpus contains
    Leipzig Wikipedia text). Sentences and paragraphs are both scored.
-2. **FLORES+ devtest** (`scripts/eval_flores.py`): the same 1,012 sentences in every
+2. **FLORES+ devtest** (`evaluation/eval_flores.py`): the same 1,012 sentences in every
    language, which makes languages directly comparable. The dataset is gated: accept its
    terms once on Hugging Face before running.
 
@@ -167,13 +167,13 @@ table.jsonl`, then rerun the usual commands with `LANGID32_CLD3_TABLE=<table>`. 
 scored that way on a Windows 10 machine under Cygwin. Its throughput is not taken from
 that machine: CLD3's C++ sources are compiled on the reference Mac and timed directly
 (`tools/bench/`), and the per-text cost of a Python binding and of our wrapper, measured for
-CLD2, is added. `scripts/speed_probe.py` (tools through Python) and `tools/bench` (pure C++)
-time the same texts on several machines; `scripts/time_models.py` does the same for our
+CLD2, is added. `evaluation/speed_probe.py` (tools through Python) and `tools/bench` (pure C++)
+time the same texts on several machines; `evaluation/time_models.py` does the same for our
 checkpoints on CPU.
 
-    .venv/bin/python scripts/tune_baseline_thresholds.py
-    .venv/bin/python scripts/evaluate_model.py --checkpoint baseline:glotlid-v4 --data runs/training-data --output runs/baselines/glotlid-v4/test-report
-    .venv/bin/python scripts/compare_models.py --reports runs/*/test-report.json runs/baselines/*/test-report.json --output runs/compare/comparison.md
+    .venv/bin/python evaluation/tune_baseline_thresholds.py
+    .venv/bin/python evaluation/evaluate_model.py --checkpoint baseline:glotlid-v4 --data runs/training-data --output runs/baselines/glotlid-v4/test-report
+    .venv/bin/python evaluation/compare_models.py --reports runs/*/test-report.json runs/baselines/*/test-report.json --output runs/compare/comparison.md
 
 ## 7. Checking corpus labels with other tools
 
@@ -181,11 +181,11 @@ The same tools, plus OpenLID v3 and specialised identifiers for the hardest grou
 every corpus sentence to find labels that may be wrong:
 
 ```sh
-.venv/bin/python scripts/score_corpus_with_baselines.py score --data <hf>/data   # one Parquet per tool and language
-.venv/bin/python scripts/score_specialised.py --data <hf>/data                   # SLIDE (da/nb/nn/sv), preBIJ (hr)
-.venv/bin/python scripts/score_corpus_with_baselines.py build --data <hf>/data   # eval-data/lid-scores/lid-scores.sqlite
-.venv/bin/python scripts/consensus_report.py                                     # runs/consensus/consensus.md
-.venv/bin/python scripts/score_corpus_with_baselines.py export                   # one CSV row per sentence
+.venv/bin/python corpus/score_corpus_with_baselines.py score --data <hf>/data   # one Parquet per tool and language
+.venv/bin/python corpus/score_specialised.py --data <hf>/data                   # SLIDE (da/nb/nn/sv), preBIJ (hr)
+.venv/bin/python corpus/score_corpus_with_baselines.py build --data <hf>/data   # eval-data/lid-scores/lid-scores.sqlite
+.venv/bin/python corpus/consensus_report.py                                     # runs/consensus/consensus.md
+.venv/bin/python corpus/score_corpus_with_baselines.py export                   # one CSV row per sentence
 ```
 
 Only tools able to name a sentence's language vote on it; an "unknown" answer abstains.

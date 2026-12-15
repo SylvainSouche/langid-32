@@ -114,7 +114,7 @@ CPU speed, one core (round 7 measurements): A1 and A2 about 2,000–3,900 texts 
   (2.4 MB int8). B2 d224 is just above, at 3.2 MB int8 and 12.8 MB FP32.
 - **Light to run (C6): met by A1 and A2, not by B2.** Since 2026-12-14 every published model
   runs without PyTorch: `src/langid32/runtime.py`, one file needing only NumPy, reads the
-  exported safetensors file (`scripts/export_model.py`). On the test split it gives the same
+  exported safetensors file (`training/export_model.py`). On the test split it gives the same
   decisions as PyTorch on every text checked (scores within 2 × 10⁻⁶). On one M3 core: A1
   3,900, A2 3,500–3,700 and B2 about 100 texts per second. A1 and A2 spend most of that time
   hashing n-grams; B2 would need a compiled runtime (ONNX) to approach 1,000.

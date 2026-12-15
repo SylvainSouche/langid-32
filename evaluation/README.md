@@ -1,0 +1,29 @@
+# Evaluation
+
+Scores our checkpoints and external tools on the same tests, with the same rules. Start with
+`evaluate_model.py` (test split and acceptance checks); the criteria are in the
+[evaluation policy](../docs/evaluation-policy.md). `native/` holds C++ speed benchmarks.
+
+| Script | Purpose |
+|---|---|
+| `bench_onnx.py` | Speed and agreement of a byte-Transformer (B/B2) checkpoint under PyTorch, the NumPy runtime and ONNX Runtime (FP32, and int8 with ONNX Runtime's dynamic quantisation |
+| `build_targets.py` | Per-language acceptance targets from the best existing tool on the same test split. |
+| `compare_models.py` | Side-by-side comparison of our models and baseline tools on the same tests and metrics. |
+| `criteria_table.py` | One row per acceptance criterion, one column per model, on the screening validation sample. |
+| `eval_confident.py` | Methodology check |
+| `eval_external.py` | Score checkpoints and third-party tools on published external test sets. |
+| `eval_flores.py` | Out-of-corpus test on FLORES+ devtest |
+| `eval_wiki_pairs.py` | Paired Wikipedia test |
+| `eval_wikipedia.py` | Out-of-corpus test |
+| `evaluate_model.py` | Score a trained checkpoint on the frozen test split and check the acceptance targets. |
+| `failure_overlap.py` | Which test sentences each system gets wrong |
+| `flores_sentences.py` | FLORES+ devtest as a parquet of (text, language) rows, for evaluation/score_distributions.py. |
+| `langid_gui.py` | Small local GUI to try the trained models on any text. |
+| `score_distributions.py` | Per-language histograms of the score a model gives a sentence's own language. |
+| `screen_models.py` | Fast screening of every saved checkpoint against the acceptance criteria. |
+| `speed_probe.py` | Raw single-thread throughput of language-identification tools on one fixed text sample. |
+| `summarize_runs.py` | Compare trained routes side by side from their training, test and out-of-corpus reports. |
+| `suspect_training_rows.py` | Training rows that a trained model confidently rejects |
+| `threshold_sweep.py` | How the false-positive budget trades against detection, for one trained checkpoint. |
+| `time_models.py` | CPU throughput of trained checkpoints, one thread, on a fixed text sample. |
+| `tune_baseline_thresholds.py` | Tune per-language thresholds for the baseline tools on our validation split. |
