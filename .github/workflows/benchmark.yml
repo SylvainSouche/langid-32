@@ -63,8 +63,11 @@ jobs:
           MODELS: ${{ inputs.models }}
           TESTS: ${{ inputs.tests }}
           FORCE: ${{ inputs.force && '--force' || '' }}
-        # Unquoted on purpose: lists separated by spaces.
-        run: python evaluation/benchmark.py plan --results results --models $MODELS --tests $TESTS $FORCE
+        # The two inputs are lists separated by spaces.
+        run: |
+          read -ra models <<< "$MODELS"
+          read -ra tests <<< "$TESTS"
+          python evaluation/benchmark.py plan --results results --models "${models[@]}" --tests "${tests[@]}" ${FORCE:+"$FORCE"}
       - uses: actions/upload-artifact@v4
         with:
           name: plan
