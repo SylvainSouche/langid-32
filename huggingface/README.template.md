@@ -161,13 +161,7 @@ encoding repair. The manifest counts the rows each check removed, by language an
   Chinese or Japanese character counts as three characters and a Korean syllable as two, so
   short but complete sentences in these languages are no longer dropped. Maximum lengths still
   count real characters.
-- **Mixed-language rows.** A sentence of at least {{segment_row_words}} words is cut at its sentence breaks,
-  dashes and halfway point. If GlotLID v4 and OpenLID-v3 both read one of the parts as the
-  same other language, each with probability at least {{segment_probability}}, the row is dropped: it starts in
-  one language and goes on in another. Pairs that the two tools cannot tell apart reliably
-  are not checked against each other: nb, nn, da and sv; cs and sk; hr and sl; es, ca and pt;
-  bg and ru. Chinese and Japanese are not checked.
-{{whole_sentence_check}}- **Privacy.** Added to the rules in [privacy post-treatment](https://github.com/SylvainSouche/langid-32/blob/main/docs/privacy-post-treatment.md):
+{{segment_check}}{{whole_sentence_check}}- **Privacy.** Added to the rules in [privacy post-treatment](https://github.com/SylvainSouche/langid-32/blob/main/docs/privacy-post-treatment.md):
   - email addresses written with spaces around `@` (`name @ domain.net`) or spelled out
     (`[at]`, `arobase`, `chez`, `ät`, `kropka`, `pikk` and the matching words for "dot");
   - self-introductions followed by a name (`Je m'appelle …`, `My name is …`, `我叫…`,

@@ -23,7 +23,7 @@ concurrency:
 
 env:
   # Number of a failed trial to continue, or empty to start from nothing.
-  RESUME_RUN: ""
+  RESUME_RUN: "49902249477"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
   HF_HUB_DISABLE_PROGRESS_BARS: "1"
@@ -89,7 +89,7 @@ jobs:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
         run: |
           du -h -d 3 builds/test | sort -h | tail -25
-          python ci/checkpoint.py pack --root builds/test --archive trial.bin --include input out done
+          python ci/checkpoint.py pack --root builds/test --archive trial.bin --include input out "done"
           ls -l trial.bin
       - if: ${{ failure() && steps.keep.outcome == 'success' }}
         uses: actions/upload-artifact@v4
@@ -99,4 +99,5 @@ jobs:
           retention-days: 3
           compression-level: 0
       - name: Train a toy model on it
+        if: env.RESUME_RUN == ''
         run: langid32 train a1 --data datasets/local-test --set max-epochs=2 --name trial

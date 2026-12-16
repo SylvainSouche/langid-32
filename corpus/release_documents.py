@@ -70,9 +70,10 @@ def settings_of(part: str, config: Path | None, out_of_scope_config: Path | None
     """The settings the card describes, for a part made with the current configuration."""
     if part == "main":
         check = load_config(config)["acquisition"]
-        segment, whole = check["segment_check"], check["whole_sentence_check"]
-        return {"segment_row_words": 2 * int(segment["min_words"]), "segment_probability": segment["min_probability"],
-                "whole_sentence_check": {"detectors": whole["detectors"], "probability": whole["min_probability"]}
+        # The small profiles leave these checks out: the card then does not mention them.
+        segment, whole = check.get("segment_check", {}), check.get("whole_sentence_check", {})
+        cut = {"segment_row_words": 2 * int(segment["min_words"]), "segment_probability": segment["min_probability"]} if segment.get("enabled") else {}
+        return {**cut, "whole_sentence_check": {"detectors": whole["detectors"], "probability": whole["min_probability"]}
                 if whole.get("enabled") else None}
     web = load_out_of_scope(out_of_scope_config)["acquisition"]
     return {"min_characters": web["min_sentence_characters"], "max_characters": web["max_sentence_characters"],
@@ -192,6 +193,13 @@ def values(main: dict, outside: dict, releases: dict, sources: list[dict], selec
         f"- **Sentences in another language.** A sentence cut from a document takes the document's language, even when it is a\n"
         f"  quotation or a title in another one. Every sentence is read whole, and dropped when {len(whole['detectors'])} identifiers\n"
         f"  ({', '.join(whole['detectors'])}) all name the same other language, each with probability at least {whole['probability']}.\n")
+    segment_text = "" if "segment_row_words" not in main_settings else (
+        f"- **Mixed-language rows.** A sentence of at least {main_settings['segment_row_words']} words is cut at its sentence breaks,\n"
+        f"  dashes and halfway point. If GlotLID v4 and OpenLID-v3 both read one of the parts as the\n"
+        f"  same other language, each with probability at least {main_settings['segment_probability']}, the row is dropped: it starts in\n"
+        f"  one language and goes on in another. Pairs that the two tools cannot tell apart reliably\n"
+        f"  are not checked against each other: nb, nn, da and sv; cs and sk; hr and sl; es, ca and pt;\n"
+        f"  bg and ru. Chinese and Japanese are not checked.\n")
     return {
         "main_date": day(releases["main"]["date"]), "main_run": releases["main"]["run"],
         "oos_date": day(releases["out_of_scope"]["date"]), "oos_run": releases["out_of_scope"]["run"],
@@ -216,7 +224,7 @@ def values(main: dict, outside: dict, releases: dict, sources: list[dict], selec
         "privacy_removed": f"{treatment['removed_rows'] / treatment['input_rows']:.0%}",
         "main_mean": number(sum(e["main"] for e in languages.values()) / len(languages)),
         "extra_mean": number(sum(e["extra"] for e in languages.values()) / len(languages)),
-        "segment_row_words": str(main_settings["segment_row_words"]), "segment_probability": str(main_settings["segment_probability"]),
+        "segment_check": segment_text,
         "whole_sentence_check": whole_text,
         "oos_languages": str(len(entries)), "oos_rows": number(outside["rows"]),
         "oos_source_names": " and ".join(f"{s['name']} ({s['licence']})" for s, _ in outside_sources),
