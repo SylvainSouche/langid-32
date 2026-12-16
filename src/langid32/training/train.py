@@ -287,6 +287,8 @@ def train(args):
 
     data_dir = Path(args.data)
     manifest, classes, splits = load_prepared(data_dir)
+    if manifest.get("even_lengths"):
+        length_bands = []              # the data already has the same spread of lengths in every language
     builder = manifest.get("builder", {})
     bounds = (int(builder.get("minimum_sentence_characters", 20)),
               int(builder.get("maximum_sentence_characters", 180)),

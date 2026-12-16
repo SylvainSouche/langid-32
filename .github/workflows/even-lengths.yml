@@ -1,0 +1,145 @@
+name: Material for even text lengths
+
+# Prepares what the next training set needs to have the same spread of text lengths in every
+# language (config/text-lengths.toml, docs/text-lengths.md):
+#   long     web passages for the out-of-scope languages and English, which had none;
+#   check    published rows, and sentences inside passages, that are in another language;
+#   bundle   both, with the out-of-scope set rebuilt with the plain-text filter, encrypted.
+# Nothing is published. The set is assembled where the models are trained:
+# training/prepare_training_dataset.py --even-lengths.
+
+on:
+  push:
+    branches: [corpus/even-lengths]
+    paths:
+      - .github/workflows/even-lengths.yml
+      - corpus/acquire_long_texts.py
+      - corpus/check_published_sentences.py
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: even-lengths-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATASET: SylvainSouche/langid-32
+  DATASET_REVISION: 7d9b03e04dfdf1fba260682957f0271e8269bbb3
+  # Out-of-scope set rebuilt on 2026-12-16 with the plain-text filter, not published. Kept until 2026-12-23.
+  OUT_OF_SCOPE_RUN: "49747965997"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  long:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub fsspec aiohttp fasttext-wheel numpy cryptography
+      - name: Read web pages
+        env:
+          CHUNK: ${{ matrix.chunk }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python corpus/acquire_long_texts.py acquire --chunk "$CHUNK" --out out/long
+      - name: Encrypt
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python ci/checkpoint.py pack --archive chunk.bin --include out
+      - id: name
+        run: echo "suffix=$(echo '${{ matrix.chunk }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-chunk-${{ steps.name.outputs.suffix }}
+          path: chunk.bin
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        run: rm -rf out chunk.bin
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub fasttext-wheel "numpy<2"
+      - name: Check every published sentence with four detectors
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(os.environ["DATASET"], repo_type="dataset", revision=os.environ["DATASET_REVISION"],
+                            allow_patterns=["data/*.parquet"], local_dir="published")
+          PY
+          python corpus/check_published_sentences.py --data published/data --output sentence-check.json
+      # Hashes of sentences and language codes only.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sentence-check
+          path: sentence-check.json
+          if-no-files-found: error
+      - if: always()
+        run: rm -rf published
+
+  bundle:
+    needs: [long, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub cryptography
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: long-chunk-*
+          path: encrypted/long
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: out-of-scope-chunk-*
+          path: encrypted/oos
+          run-id: ${{ env.OUT_OF_SCOPE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: sentence-check
+          path: out
+      - name: Assemble
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          set -euo pipefail
+          for archive in encrypted/*/*/chunk.bin; do
+            dir="chunks/$(basename "$(dirname "$(dirname "$archive")")")/$(basename "$(dirname "$archive")")"
+            mkdir -p "$dir"
+            python ci/checkpoint.py unpack --root "$dir" --archive "$archive"
+          done
+          python corpus/acquire_long_texts.py bundle --inputs chunks/long/*/out/long --out out/long
+          python corpus/acquire_out_of_scope.py assemble --inputs chunks/oos/*/out/oos --out out/out_of_scope
+      - name: Encrypt for the training machines
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python ci/checkpoint.py pack --archive even-lengths.bin --key-env EXPORT_LANGID32_LEY --include out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: even-lengths-material
+          path: even-lengths.bin
+          if-no-files-found: error
+          retention-days: 30
+      - if: always()
+        run: rm -rf encrypted chunks out even-lengths.bin
