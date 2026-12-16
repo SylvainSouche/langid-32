@@ -1,7 +1,8 @@
 name: Benchmark
 
 # Add a model or a test in config/benchmark/ and push: only the missing results are computed.
-# They are kept on the benchmark-results branch, with a table in its README.
+# They are kept on the benchmark-results branch, with the report: its README compares all models,
+# models/ has a page per model. New local figures (evaluation/results/) also rebuild the report.
 # Jobs pass scores to each other, never text. See evaluation/benchmark.py.
 
 on:
@@ -9,6 +10,9 @@ on:
     branches-ignore: [benchmark-results, jql-queue]
     paths:
       - config/benchmark/**
+      - evaluation/results/**
+      - evaluation/benchmark_report.py
+      - src/langid32/evaluation/report.py
       - .github/workflows/benchmark.yml
   workflow_dispatch:
     inputs:
@@ -118,7 +122,7 @@ jobs:
           path: work/rows
           key: ${{ needs.plan.outputs.rows }}
           fail-on-cache-miss: true
-      - run: python -m pip install -q -e . numpy "pyarrow>=19,<20" huggingface_hub torch transformers sentencepiece protobuf
+      - run: python -m pip install -q -e . numpy "pyarrow>=19,<20" huggingface_hub torch transformers sentencepiece protobuf fasttext-wheel
       - env:
           HF_TOKEN: ${{ matrix.job.gated && secrets.HF_TOKEN || '' }}
         run: >-
@@ -178,7 +182,7 @@ jobs:
               git -C results rm -rqf --ignore-unmatch .   # start empty, without the code
             fi
             python evaluation/benchmark.py finish --results results --shards-dir shards
-            python evaluation/benchmark.py table --results results
+            python evaluation/benchmark_report.py --results results --out results
             git -C results add -A
             if git -C results diff --cached --quiet; then break; fi
             git -C results commit -q -m "Benchmark results for ${GITHUB_SHA::8}"

@@ -29,9 +29,11 @@ from pathlib import Path
 
 import numpy as np
 
+from langid32.common.downloads import hub_file, url_file
+
 ROOT = Path(__file__).resolve().parents[3]
-CACHE = ROOT / "eval-data" / "baselines"
-THRESHOLDS = ROOT / "runs" / "baselines"
+CACHE = Path(os.environ.get("LANGID32_BASELINE_CACHE") or ROOT / "eval-data" / "baselines")
+THRESHOLDS = Path(os.environ.get("LANGID32_BASELINE_THRESHOLDS") or ROOT / "runs" / "baselines")
 OTHER = "other"
 
 BASELINES = {
@@ -97,15 +99,7 @@ def class_for(label: str, scheme: str, classes: list[str]) -> str | None:
 
 def model_file(name: str) -> Path:
     kind, *rest = BASELINES[name]["file"]
-    if kind == "hf":
-        from huggingface_hub import hf_hub_download
-        return Path(hf_hub_download(rest[0], rest[1]))
-    path = CACHE / rest[0]
-    if not path.is_file():
-        import urllib.request
-        CACHE.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(rest[1], path)
-    return path
+    return Path(hub_file(rest[0], rest[1])) if kind == "hf" else url_file(rest[1], CACHE / rest[0])
 
 
 class BaselineIdentifier:

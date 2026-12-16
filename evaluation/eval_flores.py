@@ -44,7 +44,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoints", nargs="+", required=True,
                         help="Checkpoint paths and/or baseline:<name>[:top1] (langid32.common.baselines)")
-    parser.add_argument("--corpus-dir", type=Path, required=True)
+    parser.add_argument("--corpus-dir", type=Path, nargs="+", required=True)
     parser.add_argument("--output", type=Path, required=True, help="Output path without extension")
     parser.add_argument("--config")
     args = parser.parse_args()
@@ -60,7 +60,7 @@ def main():
     for path in args.checkpoints:
         model = load_identifier(path, list(config["project"]["languages"]))
         models[model.route] = model
-    known = corpus_hashes(args.corpus_dir)
+    known = set().union(*map(corpus_hashes, args.corpus_dir))
 
     report = {"dataset": settings["flores_dataset"], "split": settings["flores_split"],
               "models": list(models), "languages": {}}

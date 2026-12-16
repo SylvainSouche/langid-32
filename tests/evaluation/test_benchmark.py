@@ -130,3 +130,31 @@ def test_shards_to_metrics(tmp_path):
         b.merge_shards(paths[:2], 3)
     with pytest.raises(ValueError):
         b.evaluate(merged, make_rows(["fr"]), NAMES, TESTS["ext"], None)
+
+
+def test_table_pattern_and_texts_in_several_languages(tmp_path):
+    (tmp_path / "a.csv").write_text("id1, en god dag dk\nid2, en god dag sv\nid3, hej med dig dk\n", encoding="utf-8")
+    test = {"name": "t", "text": "text", "label": "label", "scheme": "iso1", "labels": {"dk": "da"},
+            "pattern": r"\S+ (?P<text>.*) (?P<label>\S+)\s*"}
+    files, names = [("a.csv", tmp_path / "a.csv")], b.classes()
+    assert len(b.table_rows(test, files, names)) == 3
+    rows = b.table_rows({**test, "one_language": True}, files, names)
+    assert rows.texts == ["hej med dig"] and names[rows.labels[0].argmax()] == "da"
+
+
+def test_fasttext_adds_up_the_labels_of_one_class(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    class Model:
+        f = types.SimpleNamespace(predict=lambda text, k, low, errors: [(0.5, "__label__ekk_Latn"), (0.3, "__label__est_Latn"), (0.2, "__label__oci_Latn")])
+
+        def get_labels(self):
+            return ["__label__ekk_Latn", "__label__est_Latn", "__label__oci_Latn"]
+    monkeypatch.setitem(sys.modules, "fasttext", types.SimpleNamespace(FastText=types.SimpleNamespace(), load_model=lambda path: Model()))
+    monkeypatch.setattr(b, "hub_file", lambda *a: "model.bin")
+    names = b.classes()
+    model = b.load_model({"kind": "fasttext", "repo": "x/y", "file": "m", "revision": "0", "scheme": "iso3"}, names)
+    scores, top = model(["tere\npäevast"])
+    assert model.languages == ["et"] and names[top[0]] == "et"
+    assert abs(scores[0][names.index("et")] - 0.8) < 1e-6 and abs(scores[0][names.index("other")] - 0.2) < 1e-6

@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from langid32.common.baselines import class_for
+from langid32.common.downloads import allowed, hub_file, url_file
 from langid32.common.metrics import tune_thresholds
 from langid32.common.prepared import Rows, load_prepared
 from langid32.common.settings import REPO_ROOT, load_config
@@ -46,9 +47,9 @@ def classes() -> list[str]:
 
 
 # --- registry -----------------------------------------------------------------------------
-MODEL_KEYS = {"name", "kind", "repo", "revision", "output", "file", "labels", "about"}
-TEST_KEYS = {"name", "kind", "repo", "revision", "shards", "sha256", "gated", "about", "files", "text", "label",
-             "scheme", "labels", "per_label", "scope", "report_apart"}
+MODEL_KEYS = {"name", "kind", "repo", "revision", "output", "file", "labels", "about", "title", "scheme", "url", "sha256"}
+TEST_KEYS = {"name", "title", "kind", "repo", "revision", "shards", "sha256", "gated", "about", "files", "text", "label",
+             "scheme", "labels", "per_label", "scope", "report_apart", "pattern", "one_language"}
 
 
 def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[str, ...]]) -> dict[str, dict]:
@@ -61,11 +62,12 @@ def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[
             raise ValueError(f"{path.name}: {name} is listed twice")
         if entry.get("kind") not in needed:
             raise ValueError(f"{path.name}: {name}: kind must be one of {', '.join(needed)}")
-        missing = [k for k in ("repo", "revision", *needed[entry["kind"]]) if not entry.get(k)]
+        source = ("url", "sha256") if entry.get("url") else ("repo", "revision")
+        missing = [k for k in (*source, *needed[entry["kind"]]) if not entry.get(k)]
         unknown = sorted(set(entry) - allowed)
         if missing or unknown:
             raise ValueError(f"{path.name}: {name}: missing {missing}, unknown {unknown}")
-        if not REVISION.fullmatch(entry["revision"]):
+        if not entry.get("url") and not REVISION.fullmatch(entry["revision"]):
             raise ValueError(f"{path.name}: {name}: revision must be a full commit id, not a branch")
         found[name] = entry
     return found
@@ -73,7 +75,7 @@ def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[
 
 def load_registry(directory: Path = REGISTRY) -> tuple[dict, dict, str]:
     """(models, tests, name of the calibration test)."""
-    models = _entries(directory / "models.toml", "model", MODEL_KEYS, {"transformer": ("output",), "ours": ("file",)})
+    models = _entries(directory / "models.toml", "model", MODEL_KEYS, {"transformer": ("output",), "ours": ("file",), "fasttext": ("file", "scheme")})
     tests = _entries(directory / "tests.toml", "test", TEST_KEYS,
                      {"corpus": ("sha256",), "table": ("files", "text", "label", "scheme")})
     for name, model in models.items():
@@ -90,7 +92,7 @@ def load_registry(directory: Path = REGISTRY) -> tuple[dict, dict, str]:
 
 def digest(*parts) -> str:
     """Fingerprint of registry entries. What cannot change a result does not count."""
-    kept = [{k: v for k, v in p.items() if k not in ("about", "shards", "sha256", "gated")} if isinstance(p, dict) else p for p in parts]
+    kept = [{k: v for k, v in p.items() if k not in ("about", "title", "shards", "sha256", "gated")} if isinstance(p, dict) else p for p in parts]
     return hashlib.sha256(json.dumps([SCORING_VERSION, *kept], sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -98,6 +100,11 @@ def fingerprints(model: dict, test: dict, calibration: dict) -> tuple[str, str]:
     """(result fingerprint, thresholds fingerprint)."""
     thresholds = digest(model, calibration, CALIBRATION)
     return digest(model, test, thresholds), thresholds
+
+
+def shards_of(model: dict, test: dict) -> int:
+    """Parallel jobs for one pair. A fastText model reads a whole test in minutes."""
+    return 1 if model["kind"] == "fasttext" else int(test.get("shards", 1))
 
 
 def saved_fingerprint(path: Path) -> str | None:
@@ -129,7 +136,7 @@ def plan(results: Path, registry=None, only_models=(), only_tests=(), force: boo
             added = []
             for _, unit in new:
                 source = calibration if unit == CALIBRATION else unit
-                shards = int(tests[source].get("shards", 1))
+                shards = shards_of(model, tests[source])
                 added += [{"model": m, "unit": unit, "test": source, "shard": i, "shards": shards,
                            "gated": bool(tests[source].get("gated"))}
                           for i in range(shards)]
@@ -161,7 +168,11 @@ def label_class(label: str, test: dict, names: list[str]) -> str | None:
     return class_for(label, test["scheme"], names)
 
 
-def read_table(path: Path, columns: list[str]) -> list[dict]:
+def read_table(path: Path, columns: list[str], pattern: str | None = None) -> list[dict]:
+    """The rows of a file. `pattern`, for other text formats, has one named group per column."""
+    if pattern:
+        with open(path, encoding="utf-8") as stream:
+            return [found.groupdict() for found in (re.fullmatch(pattern, line.rstrip("\n")) for line in stream) if found]
     if path.suffix == ".parquet":
         import pyarrow.parquet as pq
         return pq.read_table(path, columns=columns).to_pylist()
@@ -179,11 +190,21 @@ def table_rows(test: dict, files: list[tuple[str, Path]], names: list[str]) -> R
     by_label: dict[str, list[str]] = {}
     from_name = test["label"] == "filename"
     for name, path in sorted(files):
-        for row in read_table(path, [test["text"]] + ([] if from_name else [test["label"]])):
+        for row in read_table(path, [test["text"]] + ([] if from_name else [test["label"]]), test.get("pattern")):
             text = str(row[test["text"]] or "").strip()
             if text:
                 by_label.setdefault(Path(name).stem if from_name else str(row[test["label"]]), []).append(text)
     scope, limit = test.get("scope", "both"), int(test.get("per_label", 0))
+    if test.get("one_language"):                  # leave out the texts listed under several of our classes
+        classes_of: dict[str, set] = {}
+        for label, found in by_label.items():
+            for text in found:
+                classes_of.setdefault(text, set()).add(label_class(label, test, names))
+        seen: set[str] = set()
+        for label in sorted(by_label):
+            kept = [t for t in dict.fromkeys(by_label[label]) if len(classes_of[t]) == 1 and t not in seen]
+            seen.update(kept)
+            by_label[label] = kept
     texts, labels, ids, sources = [], [], [], []
     for label in sorted(by_label):
         code = label_class(label, test, names)
@@ -294,7 +315,7 @@ class Transformer:
             torch.set_num_threads(threads)
         self.output, self.names = model["output"], names
         loader = AutoModelForTokenClassification if self.output == "tokens" else AutoModelForSequenceClassification
-        where = {"revision": model["revision"], "trust_remote_code": False}
+        where = {"revision": model["revision"], "trust_remote_code": False, "local_files_only": not allowed()}
         self.tokenizer = AutoTokenizer.from_pretrained(model["repo"], **where)
         self.model = loader.from_pretrained(model["repo"], **where).eval()
         config = self.model.config
@@ -334,9 +355,9 @@ class Ours:
     """One of our exported models, run by the pure-Python runtime."""
 
     def __init__(self, model: dict, names: list[str], threads: int = 0):
-        from huggingface_hub import hf_hub_download
         from langid32 import runtime
-        self.model = runtime.load(hf_hub_download(model["repo"], model["file"], revision=model["revision"]))
+        self.model = runtime.load(model.get("path")      # a local file, before it is published
+                                  or hub_file(model["repo"], model["file"], model["revision"]))
         if self.model.classes != names:
             raise SystemExit("The model has another language order than config/langid32.toml")
         self.languages = [c for c in names if c != OTHER]
@@ -349,8 +370,37 @@ class Ours:
         return scores, np.where(best == self.other, -2, best).astype(np.int16)
 
 
+class FastText:
+    """A fastText identifier such as GlotLID. Its labels in one of our classes are added up."""
+    own_thresholds = None
+    LABELS = 20                                   # best labels read per text
+
+    def __init__(self, model: dict, names: list[str], threads: int = 0):
+        import fasttext
+        fasttext.FastText.eprint = lambda *a, **k: None
+        path = (url_file(model["url"], Path("work") / "models" / model["file"], model["sha256"]) if model.get("url")
+                else hub_file(model["repo"], model["file"], model["revision"]))
+        self.model = fasttext.load_model(str(path))
+        self.target = {label: class_for(label, model["scheme"], names) for label in self.model.get_labels()}
+        found = set(self.target.values())
+        self.names, self.languages = names, [c for c in names if c in found and c != OTHER]
+
+    def __call__(self, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+        scores, top = np.zeros((len(texts), len(self.names)), np.float32), np.full(len(texts), -1, np.int16)
+        for row, text in enumerate(texts):
+            # The low-level call works with NumPy 2; a line break would end the text.
+            for rank, (probability, label) in enumerate(self.model.f.predict(" ".join(text.split()), self.LABELS, 0.0, "replace")):
+                code = self.target[label]
+                if code is None:
+                    continue
+                scores[row, self.names.index(code)] += probability
+                if rank == 0:
+                    top[row] = -2 if code == OTHER else self.names.index(code)
+        return np.clip(scores, 0, 1), top
+
+
 def load_model(model: dict, names: list[str], threads: int = 0):
-    return (Ours if model["kind"] == "ours" else Transformer)(model, names, threads)
+    return {"ours": Ours, "fasttext": FastText, "transformer": Transformer}[model["kind"]](model, names, threads)
 
 
 def score_shard(identifier, rows: Rows, names: list[str], kind: str, shard: int, shards: int, batch: int = 32) -> dict:
@@ -433,29 +483,51 @@ def tune(merged: dict, rows: Rows, names: list[str]) -> dict[str, float]:
     return {c: float(v) for c, v in zip(merged["languages"], values)}
 
 
-def evaluate(merged: dict, rows: Rows, names: list[str], test: dict, thresholds: dict[str, float] | None) -> dict:
-    """In-scope and out-of-scope metrics of one model on one test, per decision mode."""
+def evaluate(merged: dict, rows: Rows, names: list[str], test: dict, thresholds: dict[str, float] | None,
+             others: dict[str, list[str]] | None = None) -> dict:
+    """In-scope and out-of-scope metrics of one model on one test, per decision mode.
+
+    others: {model name: its languages}. The scores are also read on each of these language lists
+    (`same_languages`), on the rows that model is judged on, so that the two can be compared."""
     inside, outside = check_cover(merged, rows, names, test["kind"])
-    languages = merged["languages"]
-    columns = np.array([names.index(c) for c in languages])
-    decisions = {"top1": merged["top"][:, None] == columns[None, :]}
-    if len(merged["own"]):
-        decisions["own"] = merged["scores"][:, columns] >= merged["own"][columns]
-    if thresholds is not None:
-        cut = np.array([thresholds[c] for c in languages], np.float32)
-        decisions["tuned"] = merged["scores"][:, columns] >= cut
-    actual = rows.labels[merged["index"]][:, columns] == 1
-    labels = np.asarray(rows.sources, dtype=object)[merged["index"]]
-    result = {"languages": languages, "rows_sha256": merged["rows_sha256"], "modes": {}}
-    for mode, predicted in decisions.items():
-        entry = {}
-        if len(inside):
-            entry["in_scope"] = in_scope_metrics(predicted[inside], actual[inside], languages)
-        if len(outside):
-            entry["out_of_scope"] = rejection_metrics(predicted[outside].any(1), labels[outside].astype(str),
-                                                      test.get("report_apart", []))
-        result["modes"][mode] = entry
+    every = rows.labels[merged["index"]] == 1
+    sources = np.asarray(rows.sources, dtype=object)[merged["index"]].astype(str)
+
+    def read(languages: list[str], inside: np.ndarray) -> dict:
+        columns = np.array([names.index(c) for c in languages])
+        decisions = {"top1": merged["top"][:, None] == columns[None, :]}
+        if len(merged["own"]):
+            decisions["own"] = merged["scores"][:, columns] >= merged["own"][columns]
+        if thresholds is not None:
+            cut = np.array([thresholds[c] for c in languages], np.float32)
+            decisions["tuned"] = merged["scores"][:, columns] >= cut
+        modes = {}
+        for mode, predicted in decisions.items():
+            entry = modes[mode] = {}
+            if len(inside):
+                entry["in_scope"] = in_scope_metrics(predicted[inside], every[inside][:, columns], languages)
+            if len(outside):
+                entry["out_of_scope"] = rejection_metrics(predicted[outside].any(1), sources[outside],
+                                                          test.get("report_apart", []))
+        return modes
+
+    result = {"languages": merged["languages"], "rows_sha256": merged["rows_sha256"],
+              "modes": read(merged["languages"], inside)}
+    for other, languages in sorted((others or {}).items()):
+        if set(languages) <= set(merged["languages"]):
+            kept = kept_rows(rows, names, languages, test["kind"])[0]
+            result.setdefault("same_languages", {})[other] = read(languages, np.searchsorted(merged["index"], kept))
     return result
+
+
+def saved_languages(results: Path, models: dict) -> dict[str, list[str]]:
+    """{model: its languages} for the other identifiers that have a result."""
+    found = {}
+    for m in (m for m, model in models.items() if model["kind"] != "ours"):
+        path = next(iter(sorted((results / "results").glob(f"*/{m}.json"))), None)
+        if path:
+            found[m] = json.loads(path.read_text())["languages"]
+    return found
 
 
 def finish(units: list, shards_dir: Path, work: Path, results: Path, registry=None) -> list[str]:
@@ -471,11 +543,12 @@ def finish(units: list, shards_dir: Path, work: Path, results: Path, registry=No
             print(f"{unit}: {error}", flush=True)
             failed += [f"{m} / {u}" for m, u in units if u == unit]
             continue
-        for m in [m for m, u in units if u == unit]:
+        # Our models last: they are also read on the languages of the others.
+        for m in sorted([m for m, u in units if u == unit], key=lambda m: models[m]["kind"] == "ours"):
             result, thresholds = fingerprints(models[m], test, tests[calibration])
             saved = results / "thresholds" / f"{m}.json"
             try:
-                merged = merge_shards(list(shards_dir.glob(f"{m}--{unit}--*.npz")), int(test.get("shards", 1)))
+                merged = merge_shards(list(shards_dir.glob(f"{m}--{unit}--*.npz")), shards_of(models[m], test))
                 if unit == CALIBRATION:
                     out, value = saved, {"fingerprint": thresholds, "thresholds": tune(merged, rows, names)}
                 else:
@@ -486,8 +559,9 @@ def finish(units: list, shards_dir: Path, work: Path, results: Path, registry=No
                         cut = json.loads(saved.read_text())["thresholds"]
                     out = results / "results" / unit / f"{m}.json"
                     value = {"fingerprint": result, "model": m, "test": unit,
-                             "model_revision": models[m]["revision"], "test_revision": test["revision"],
-                             **evaluate(merged, rows, names, test, cut)}
+                             "model_revision": models[m].get("revision") or models[m]["sha256"], "test_revision": test["revision"],
+                             **evaluate(merged, rows, names, test, cut,
+                                        saved_languages(results, models) if models[m]["kind"] == "ours" else None)}
             except ValueError as error:
                 print(f"{m} / {unit}: {error}", flush=True)
                 failed.append(f"{m} / {unit}")
@@ -495,35 +569,3 @@ def finish(units: list, shards_dir: Path, work: Path, results: Path, registry=No
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(value, indent=1) + "\n")
     return failed
-
-
-# --- report -------------------------------------------------------------------------------
-def table(results: Path, registry=None) -> str:
-    """The results as Markdown, current and outdated ones told apart."""
-    models, tests, calibration = registry or load_registry()
-    percent = lambda v: "–" if v is None else f"{100 * v:.2f}"
-    lines = ["# Benchmark results", "",
-             "Written by `.github/workflows/benchmark.yml`; do not edit. Models and tests are listed in "
-             "`config/benchmark/` on the code branch.", "",
-             "Each model is judged on its own languages, so compare models with the same number of languages. "
-             "**top1** is the single best label; **tuned** uses thresholds allowing at most 0.1% false positives "
-             "per language; **own** are the model's own thresholds. *Rejected* is the share of texts in other "
-             "languages where the model names none of its own. Values are percentages.", ""]
-    for t, test in tests.items():
-        rows = []
-        for m, model in models.items():
-            path = results / "results" / t / f"{m}.json"
-            if not path.is_file():
-                rows.append(f"| {m} | | | pending | | | | |")
-                continue
-            saved = json.loads(path.read_text())
-            old = "" if saved["fingerprint"] == fingerprints(model, test, tests[calibration])[0] else " (outdated)"
-            for mode, entry in saved["modes"].items():
-                inside, outside = entry.get("in_scope") or {}, entry.get("out_of_scope") or {}
-                rows.append(f"| {m}{old} | {len(saved['languages'])} | {mode} | {percent(inside.get('macro_f1'))} | "
-                            f"{percent(inside.get('single_exact'))} | {percent(inside.get('mix2_exact'))} | "
-                            f"{percent(inside.get('mix5_exact'))} | {percent(outside.get('rejected_mean'))} |")
-        lines += [f"## {t}", "", str(test.get("about", "")), "",
-                  "| Model | Languages | Decision | Macro-F1 | Single exact | 2-mix exact | 5-mix exact | Rejected |",
-                  "|---|---:|---|---:|---:|---:|---:|---:|", *rows, ""]
-    return "\n".join(lines)

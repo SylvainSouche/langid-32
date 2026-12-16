@@ -3,12 +3,12 @@
 
 .github/workflows/benchmark.yml runs these steps when either file changes. Only the pairs without
 an up-to-date result are computed; results are kept on the `benchmark-results` branch.
+The pages are written by evaluation/benchmark_report.py.
 
   plan      list the missing (model, test) pairs and the scoring jobs they need
   prepare   download the rows of the planned tests (gated ones are left to the jobs that use them)
   score     score one shard of one pair; only scores are written, never text
   finish    merge the shards, tune thresholds, compute the metrics
-  table     write the results as a Markdown table
   check     fail if a planned pair still has no up-to-date result
 """
 from __future__ import annotations
@@ -24,8 +24,8 @@ from langid32.evaluation import benchmark
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    step = {name: commands.add_parser(name) for name in ("plan", "prepare", "score", "finish", "table", "check")}
-    for name in ("plan", "finish", "table", "check"):
+    step = {name: commands.add_parser(name) for name in ("plan", "prepare", "score", "finish", "check")}
+    for name in ("plan", "finish", "check"):
         step[name].add_argument("--results", type=Path, required=True, help="Checkout of the results branch")
     for name in ("prepare", "score", "finish"):
         step[name].add_argument("--work", type=Path, default=Path("work"))
@@ -79,14 +79,11 @@ def main():
         failed = benchmark.finish(units, args.shards_dir, args.work, args.results, registry)
         for name in failed:
             print(f"::error::no result for {name}")
-    elif args.command == "check":
+    else:
         planned = {tuple(u) for u in json.loads(args.plan.read_text())["units"]}
         missing = planned & set(benchmark.plan(args.results, registry)["units"])
         if missing:
             raise SystemExit("no result for: " + ", ".join(f"{m} / {u}" for m, u in sorted(missing)))
-    else:
-        (args.results / "README.md").write_text(benchmark.table(args.results, registry))
-
 
 if __name__ == "__main__":
     main()

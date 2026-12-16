@@ -1,12 +1,15 @@
 # Models in the benchmark. Add a [[model]] and push: only its missing results are computed.
 #
 #   name       short unique name, used in file names
+#   title      optional: name shown in the report
 #   kind       "transformer": a text or token classifier on Hugging Face
+#              "fasttext":    a fastText identifier; scheme is its label style, "iso1" or "iso3"
 #              "ours":        one of our exported models (.safetensors) on Hugging Face
 #   repo       Hugging Face repository
 #   revision   full commit id, so the result stays tied to exact weights
 #   output     transformer only: "softmax" (one label), "sigmoid" (several labels), "tokens"
-#   file       "ours" only: the file in the repository
+#   file       "ours" and "fasttext": the file in the repository
+#   url        instead of repo and revision: a web address, with the sha256 of the file
 #   labels     optional: the model's label -> our language code, when labels are not codes
 #   about      free text; changing it does not rerun anything
 
@@ -58,3 +61,33 @@ revision = "e47c0f642c509d74c46c65c161a70ef20ffa37a8"
 output = "softmax"
 labels = { arabic = "ar", english = "en", french = "fr", german = "de", russian = "ru" }
 about = "XLM-RoBERTa-base, 5 languages (no licence stated)"
+
+[[model]]
+name = "glotlid-v4"
+title = "GlotLID v4"
+kind = "fasttext"
+repo = "cis-lmu/glotlid"
+revision = "e9592e0a9bc3b6f2a946de94faaa188d1dd6f522"
+file = "model_v4.bin"
+scheme = "iso3"
+about = "fastText identifier covering about 2,000 languages."
+
+[[model]]
+name = "openlid-v3"
+title = "OpenLID v3"
+kind = "fasttext"
+repo = "HPLT/OpenLID-v3"
+revision = "6b9560483e17e42f48d86cebf22b4b58dffeaa70"
+file = "openlid-v3.bin"
+scheme = "iso3"
+about = "fastText identifier covering about 200 languages (GPL-3.0)."
+
+[[model]]
+name = "fasttext-lid176"
+title = "fastText lid.176"
+kind = "fasttext"
+url = "https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.bin"
+sha256 = "7e69ec5451bc261cc7844e49e4792a85d7f09c06789ec800fc4a44aec362764e"
+file = "lid.176.bin"
+scheme = "iso1"
+about = "fastText's own identifier, 176 languages (CC BY-SA 3.0)."

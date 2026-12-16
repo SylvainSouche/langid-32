@@ -97,10 +97,11 @@ class GlotLID:
 
     def __init__(self, repo: str, filename: str, revision: str | None = None):
         import fasttext
-        from huggingface_hub import hf_hub_download
+
+        from langid32.common.downloads import hub_file
 
         fasttext.FastText.eprint = lambda *args, **kwargs: None
-        self.path = hf_hub_download(repo, filename, revision=revision)
+        self.path = hub_file(repo, filename, revision)
         self.model = fasttext.load_model(self.path)
 
     def predict(self, texts: list[str]) -> list[tuple[str, float]]:

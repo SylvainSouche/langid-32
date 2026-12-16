@@ -171,7 +171,7 @@ def main():
     parser.add_argument("--min-characters", type=int, default=1500)
     parser.add_argument("--checkpoints", nargs="*", default=[])
     parser.add_argument("--tools", nargs="*", default=[], help=f"from: {', '.join(BASELINES)}")
-    parser.add_argument("--corpus-dir", type=Path, required=True)
+    parser.add_argument("--corpus-dir", type=Path, nargs="+", required=True)
     parser.add_argument("--cache-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--refresh", action="store_true")
@@ -187,7 +187,7 @@ def main():
     for pair in corpus["pairs"]:   # two links can redirect to one article
         unique.setdefault(pair[args.source_wiki]["revision_id"], pair)
     corpus["pairs"] = list(unique.values())
-    known = corpus_hashes(args.corpus_dir)
+    known = set().union(*map(corpus_hashes, args.corpus_dir))
     per_pair = {wiki: [[s for para in paragraphs(p[wiki]["text"]) for s in sentences(para, minimum)]
                        for p in corpus["pairs"]] for wiki in corpus["wikis"]}
     texts = {}

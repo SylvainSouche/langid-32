@@ -14,6 +14,7 @@
 ## Evaluation
 - [Evaluation policy](evaluation-policy.md)
 - [Objectives](models/objectives.md), [results](models/results.md), [comparison with other tools](models/landscape.md), [synthesis](models/synthesis.md)
+- [Benchmark report](https://github.com/SylvainSouche/langid-32/tree/benchmark-results): all models on all tests, with a page per model ([how to rebuild it](../evaluation/README.md#benchmark-report))
 - [First-round result files](results/)
 
 ## Shared and CI

@@ -1,6 +1,7 @@
 # Tests in the benchmark. Add a [[test]] and push: every model is scored on it.
 #
 #   name       short unique name, used in file names
+#   title      optional: name shown in the report; changing it does not rerun anything
 #   kind       "corpus": the test split rebuilt from our published dataset
 #              "table":  any labelled Parquet, JSONL, CSV or TSV files on Hugging Face
 #   repo       Hugging Face dataset
@@ -17,6 +18,9 @@
 #   scheme            "iso3" (fra, fra_Latn) or "iso1" (fr, fr-FR)
 #   labels            optional: label -> our code, "other" or "skip" (exact label, checked first)
 #   per_label         optional: at most this many rows per label, drawn with a fixed seed
+#   pattern           optional: for a text file in another format, what a line looks like, with one
+#                     named group per column, for example (?P<text>.*) (?P<label>\S+)
+#   one_language      optional: true leaves out texts listed under several of our languages
 #   scope             "in": our languages only, "out": other languages only, "both" (default)
 #   report_apart      optional: label prefixes left out of the averages and averaged apart
 #
@@ -27,15 +31,17 @@ test = "corpus-r4"
 
 [[test]]
 name = "corpus-r4"
+title = "Our round-4 test split"
 kind = "corpus"
 repo = "SylvainSouche/langid-32"
 revision = "0755dfaf611e6d01d0f91987a4c74b23b4925839"
 sha256 = "170ff00eb69cfe9e6c0f20611ebc7c2b66e80e7938a26386dea9a6784b0322f5"
 shards = 12
-about = "Our test split (round 4): single sentences and mixes of 2 to 5 languages"
+about = "Single sentences and mixes of 2 to 5 languages, rebuilt from the published dataset"
 
 [[test]]
 name = "flores-out"
+title = "FLORES+, 189 languages outside ours"
 kind = "table"
 repo = "openlanguagedata/flores_plus"
 revision = "cc95975e3c0cf80679291780d5f9ce9eb73ba2de"
@@ -48,7 +54,7 @@ scheme = "iso3"
 per_label = 200
 scope = "out"
 shards = 6
-about = "FLORES+ devtest, languages outside ours: does the model still name one of its languages?"
+about = "Texts in none of our languages: does the model still name one of its own?"
 # Arabic varieties and romanised Arabic: neither clearly ours nor clearly other.
 report_apart = ["acm_", "acq_", "aeb_", "apc_", "apd_", "ars_", "ary_", "arz_", "arb_Latn"]
 [test.labels]
@@ -62,3 +68,72 @@ ars_Arab = "other"
 ary_Arab = "other"
 arz_Arab = "other"
 arb_Latn = "other"
+
+[[test]]
+name = "flores-in"
+title = "FLORES+, our 34 languages"
+kind = "table"
+repo = "openlanguagedata/flores_plus"
+revision = "cc95975e3c0cf80679291780d5f9ce9eb73ba2de"
+gated = true
+files = ["devtest/*.jsonl"]
+text = "text"
+label = "filename"
+scheme = "iso3"
+scope = "in"
+shards = 3
+about = "The same 1,012 sentences translated into every language (both scripts for Chinese)"
+[test.labels]
+acm_Arab = "skip"
+acq_Arab = "skip"
+aeb_Arab = "skip"
+apc_Arab_nort3139 = "skip"
+apc_Arab_sout3123 = "skip"
+apd_Arab = "skip"
+ars_Arab = "skip"
+ary_Arab = "skip"
+arz_Arab = "skip"
+arb_Latn = "skip"
+
+[[test]]
+name = "parlasent"
+title = "ParlaSent: Croatian, Bosnian, Serbian"
+kind = "table"
+repo = "classla/ParlaSent"
+revision = "0587c2b6499fbc68a7623439c2af2b24748968dc"
+files = ["ParlaSent_BCS.jsonl", "ParlaSent_BCS_test.jsonl"]
+text = "sentence"
+label = "country"
+scheme = "iso3"
+labels = { HR = "hr", SRB = "other", BiH = "other" }
+about = "Parliament sentences, labelled by the speaker's country (CC BY-SA 4.0)"
+
+[[test]]
+name = "nordic-dsl"
+title = "Nordic DSL"
+kind = "table"
+repo = "strombergnlp/nordic_langid"
+revision = "e254179d18ab0165fdb6dbef91178266222bee2a"
+files = ["nordic_dsl_50000test.csv"]
+pattern = '\S+ (?P<text>.*) (?P<label>\S+)\s*'
+text = "text"
+label = "label"
+scheme = "iso1"
+labels = { dk = "da" }
+about = "Lower-case Wikipedia sentences in Danish, Swedish, Bokmål, Nynorsk, Icelandic and Faroese (CC BY-SA 3.0)"
+
+[[test]]
+name = "commonlid"
+title = "CommonLID"
+kind = "table"
+repo = "commoncrawl/CommonLID"
+revision = "848125552728d584b7adcae253c8b8ceb963cf2e"
+gated = true
+files = ["data/*.jsonl"]
+text = "text"
+label = "tag"
+scheme = "iso3"
+one_language = true
+per_label = 500
+shards = 3
+about = "Lines of web pages, at most 500 per language; lines in several languages are left out. Evaluation only"

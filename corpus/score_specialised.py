@@ -40,16 +40,16 @@ OURS = {"nb", "nn", "da", "sv", "hr"}
 def slide_scorer(device):
     import fasttext
     import torch
-    from huggingface_hub import hf_hub_download
+    from langid32.common.downloads import hub_file
 
     local = LOCAL / "slide-fast" / "pytorch_model.bin"
-    state = torch.load(local if local.is_file() else hf_hub_download("ltg/SLIDE-fast", "pytorch_model.bin"),
+    state = torch.load(local if local.is_file() else hub_file("ltg/SLIDE-fast", "pytorch_model.bin"),
                        weights_only=True)
     labels = ["nb", "nn", "da", "sv", "other"][:state["output.weight"].shape[0]]
     fasttext.FastText.eprint = lambda *a, **k: None
     # SLIDE was trained on GlotLID v3 sentence vectors (256 dimensions; v4 has 96).
     local = LOCAL / "glotlid-v3.bin"
-    glot = fasttext.load_model(str(local if local.is_file() else hf_hub_download("cis-lmu/glotlid", "model_v3.bin")))
+    glot = fasttext.load_model(str(local if local.is_file() else hub_file("cis-lmu/glotlid", "model_v3.bin")))
     weights = [(state[k], state[k.replace("weight", "bias")]) for k in
                [k for k in state if k.startswith("hidden") and k.endswith("weight")] + ["output.weight"]]
 

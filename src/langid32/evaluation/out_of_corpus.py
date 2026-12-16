@@ -25,10 +25,14 @@ def text_hash(text: str) -> str:
 
 
 def corpus_hashes(corpus_dir: Path) -> set[str]:
-    """Hashes of every corpus sentence, to drop test sentences the models may have seen."""
+    """Hashes of every corpus sentence, to drop test sentences the models may have seen.
+
+    Reads corpus files (column `sentence`) and prepared training files (column `text`)."""
     hashes = set()
     for path in sorted(corpus_dir.glob("*.parquet")):
-        for batch in pq.ParquetFile(path).iter_batches(columns=["sentence"], batch_size=65536):
+        file = pq.ParquetFile(path)
+        column = "sentence" if "sentence" in file.schema_arrow.names else "text"
+        for batch in file.iter_batches(columns=[column], batch_size=65536):
             hashes.update(text_hash(s) for s in batch.column(0).to_pylist() if s)
     return hashes
 
