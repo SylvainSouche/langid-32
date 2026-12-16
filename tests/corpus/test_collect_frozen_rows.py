@@ -6,7 +6,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "corpus"))
-from collect_frozen_rows import LISTS, collect, read_list, split_of  # noqa: E402
+from collect_frozen_rows import LISTS, collect, fingerprint, read_list, split_of  # noqa: E402
 from langid32.common.out_of_scope import load_config, normalized_hash  # noqa: E402
 
 CONFIG = load_config()
@@ -18,13 +18,14 @@ def pages(split, n=1):
     return [p for p, _ in zip((p for p in found if split_of(f"bos_Latn:{p}", CONFIG["splits"]) == split), range(n))]
 
 
-def test_collects_the_listed_sentence_from_a_test_page_only():
+def test_collects_the_listed_sentence_from_its_own_page_only():
     sentence = "Ovo je rečenica iz testa."
     key = normalized_hash(sentence)[:24]
-    documents = [(pages("train")[0], [sentence]), (pages("test")[0], ["Druga rečenica.", sentence])]
-    rows = collect("bos_Latn", {SOURCE: {key}}, CONFIG, lambda source: documents)
+    other, page = pages("test", 2)
+    documents = [(pages("train")[0], [sentence]), (other, [sentence]), (page, [sentence.upper(), sentence])]
+    rows = collect("bos_Latn", {SOURCE: {fingerprint(f"bos_Latn:{page}", sentence)}}, CONFIG, lambda source: documents)
     assert [(r["id"], r["sentence"], r["group_id"]) for r in rows] == [
-        (f"oos:bos_Latn:{key}", sentence, "bos_Latn:" + pages("test")[0])]
+        (f"oos:bos_Latn:{key}", sentence, "bos_Latn:" + page)]
 
 
 def test_a_missing_sentence_stops():

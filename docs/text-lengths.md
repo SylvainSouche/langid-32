@@ -28,7 +28,7 @@ the same, byte for byte, as without this step. A separate test by length, `lengt
 from rows of the test split only.
 
 **Frozen Bosnian and Serbian test rows.** Rounds 6 to 14 tested on sentences of FineWeb-2 and public
-Leipzig archives that are not all published. `config/frozen-rows/` lists their ids, without text, and
+Leipzig archives that are not all published. `config/frozen-rows/` lists their fingerprints, without text, and
 `corpus/collect_frozen_rows.py` collects them again, so anyone can rebuild the same tests.
 
 **Building it.** The workflow `even-lengths.yml` collects long passages and checks the sentences, and

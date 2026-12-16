@@ -3,7 +3,7 @@
 
 Rounds 6 to 14 tested Bosnian and Latin-script Serbian on sentences of FineWeb-2 and
 of public Leipzig archives that are not all published. So that anyone can rebuild the same tests, config/frozen-rows/ lists
-their ids, by language and source, without any text. This reads the sources again and writes
+their fingerprints, by language and source, without any text. This reads the sources again and writes
 exactly those rows. It stops if one is missing: a frozen test is complete or it is not the test.
 
     list     From a local out-of-scope set, write the lists (done once).
@@ -37,8 +37,13 @@ def split_of(group_id: str, splits: dict) -> str:
     return split_for(group_id, str(splits["seed"]), float(splits["validation_fraction"]), float(splits["test_fraction"]))
 
 
+def fingerprint(group_id: str, sentence: str) -> str:
+    """Page and exact text: the same sentence can be on several pages, or in capitals on one of them."""
+    return hashlib.sha256(f"{group_id}\0{sentence}".encode("utf-8")).hexdigest()[:24]
+
+
 def read_list(path: Path) -> dict[str, set[str]]:
-    """{source: ids}: a line starting with a source name opens its ids."""
+    """{source: fingerprints}: a line with a source name opens its fingerprints."""
     found: dict[str, set[str]] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if ":" in line and not line.startswith("#"):
@@ -65,10 +70,10 @@ def collect(code: str, wanted: dict[str, set[str]], config: dict, pages) -> list
                 continue
             for sentence in sentences:
                 sentence = transform(sentence) if transform else sentence
-                if sentence is None or (key := normalized_hash(sentence)[:24]) not in left:
+                if sentence is None or (key := fingerprint(group_id, sentence)) not in left:
                     continue
                 left.discard(key)
-                rows.append({"sentence": sentence, "id": f"oos:{code}:{key}", "lang": OTHER, "oos_language": code,
+                rows.append({"sentence": sentence, "id": f"oos:{code}:{normalized_hash(sentence)[:24]}", "lang": OTHER, "oos_language": code,
                              "group_id": group_id, "source": source, "held_out": bool(entry["held_out"]),
                              "mask": list(entry["mask"]), "glotlid_probability": None})
         if left:
@@ -82,10 +87,10 @@ def cmd_list(args):
     args.lists.mkdir(parents=True, exist_ok=True)
     for code in args.languages:
         found: dict[str, list[str]] = {}
-        for row in pq.read_table(args.data / f"{code}.parquet", columns=["id", "group_id", "source"]).to_pylist():
+        for row in pq.read_table(args.data / f"{code}.parquet", columns=["sentence", "group_id", "source"]).to_pylist():
             if split_of(row["group_id"], config["splits"]) != "train":
-                found.setdefault(row["source"], []).append(row["id"].rpartition(":")[2])
-        lines = [f"# Validation and test sentences of {code} frozen since round 6: start of their normalized SHA-256.",
+                found.setdefault(row["source"], []).append(fingerprint(row["group_id"], row["sentence"]))
+        lines = [f"# Validation and test sentences of {code} frozen since round 6: start of the SHA-256 of page and text.",
                  "# Read by corpus/collect_frozen_rows.py. Do not edit."]
         for source, ids in sorted(found.items()):
             lines += [source, *sorted(ids)]
