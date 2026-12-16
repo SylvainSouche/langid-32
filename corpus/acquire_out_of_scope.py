@@ -66,8 +66,8 @@ def documents(config_name: str, dataset: str, revision: str, seed: int):
     import fsspec
     from huggingface_hub import HfApi, hf_hub_url
 
-    files = sorted(name for name in HfApi().list_repo_files(dataset, repo_type="dataset", revision=revision)
-                   if name.startswith(f"data/{config_name}/train/") and name.endswith(".parquet"))
+    files = sorted(entry.path for entry in HfApi().list_repo_tree(dataset, f"data/{config_name}/train", repo_type="dataset", revision=revision)
+                   if entry.path.endswith(".parquet"))
     if not files:
         raise RuntimeError(f"No FineWeb-2 train shards for {config_name} at {revision}")
     random.Random(seed).shuffle(files)

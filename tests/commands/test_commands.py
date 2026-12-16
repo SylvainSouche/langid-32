@@ -255,3 +255,25 @@ def test_the_commands_in_the_guide_exist():
     assert len(lines) > 10
     for line in lines:
         parser().parse_args(shlex.split(line)[1:])
+
+
+def test_a_silent_step_says_it_is_still_working(capsys):
+    import os
+    sys.path.insert(0, str(ROOT / "corpus"))
+    from build_local import run
+    assert run([sys.executable, "-c", "import time; time.sleep(1); raise SystemExit(3)"], dict(os.environ), every=0.2) == 3
+    assert "still working" in capsys.readouterr().out
+
+
+def test_a_refused_source_is_tried_again(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "corpus"))
+    import build_local
+    tried, waits, answers = [], [], iter([1, 1, 0, 1, 1])
+    monkeypatch.setattr(build_local, "run", lambda command, env: tried.append(command) or next(answers))
+    monkeypatch.setattr(build_local.time, "sleep", waits.append)
+    build = build_local.Build(tmp_path, False)
+    build.step("a", ["get"], tries=4, last=["--allow-failures"])
+    assert len(tried) == 3 and waits == [300, 300] and (tmp_path / "done/a").is_file()
+    with pytest.raises(SystemExit, match="Stopped at b"):
+        build.step("b", ["get"], tries=2, last=["--allow-failures"])
+    assert tried[-2:] == [["get"], ["get", "--allow-failures"]] and not (tmp_path / "done/b").exists()

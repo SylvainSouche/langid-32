@@ -25,7 +25,19 @@ FINEWEB2 = ["arb_Arab", "bul_Cyrl", "cat_Latn", "ces_Latn", "cmn_Hani", "dan_Lat
             "fin_Latn", "fra_Latn", "gle_Latn", "hrv_Latn", "hun_Latn", "isl_Latn", "ita_Latn", "jpn_Jpan", "kor_Hang",
             "lit_Latn", "lvs_Latn", "mlt_Latn", "nld_Latn", "nno_Latn", "nob_Latn", "pol_Latn", "por_Latn", "ron_Latn",
             "rus_Cyrl", "slk_Latn", "slv_Latn", "spa_Latn", "swe_Latn", "tur_Latn"]
+TRIES, PAUSE = 4, 300     # a source can be down or limit the requests (Hugging Face counts them per 5 minutes)
 SHARDS_PER_LOAD = 8      # the scoring model is loaded once for this many files
+
+
+def run(command: list[str], env: dict, every: float = 60) -> int:
+    """Run a command; many steps print nothing until they end, so say regularly that it is still working."""
+    started = time.monotonic()
+    with subprocess.Popen(command, cwd=ROOT, env=env) as process:
+        while True:
+            try:
+                return process.wait(timeout=every)
+            except subprocess.TimeoutExpired:
+                print(f"  ... still working, {(time.monotonic() - started) / 60:.0f} min", flush=True)
 
 
 class Build:
@@ -33,7 +45,7 @@ class Build:
         self.work, self.dry = work, dry
         self.env = dict(os.environ)
 
-    def step(self, name: str, *commands, env: dict | None = None) -> None:
+    def step(self, name: str, *commands, env: dict | None = None, tries: int = 1, last: list[str] = []) -> None:
         marker = self.work / "done" / name
         if marker.is_file():
             print(f"= {name}: done before")
@@ -46,7 +58,13 @@ class Build:
                 continue
             shown = [str(c) for c in command]
             print("  + " + " ".join(shown).replace(sys.executable, "python"), flush=True)
-            if not self.dry and subprocess.run(shown, cwd=ROOT, env={**self.env, **(env or {})}).returncode:
+            for left in range(tries - 1, -1, -1):
+                if self.dry or not run(shown + (last if not left else []), {**self.env, **(env or {})}):
+                    break
+                if left:
+                    print(f"  ... failed, trying again in {PAUSE // 60} minutes ({left} left)", flush=True)
+                    time.sleep(PAUSE)
+            else:
                 raise SystemExit(f"Stopped at {name}. Run the same command again to continue from this step.")
         if not self.dry:
             marker.parent.mkdir(parents=True, exist_ok=True)
@@ -55,13 +73,13 @@ class Build:
 
 def scoring_python(work: Path) -> tuple[Path, list[list]]:
     """The quality scores need exact versions (Python 3.11): they get their own environment."""
-    folder = work.parent / "scoring-environment"
+    folder = work / "scoring-environment"
     python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     create = (["uv", "venv", "--seed", "--python", "3.11", folder] if shutil.which("uv") else
               [shutil.which("python3.11") or "python3.11", "-m", "venv", folder])
     if not shutil.which(str(create[0])) and not python.exists():
         raise SystemExit("Quality scoring needs Python 3.11: install it, or uv (https://docs.astral.sh/uv), or use --scoring-python")
-    return python, [create, [python, "-m", "pip", "install", "-q", "torch==2.6.0", "-e", ".", "-r", "requirements-jql.txt"]]
+    return python, [lambda: shutil.rmtree(folder, ignore_errors=True), create, [python, "-m", "pip", "install", "-q", "torch==2.6.0", "-e", ".", "-r", "requirements-jql.txt"]]
 
 
 def main() -> None:
@@ -80,22 +98,23 @@ def main() -> None:
     if not args.dry_run:
         work.mkdir(parents=True, exist_ok=True)
     # The records name the code and the run that made them; a local build has its start time as number.
-    state = work / "build.json"
+    state = work / "done" / "build.json"
     if state.is_file():
         origin = json.loads(state.read_text(encoding="utf-8"))
     else:
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
         origin = {"code": head or "0" * 40, "run": str(int(time.time()))}
         if not args.dry_run:
+            state.parent.mkdir(parents=True, exist_ok=True)
             state.write_text(json.dumps(origin) + "\n", encoding="utf-8")
     build.env |= {"LANGID32_CONFIG": str(config), "PYTHONPATH": str(ROOT / "src"),
                   "LANGID32_SOURCE_SHA": origin["code"], "LANGID32_SOURCE_RUN_ID": origin["run"]}
 
     collect = [python, "corpus/stages/01-acquisition/run.py", "--root", work, "--target"]
     for source in SOURCES:
-        build.step(f"collect {source}", [*collect, source])
+        build.step(f"collect {source}", [*collect, source], tries=TRIES)
     for language in FINEWEB2:
-        build.step(f"collect fineweb2 {language}", [*collect, "fineweb2", "--config", language])
+        build.step(f"collect fineweb2 {language}", [*collect, "fineweb2", "--config", language], tries=TRIES)
     build.step("candidates", [python, "corpus/build_multisource_candidate.py", "--common-voice-dir", inputs / "common-voice",
                               "--leipzig-dir", inputs / "leipzig", "--tatoeba-dir", inputs / "tatoeba", "--dgt-dir", inputs / "dgt",
                               "--waiting-dir", inputs / "waiting", "--output", out, "--config", config])
@@ -115,6 +134,8 @@ def main() -> None:
     scorer = args.scoring_python
     if not scorer:
         scorer, commands = scoring_python(work)
+        if not scorer.exists() and not args.dry_run:
+            (work / "done/scoring environment").unlink(missing_ok=True)
         build.step("scoring environment", *commands)
     for first in range(0, count, SHARDS_PER_LOAD):
         ids = range(first, min(count, first + SHARDS_PER_LOAD))
@@ -136,9 +157,9 @@ def main() -> None:
                            "--exclude-ids-file", "config/privacy-manual-exclusions.json"],
                lambda: shutil.copyfile(selected / "selection-manifest.json", treated / "selection-manifest.json"))
     small = ["--target", 10] if args.profile == "test" else []
-    build.step("other languages",
-               [python, "corpus/acquire_out_of_scope.py", "acquire", "--out", out / "other-languages", "--leipzig-cache", work / "leipzig",
-                "--allow-failures", *small])
+    others = [python, "corpus/acquire_out_of_scope.py", "acquire", "--out", out / "other-languages", "--leipzig-cache", work / "leipzig", *small]
+    # A language that keeps failing is left out and recorded as missing, but not at the first refusal.
+    build.step("other languages", others, tries=TRIES, last=["--allow-failures"])
     build.step("dataset",
                [python, "corpus/split_release_sets.py", "--selected", treated, "--out", dataset],
                [python, "corpus/acquire_out_of_scope.py", "assemble", "--inputs", out / "other-languages",

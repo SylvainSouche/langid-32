@@ -1,8 +1,9 @@
 name: Trial of the local build
 
 # Runs what docs/routes.md gives to someone without a GitHub account, on a clean machine and with no
-# secret: install, build the small "test" dataset, build again (nothing left to do), train a toy model.
-# The sentences stay on the machine and are lost with it. Only counts are kept.
+# account: install, build the small "test" dataset, build again (nothing left to do), train a toy model.
+# The sentences stay on the machine and are lost with it; when the trial fails, the collected work is
+# kept 3 days, encrypted, and the next trial can start from it (RESUME_RUN).
 
 on:
   push:
@@ -13,6 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -20,6 +22,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Number of a failed trial to continue, or empty to start from nothing.
+  RESUME_RUN: ""
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
   HF_HUB_DISABLE_PROGRESS_BARS: "1"
@@ -48,7 +52,18 @@ jobs:
           df -h .
       - name: Install as the guide says
         run: python -m pip install -q -e ".[train,build]"
+      - name: Continue a failed trial
+        if: env.RESUME_RUN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          gh run download "$RESUME_RUN" --name local-build-trial-encrypted --dir saved
+          mkdir -p builds/test
+          python ci/checkpoint.py unpack --root builds/test --archive saved/trial.bin
+          rm -r saved
       - name: Build the dataset
+        id: build
         run: langid32 dataset build --where local --profile test
       - name: The same command again has nothing left to do
         run: |
@@ -66,5 +81,22 @@ jobs:
               counts = {p.stem: pq.ParquetFile(p).metadata.num_rows for p in sorted(Path("datasets/local-test", folder).glob("*.parquet"))}
               print(folder, len(counts), "files", sum(counts.values()), "rows", counts)
           PY
+      - name: Keep the collected work of a failed trial
+        id: keep
+        if: ${{ failure() && steps.build.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          du -h -d 3 builds/test | sort -h | tail -25
+          python ci/checkpoint.py pack --root builds/test --archive trial.bin --include input out done
+          ls -l trial.bin
+      - if: ${{ failure() && steps.keep.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-trial-encrypted
+          path: trial.bin
+          retention-days: 3
+          compression-level: 0
       - name: Train a toy model on it
         run: langid32 train a1 --data datasets/local-test --set max-epochs=2 --name trial
