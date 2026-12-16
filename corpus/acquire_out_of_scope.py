@@ -179,8 +179,9 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
         if read % 2000 == 0:
             print(f"{code}: {read} documents, {len(candidates)} candidates", flush=True)
     collected = len(candidates)
-    candidates = drop_plain(code, candidates, config, reasons)
     rng.shuffle(candidates)
+    # After the shuffle: a dropped sentence is replaced by the next one, the others stay chosen.
+    candidates = drop_plain(code, candidates, config, reasons)
     chosen = sorted(candidates[:target], key=lambda c: c["digest"])
     rows = [{
         "sentence": c["sentence"], "id": f"oos:{code}:{c['digest'][:24]}", "lang": OTHER,
@@ -352,8 +353,9 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
                                    "probability": probability})
             reasons["accepted"] += min(len(kept), per_document)
         collected = len(candidates)
-        candidates = drop_plain(code, candidates, config, reasons)
         rng.shuffle(candidates)
+        # After the shuffle: a dropped sentence is replaced by the next one, the others stay chosen.
+        candidates = drop_plain(code, candidates, config, reasons)
         chosen = candidates[:quota]
         rows += [{
             "sentence": c["sentence"], "id": f"oos:{code}:{c['digest'][:24]}", "lang": OTHER,
@@ -405,8 +407,8 @@ def cmd_acquire(args):
             if "sources" in entry:
                 entry["sources"] = {k: min(int(v), args.target) for k, v in entry["sources"].items()}
     settings = config["acquisition"]
-    revision = resolve_revision(settings["dataset"], "dataset", args.revision)
-    lid_revision = resolve_revision(settings["glotlid_repo"], "model", args.glotlid_revision)
+    revision = resolve_revision(settings["dataset"], "dataset", args.revision or settings.get("dataset_revision"))
+    lid_revision = resolve_revision(settings["glotlid_repo"], "model", args.glotlid_revision or settings.get("glotlid_revision"))
     lid = GlotLID(settings["glotlid_repo"], settings["glotlid_file"], lid_revision)
     failures = []
     for code in codes:
@@ -428,6 +430,12 @@ def cmd_acquire(args):
         if not args.allow_failures or len(failures) == len(codes):
             raise SystemExit(message)
         print("WARNING " + message + " (left out; assemble records them as missing)", flush=True)
+
+
+def plain_removed(report: dict) -> dict[str, int]:
+    """Candidates dropped by [plain_text_check], per in-scope language."""
+    return {reason.removeprefix("plain_"): count for reason, count in sorted(report["reasons"].items())
+            if reason.startswith("plain_")}
 
 
 def cmd_assemble(args):
@@ -464,7 +472,8 @@ def cmd_assemble(args):
         "license": ("FineWeb-2 is released under ODC-BY 1.0; Leipzig Corpora Collection archives under "
                     "CC BY 4.0. Sentence provenance (source) is kept per row."),
         "languages": {c: {k: r[k] for k in ("group", "held_out", "mask", "near", "target", "rows", "sha256")}
-                      | {"file": f"{c}.parquet"} for c, r in sorted(reports.items())},
+                      | {"file": f"{c}.parquet", "candidates": r["candidates"], "plain_text_removed": plain_removed(r)}
+                      for c, r in sorted(reports.items())},
     }
     (args.out / "out-of-scope-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: manifest[k] for k in ("rows", "missing_languages", "short_of_target")}, indent=2))
@@ -478,7 +487,7 @@ def main():
     acquire.add_argument("--languages", nargs="*")
     acquire.add_argument("--chunk", help="i/n: every n-th language starting at i (sorted order)")
     acquire.add_argument("--target", type=int, help="Cap every per-language target (smoke runs)")
-    acquire.add_argument("--revision", help="FineWeb-2 revision (default: current main, recorded)")
+    acquire.add_argument("--revision", help="FineWeb-2 revision (default: the one in the configuration)")
     acquire.add_argument("--glotlid-revision")
     acquire.add_argument("--out", type=Path, required=True)
     acquire.add_argument("--force", action="store_true")

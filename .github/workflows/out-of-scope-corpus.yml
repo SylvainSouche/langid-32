@@ -106,10 +106,17 @@ jobs:
                 f"({len(m['held_out_languages'])} held out for testing).\n")
           if m["missing_languages"]:
               print(f"**Missing (acquisition failed):** {', '.join(m['missing_languages'])}\n")
-          print("| Language | Group | Held out | Mask | Rows / target |\n|---|---|---|---|---:|")
+          print("| Language | Group | Held out | Mask | Rows / target | Candidates | Plain text removed |\n|---|---|---|---|---:|---:|---|")
           for code, e in m["languages"].items():
-              print(f"| {code} | {e['group']} | {'yes' if e['held_out'] else ''} | {', '.join(e['mask'])} | {e['rows']} / {e['target']} |")
+              print(f"| {code} | {e['group']} | {'yes' if e['held_out'] else ''} | {', '.join(e['mask'])} | {e['rows']} / {e['target']} | "
+                    f"{e['candidates']} | {', '.join(f'{l} {n}' for l, n in e['plain_text_removed'].items())} |")
           PY
+      # Counts, settings and hashes only: no sentence text.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-of-scope-manifest
+          path: hf-publish/out_of_scope/out-of-scope-manifest.json
+          if-no-files-found: error
       - name: Privacy re-check of the assembled sentences
         run: |
           python - <<'PY'
