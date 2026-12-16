@@ -1,5 +1,5 @@
 {
- "fingerprint": "197e4f6a6d54cdc7",
+ "fingerprint": "0d8b1891204846a6",
  "model": "joshi-xlmr",
  "test": "flores-in",
  "model_revision": "e47c0f642c509d74c46c65c161a70ef20ffa37a8",
@@ -13,7 +13,7 @@
  ],
  "rows_sha256": "6046c4a0544369e89a93b6421cb7f77fbcaa1c67035501fced2a21e7c0dde313",
  "modes": {
-  "top1": {
+  "fixed": {
    "in_scope": {
     "rows": 5060,
     "macro_f1": 1.0,
@@ -34,7 +34,7 @@
     }
    }
   },
-  "tuned": {
+  "top1": {
    "in_scope": {
     "rows": 5060,
     "macro_f1": 1.0,

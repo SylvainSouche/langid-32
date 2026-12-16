@@ -1,5 +1,5 @@
 {
- "fingerprint": "f471eb8a1af19c2c",
+ "fingerprint": "08dbd62b0bf55f8d",
  "model": "papluca-xlmr",
  "test": "parlasent",
  "model_revision": "9865598389ca9d95637462f743f683b51d75b87b",
@@ -23,6 +23,28 @@
  ],
  "rows_sha256": "015983aeafa17c2373a056d4018436a9ba1af34099fa202d5671f7b2f94e1e2d",
  "modes": {
+  "fixed": {
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.9892000000000001,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "BiH",
+      0.9854
+     ],
+     [
+      "SRB",
+      0.993
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.9854,
+     "SRB": 0.993
+    }
+   }
+  },
   "top1": {
    "out_of_scope": {
     "rows": 2477,
@@ -42,28 +64,6 @@
     "per_language": {
      "BiH": 0.4781,
      "SRB": 0.4236
-    }
-   }
-  },
-  "tuned": {
-   "out_of_scope": {
-    "rows": 2477,
-    "languages": 2,
-    "rejected_mean": 0.0,
-    "apart_rejected_mean": null,
-    "lowest": [
-     [
-      "BiH",
-      0.0
-     ],
-     [
-      "SRB",
-      0.0
-     ]
-    ],
-    "per_language": {
-     "BiH": 0.0,
-     "SRB": 0.0
     }
    }
   }

@@ -1,5 +1,5 @@
 {
- "fingerprint": "867dc3352f3a4bb3",
+ "fingerprint": "868096ec46f8743d",
  "model": "polyglot-multilabel",
  "test": "parlasent",
  "model_revision": "163392aa1aaa890138b8575fe4e8d5b17159b485",
@@ -41,6 +41,71 @@
  ],
  "rows_sha256": "015983aeafa17c2373a056d4018436a9ba1af34099fa202d5671f7b2f94e1e2d",
  "modes": {
+  "fixed": {
+   "in_scope": {
+    "rows": 2723,
+    "macro_f1": 0.8273040482342808,
+    "single_exact": 0.7054719059860448,
+    "f1": {
+     "hr": 0.8273
+    },
+    "false_positive_rate": {
+     "bg": 0.0,
+     "hr": 0.0,
+     "cs": 0.0,
+     "da": 0.0,
+     "nl": 0.0,
+     "en": 0.0,
+     "et": 0.0,
+     "fi": 0.0,
+     "fr": 0.0,
+     "de": 0.0,
+     "el": 0.0,
+     "hu": 0.0,
+     "ga": 0.0,
+     "it": 0.0,
+     "lv": 0.0,
+     "lt": 0.0,
+     "mt": 0.0,
+     "pl": 0.0,
+     "pt": 0.0,
+     "ro": 0.0,
+     "sk": 0.0,
+     "sl": 0.000734,
+     "es": 0.0,
+     "sv": 0.0,
+     "nb": 0.0,
+     "ru": 0.0,
+     "ja": 0.0,
+     "zh": 0.0,
+     "ko": 0.0,
+     "ar": 0.0,
+     "tr": 0.0,
+     "ca": 0.0,
+     "is": 0.0
+    }
+   },
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.8212,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "BiH",
+      0.7638
+     ],
+     [
+      "SRB",
+      0.8786
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.7638,
+     "SRB": 0.8786
+    }
+   }
+  },
   "top1": {
    "in_scope": {
     "rows": 2723,
@@ -103,71 +168,6 @@
     "per_language": {
      "BiH": 0.7055,
      "SRB": 0.8336
-    }
-   }
-  },
-  "tuned": {
-   "in_scope": {
-    "rows": 2723,
-    "macro_f1": 0.9622713414634146,
-    "single_exact": 0.9269188395152406,
-    "f1": {
-     "hr": 0.9623
-    },
-    "false_positive_rate": {
-     "bg": 0.0,
-     "hr": 0.0,
-     "cs": 0.0,
-     "da": 0.0,
-     "nl": 0.0,
-     "en": 0.0,
-     "et": 0.0,
-     "fi": 0.0,
-     "fr": 0.0,
-     "de": 0.0,
-     "el": 0.0,
-     "hu": 0.0,
-     "ga": 0.0,
-     "it": 0.0,
-     "lv": 0.0,
-     "lt": 0.0,
-     "mt": 0.0,
-     "pl": 0.0,
-     "pt": 0.0,
-     "ro": 0.0,
-     "sk": 0.0,
-     "sl": 0.000734,
-     "es": 0.0,
-     "sv": 0.0,
-     "nb": 0.0,
-     "ru": 0.0,
-     "ja": 0.0,
-     "zh": 0.0,
-     "ko": 0.0,
-     "ar": 0.0,
-     "tr": 0.0,
-     "ca": 0.0,
-     "is": 0.0
-    }
-   },
-   "out_of_scope": {
-    "rows": 2477,
-    "languages": 2,
-    "rejected_mean": 0.52425,
-    "apart_rejected_mean": null,
-    "lowest": [
-     [
-      "BiH",
-      0.4548
-     ],
-     [
-      "SRB",
-      0.5937
-     ]
-    ],
-    "per_language": {
-     "BiH": 0.4548,
-     "SRB": 0.5937
     }
    }
   }

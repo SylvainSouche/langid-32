@@ -1,5 +1,5 @@
 {
- "fingerprint": "ed21eba9d39fe150",
+ "fingerprint": "7b73bb41fa3c15f6",
  "model": "qanastek-51",
  "test": "parlasent",
  "model_revision": "966ca1a15a30f218ad48561943f046d809d4ed26",
@@ -32,7 +32,7 @@
  ],
  "rows_sha256": "015983aeafa17c2373a056d4018436a9ba1af34099fa202d5671f7b2f94e1e2d",
  "modes": {
-  "top1": {
+  "fixed": {
    "out_of_scope": {
     "rows": 2477,
     "languages": 2,
@@ -54,7 +54,7 @@
     }
    }
   },
-  "tuned": {
+  "top1": {
    "out_of_scope": {
     "rows": 2477,
     "languages": 2,

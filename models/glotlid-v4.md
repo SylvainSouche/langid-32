@@ -14,47 +14,47 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 
 | Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 120,476 | 76.9 | 97.6 | 0.0 | 0.0 | 0.0 | 0.0 |
 | best label | 120,476 | 79.8 | 98.4 | 0.0 | 0.0 | 0.0 | 0.0 |
-| thresholds tuned by us | 120,476 | 85.9 | 98.4 | 28.7 | 8.2 | 1.2 | 0.0 |
 
 <details><summary>By language</summary>
 
-| Language | F1, best label | False alarms, best label | F1, thresholds tuned by us | False alarms, thresholds tuned by us |
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
 | --- | ---: | ---: | ---: | ---: |
-| Bulgarian (bg) | 71.9 | 0.002 | 78.0 | 0.017 |
-| Croatian (hr) | 64.4 | 0.005 | 80.8 | 0.051 |
-| Czech (cs) | 84.5 | 0.019 | 89.0 | 0.125 |
-| Danish (da) | 80.8 | 0.083 | 81.7 | 0.099 |
-| Dutch (nl) | 84.3 | 0.026 | 90.6 | 0.076 |
-| English (en) | 73.5 | 0.059 | 76.4 | 0.089 |
-| Estonian (et) | 84.8 | 0.003 | 93.0 | 0.091 |
-| Finnish (fi) | 86.5 | 0.005 | 93.8 | 0.068 |
-| French (fr) | 78.5 | 0.007 | 87.7 | 0.030 |
-| German (de) | 78.0 | 0.007 | 88.5 | 0.031 |
-| Greek (el) | 74.0 | 0.004 | 82.7 | 0.004 |
-| Hungarian (hu) | 89.8 | 0.019 | 95.5 | 0.080 |
-| Irish (ga) | 79.7 | 0.000 | 89.0 | 0.001 |
-| Italian (it) | 76.0 | 0.005 | 85.1 | 0.031 |
-| Latvian (lv) | 84.6 | 0.003 | 93.2 | 0.077 |
-| Lithuanian (lt) | 85.5 | 0.018 | 92.7 | 0.108 |
-| Maltese (mt) | 88.1 | 0.017 | 94.1 | 0.079 |
-| Polish (pl) | 89.3 | 0.020 | 94.8 | 0.080 |
-| Portuguese (pt) | 78.3 | 0.029 | 84.7 | 0.103 |
-| Romanian (ro) | 80.9 | 0.003 | 89.5 | 0.028 |
-| Slovak (sk) | 81.9 | 0.098 | 83.8 | 0.116 |
-| Slovenian (sl) | 79.8 | 0.152 | 79.8 | 0.119 |
-| Spanish (es) | 77.9 | 0.010 | 86.1 | 0.091 |
-| Swedish (sv) | 83.9 | 0.049 | 88.0 | 0.110 |
-| Bokmål (nb) | 75.8 | 0.308 | 71.2 | 0.114 |
-| Nynorsk (nn) | 73.6 | 0.027 | 78.1 | 0.104 |
-| Russian (ru) | 74.1 | 0.032 | 76.9 | 0.082 |
-| Japanese (ja) | 79.1 | 0.002 | 83.5 | 0.027 |
-| Chinese (zh) | 69.3 | 0.002 | 73.3 | 0.008 |
-| Korean (ko) | 81.8 | 0.000 | 88.0 | 0.000 |
-| Arabic (ar) | 70.2 | 0.001 | 74.5 | 0.002 |
-| Turkish (tr) | 86.1 | 0.001 | 94.2 | 0.004 |
-| Catalan (ca) | 82.6 | 0.006 | 90.1 | 0.098 |
-| Icelandic (is) | 84.7 | 0.002 | 92.4 | 0.012 |
+| Bulgarian (bg) | 69.8 | 0.002 | 71.9 | 0.002 |
+| Croatian (hr) | 55.0 | 0.001 | 64.4 | 0.005 |
+| Czech (cs) | 81.4 | 0.009 | 84.5 | 0.019 |
+| Danish (da) | 77.7 | 0.027 | 80.8 | 0.083 |
+| Dutch (nl) | 80.8 | 0.004 | 84.3 | 0.026 |
+| English (en) | 70.8 | 0.030 | 73.5 | 0.059 |
+| Estonian (et) | 81.4 | 0.000 | 84.8 | 0.003 |
+| Finnish (fi) | 83.2 | 0.002 | 86.5 | 0.005 |
+| French (fr) | 75.3 | 0.003 | 78.5 | 0.007 |
+| German (de) | 74.4 | 0.005 | 78.0 | 0.007 |
+| Greek (el) | 72.6 | 0.004 | 74.0 | 0.004 |
+| Hungarian (hu) | 87.7 | 0.003 | 89.8 | 0.019 |
+| Irish (ga) | 76.5 | 0.000 | 79.7 | 0.000 |
+| Italian (it) | 72.6 | 0.003 | 76.0 | 0.005 |
+| Latvian (lv) | 81.1 | 0.000 | 84.6 | 0.003 |
+| Lithuanian (lt) | 82.5 | 0.009 | 85.5 | 0.018 |
+| Maltese (mt) | 85.6 | 0.007 | 88.1 | 0.017 |
+| Polish (pl) | 86.6 | 0.009 | 89.3 | 0.020 |
+| Portuguese (pt) | 75.1 | 0.010 | 78.3 | 0.029 |
+| Romanian (ro) | 78.4 | 0.002 | 80.9 | 0.003 |
+| Slovak (sk) | 78.5 | 0.061 | 81.9 | 0.098 |
+| Slovenian (sl) | 77.4 | 0.074 | 79.8 | 0.152 |
+| Spanish (es) | 74.2 | 0.007 | 77.9 | 0.010 |
+| Swedish (sv) | 81.4 | 0.017 | 83.9 | 0.049 |
+| Bokmål (nb) | 73.4 | 0.165 | 75.8 | 0.308 |
+| Nynorsk (nn) | 69.2 | 0.010 | 73.6 | 0.027 |
+| Russian (ru) | 72.6 | 0.017 | 74.1 | 0.032 |
+| Japanese (ja) | 78.0 | 0.002 | 79.1 | 0.002 |
+| Chinese (zh) | 68.1 | 0.001 | 69.3 | 0.002 |
+| Korean (ko) | 80.5 | 0.000 | 81.8 | 0.000 |
+| Arabic (ar) | 69.5 | 0.000 | 70.2 | 0.001 |
+| Turkish (tr) | 82.9 | 0.000 | 86.1 | 0.001 |
+| Catalan (ca) | 79.5 | 0.003 | 82.6 | 0.006 |
+| Icelandic (is) | 81.7 | 0.002 | 84.7 | 0.002 |
 
 </details>
 
@@ -66,12 +66,12 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 
 | Decision | Texts | Languages | None named |
 | --- | ---: | ---: | ---: |
+| fixed rule | 39,800 | 189 | 99.8 |
 | best label | 39,800 | 189 | 99.6 |
-| thresholds tuned by us | 39,800 | 189 | 98.6 |
 
 <details><summary>Each language, worst first</summary>
 
-| Language | None named, best label | None named, thresholds tuned by us |
+| Language | None named, fixed rule | None named, best label |
 | --- | ---: | ---: |
 | acm_Arab | 0.0 | 0.0 |
 | acq_Arab | 0.0 | 0.0 |
@@ -79,67 +79,52 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | apc_Arab_nort3139 | 0.0 | 0.0 |
 | apc_Arab_sout3123 | 0.0 | 0.0 |
 | apd_Arab | 0.0 | 0.0 |
-| arb_Latn | 0.0 | 0.0 |
+| arb_Latn | 0.5 | 0.0 |
 | ars_Arab | 0.0 | 0.0 |
 | ary_Arab | 0.0 | 0.0 |
 | arz_Arab | 0.0 | 0.0 |
-| bos_Latn | 65.5 | 10.5 |
-| knc_Arab | 97.0 | 76.0 |
-| arg_Latn | 97.5 | 77.5 |
-| oci_Latn_aran1260 | 97.0 | 81.0 |
-| yue_Hant | 95.5 | 83.5 |
-| glg_Latn | 99.0 | 89.0 |
-| crh_Latn | 97.0 | 93.0 |
-| vec_Latn | 99.5 | 93.5 |
-| szl_Latn | 99.0 | 94.0 |
-| ast_Latn | 99.5 | 94.5 |
-| lmo_Latn | 99.5 | 94.5 |
-| lld_Latn | 98.5 | 95.0 |
-| pag_Latn | 98.0 | 95.5 |
-| oci_Latn | 100.0 | 96.5 |
-| fao_Latn | 100.0 | 97.0 |
-| frp_Latn_savo1253 | 100.0 | 97.0 |
-| lld_Latn_gard1241 | 99.5 | 97.0 |
-| ltg_Latn | 100.0 | 97.5 |
-| afr_Latn | 100.0 | 98.0 |
-| kea_Latn | 99.5 | 98.0 |
-| lij_Latn | 100.0 | 98.0 |
-| lim_Latn | 99.0 | 98.0 |
-| mkd_Cyrl | 100.0 | 98.0 |
-| mfe_Latn | 99.0 | 98.5 |
-| bjn_Arab | 100.0 | 99.0 |
-| cjk_Latn | 99.0 | 99.0 |
-| fuv_Latn | 99.0 | 99.0 |
-| gla_Latn | 100.0 | 99.0 |
-| kam_Latn | 99.5 | 99.0 |
-| lus_Latn | 99.5 | 99.0 |
-| srd_Latn | 100.0 | 99.0 |
-| war_Latn | 99.0 | 99.0 |
-| ayr_Latn | 100.0 | 99.5 |
-| azj_Latn | 100.0 | 99.5 |
-| bam_Latn | 99.5 | 99.5 |
-| bug_Latn | 99.5 | 99.5 |
+| bos_Latn | 80.0 | 65.5 |
+| yue_Hant | 96.5 | 95.5 |
+| crh_Latn | 98.0 | 97.0 |
+| knc_Arab | 97.0 | 97.0 |
+| oci_Latn_aran1260 | 98.5 | 97.0 |
+| arg_Latn | 97.5 | 97.5 |
+| pag_Latn | 98.0 | 98.0 |
+| lld_Latn | 100.0 | 98.5 |
+| cjk_Latn | 99.5 | 99.0 |
+| fuv_Latn | 100.0 | 99.0 |
+| glg_Latn | 99.0 | 99.0 |
+| lim_Latn | 99.5 | 99.0 |
+| mfe_Latn | 99.5 | 99.0 |
+| szl_Latn | 99.0 | 99.0 |
+| war_Latn | 100.0 | 99.0 |
+| ast_Latn | 99.5 | 99.5 |
+| bam_Latn | 100.0 | 99.5 |
+| bug_Latn | 100.0 | 99.5 |
 | chv_Cyrl | 99.5 | 99.5 |
-| fur_Latn | 100.0 | 99.5 |
-| gug_Latn | 100.0 | 99.5 |
-| jav_Latn | 100.0 | 99.5 |
-| lua_Latn | 99.5 | 99.5 |
-| luo_Latn | 99.5 | 99.5 |
-| mos_Latn | 99.5 | 99.5 |
-| scn_Latn | 100.0 | 99.5 |
+| kam_Latn | 100.0 | 99.5 |
+| kea_Latn | 100.0 | 99.5 |
+| lld_Latn_gard1241 | 100.0 | 99.5 |
+| lmo_Latn | 100.0 | 99.5 |
+| lua_Latn | 100.0 | 99.5 |
+| luo_Latn | 100.0 | 99.5 |
+| lus_Latn | 99.5 | 99.5 |
+| mos_Latn | 100.0 | 99.5 |
 | tpi_Latn | 99.5 | 99.5 |
-| tsn_Latn | 99.5 | 99.5 |
-| tuk_Latn | 100.0 | 99.5 |
-| twi_Latn_asan1239 | 99.5 | 99.5 |
-| umb_Latn | 99.5 | 100.0 |
-| wol_Latn | 100.0 | 99.5 |
+| tsn_Latn | 100.0 | 99.5 |
+| twi_Latn_asan1239 | 100.0 | 99.5 |
+| umb_Latn | 100.0 | 99.5 |
+| vec_Latn | 100.0 | 99.5 |
 | ace_Arab | 100.0 | 100.0 |
 | ace_Latn | 100.0 | 100.0 |
+| afr_Latn | 100.0 | 100.0 |
 | als_Latn | 100.0 | 100.0 |
 | amh_Ethi | 100.0 | 100.0 |
 | asm_Beng | 100.0 | 100.0 |
 | awa_Deva | 100.0 | 100.0 |
+| ayr_Latn | 100.0 | 100.0 |
 | azb_Arab | 100.0 | 100.0 |
+| azj_Latn | 100.0 | 100.0 |
 | bak_Cyrl | 100.0 | 100.0 |
 | ban_Latn | 100.0 | 100.0 |
 | bel_Cyrl | 100.0 | 100.0 |
@@ -147,6 +132,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | ben_Beng | 100.0 | 100.0 |
 | bgc_Deva | 100.0 | 100.0 |
 | bho_Deva | 100.0 | 100.0 |
+| bjn_Arab | 100.0 | 100.0 |
 | bjn_Latn | 100.0 | 100.0 |
 | bod_Tibt | 100.0 | 100.0 |
 | brx_Deva | 100.0 | 100.0 |
@@ -160,12 +146,17 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | epo_Latn | 100.0 | 100.0 |
 | eus_Latn | 100.0 | 100.0 |
 | ewe_Latn | 100.0 | 100.0 |
+| fao_Latn | 100.0 | 100.0 |
 | fij_Latn | 100.0 | 100.0 |
 | fil_Latn | 100.0 | 100.0 |
 | fon_Latn | 100.0 | 100.0 |
+| frp_Latn_savo1253 | 100.0 | 100.0 |
+| fur_Latn | 100.0 | 100.0 |
 | gaz_Latn | 100.0 | 100.0 |
 | gbm_Deva | 100.0 | 100.0 |
+| gla_Latn | 100.0 | 100.0 |
 | gom_Deva | 100.0 | 100.0 |
+| gug_Latn | 100.0 | 100.0 |
 | guj_Gujr | 100.0 | 100.0 |
 | hat_Latn | 100.0 | 100.0 |
 | hau_Latn | 100.0 | 100.0 |
@@ -177,6 +168,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | ibo_Latn | 100.0 | 100.0 |
 | ilo_Latn | 100.0 | 100.0 |
 | ind_Latn | 100.0 | 100.0 |
+| jav_Latn | 100.0 | 100.0 |
 | kaa_Latn | 100.0 | 100.0 |
 | kab_Latn | 100.0 | 100.0 |
 | kac_Latn | 100.0 | 100.0 |
@@ -198,8 +190,10 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | knc_Latn | 100.0 | 100.0 |
 | ktu_Latn | 100.0 | 100.0 |
 | lao_Laoo | 100.0 | 100.0 |
+| lij_Latn | 100.0 | 100.0 |
 | lin_Latn | 100.0 | 100.0 |
 | lmo_Latn_east2276 | 100.0 | 100.0 |
+| ltg_Latn | 100.0 | 100.0 |
 | ltz_Latn | 100.0 | 100.0 |
 | lug_Latn | 100.0 | 100.0 |
 | mag_Deva | 100.0 | 100.0 |
@@ -209,6 +203,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | mhr_Cyrl | 100.0 | 100.0 |
 | min_Arab | 100.0 | 100.0 |
 | min_Latn | 100.0 | 100.0 |
+| mkd_Cyrl | 100.0 | 100.0 |
 | mni_Beng | 100.0 | 100.0 |
 | mni_Mtei | 100.0 | 100.0 |
 | mri_Latn | 100.0 | 100.0 |
@@ -222,6 +217,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | nus_Latn | 100.0 | 100.0 |
 | nya_Latn | 100.0 | 100.0 |
 | nya_Latn_MZ | 100.0 | 100.0 |
+| oci_Latn | 100.0 | 100.0 |
 | ory_Orya | 100.0 | 100.0 |
 | pan_Guru | 100.0 | 100.0 |
 | pap_Latn | 100.0 | 100.0 |
@@ -234,6 +230,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | sag_Latn | 100.0 | 100.0 |
 | san_Deva | 100.0 | 100.0 |
 | sat_Olck | 100.0 | 100.0 |
+| scn_Latn | 100.0 | 100.0 |
 | seh_Latn_MZ | 100.0 | 100.0 |
 | shn_Mymr | 100.0 | 100.0 |
 | sin_Sinh | 100.0 | 100.0 |
@@ -242,6 +239,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | snd_Arab | 100.0 | 100.0 |
 | som_Latn | 100.0 | 100.0 |
 | sot_Latn | 100.0 | 100.0 |
+| srd_Latn | 100.0 | 100.0 |
 | srp_Cyrl | 100.0 | 100.0 |
 | ssw_Latn | 100.0 | 100.0 |
 | sun_Latn | 100.0 | 100.0 |
@@ -257,6 +255,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | tir_Ethi | 100.0 | 100.0 |
 | tso_Latn | 100.0 | 100.0 |
 | tso_Latn_MZ | 100.0 | 100.0 |
+| tuk_Latn | 100.0 | 100.0 |
 | tum_Latn | 100.0 | 100.0 |
 | twi_Latn_akua1239 | 100.0 | 100.0 |
 | tyv_Cyrl | 100.0 | 100.0 |
@@ -266,6 +265,7 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | uzn_Latn | 100.0 | 100.0 |
 | vie_Latn | 100.0 | 100.0 |
 | vmw_Latn | 100.0 | 100.0 |
+| wol_Latn | 100.0 | 100.0 |
 | xho_Latn | 100.0 | 100.0 |
 | ydd_Hebr | 100.0 | 100.0 |
 | yor_Latn | 100.0 | 100.0 |
@@ -283,47 +283,47 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 
 | Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 37,444 | 99.1 | 98.5 | – | – | – | – |
 | best label | 37,444 | 99.4 | 99.1 | – | – | – | – |
-| thresholds tuned by us | 37,444 | 99.7 | 99.5 | – | – | – | – |
 
 <details><summary>By language</summary>
 
-| Language | F1, best label | False alarms, best label | F1, thresholds tuned by us | False alarms, thresholds tuned by us |
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
 | --- | ---: | ---: | ---: | ---: |
-| Bulgarian (bg) | 100.0 | 0.000 | 99.9 | 0.006 |
-| Croatian (hr) | 86.8 | 0.000 | 99.6 | 0.006 |
-| Czech (cs) | 100.0 | 0.000 | 99.8 | 0.014 |
-| Danish (da) | 99.3 | 0.022 | 98.9 | 0.049 |
-| Dutch (nl) | 100.0 | 0.000 | 100.0 | 0.000 |
-| English (en) | 100.0 | 0.000 | 100.0 | 0.003 |
+| Bulgarian (bg) | 100.0 | 0.000 | 100.0 | 0.000 |
+| Croatian (hr) | 77.0 | 0.000 | 86.8 | 0.000 |
+| Czech (cs) | 99.9 | 0.000 | 100.0 | 0.000 |
+| Danish (da) | 99.3 | 0.014 | 99.3 | 0.022 |
+| Dutch (nl) | 99.9 | 0.000 | 100.0 | 0.000 |
+| English (en) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Estonian (et) | 100.0 | 0.000 | 100.0 | 0.000 |
-| Finnish (fi) | 100.0 | 0.000 | 100.0 | 0.003 |
-| French (fr) | 100.0 | 0.000 | 99.9 | 0.006 |
+| Finnish (fi) | 100.0 | 0.000 | 100.0 | 0.000 |
+| French (fr) | 100.0 | 0.000 | 100.0 | 0.000 |
 | German (de) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Greek (el) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Hungarian (hu) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Irish (ga) | 100.0 | 0.000 | 100.0 | 0.000 |
-| Italian (it) | 99.9 | 0.003 | 99.9 | 0.006 |
+| Italian (it) | 100.0 | 0.000 | 99.9 | 0.003 |
 | Latvian (lv) | 100.0 | 0.000 | 100.0 | 0.000 |
-| Lithuanian (lt) | 100.0 | 0.000 | 99.9 | 0.006 |
+| Lithuanian (lt) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Maltese (mt) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Polish (pl) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Portuguese (pt) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Romanian (ro) | 100.0 | 0.000 | 100.0 | 0.000 |
-| Slovak (sk) | 100.0 | 0.000 | 99.9 | 0.006 |
-| Slovenian (sl) | 99.9 | 0.006 | 99.8 | 0.011 |
-| Spanish (es) | 100.0 | 0.000 | 99.7 | 0.017 |
-| Swedish (sv) | 100.0 | 0.000 | 99.8 | 0.011 |
-| Bokmål (nb) | 98.0 | 0.133 | 97.4 | 0.059 |
-| Nynorsk (nn) | 96.5 | 0.077 | 95.3 | 0.233 |
-| Russian (ru) | 100.0 | 0.000 | 99.9 | 0.008 |
-| Japanese (ja) | 100.0 | 0.000 | 99.9 | 0.008 |
-| Chinese (zh) | 99.3 | 0.000 | 100.0 | 0.000 |
+| Slovak (sk) | 100.0 | 0.000 | 100.0 | 0.000 |
+| Slovenian (sl) | 99.9 | 0.003 | 99.9 | 0.006 |
+| Spanish (es) | 100.0 | 0.000 | 100.0 | 0.000 |
+| Swedish (sv) | 100.0 | 0.000 | 100.0 | 0.000 |
+| Bokmål (nb) | 97.9 | 0.088 | 98.0 | 0.133 |
+| Nynorsk (nn) | 96.3 | 0.049 | 96.5 | 0.077 |
+| Russian (ru) | 100.0 | 0.000 | 100.0 | 0.000 |
+| Japanese (ja) | 100.0 | 0.000 | 100.0 | 0.000 |
+| Chinese (zh) | 99.0 | 0.000 | 99.3 | 0.000 |
 | Korean (ko) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Arabic (ar) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Turkish (tr) | 100.0 | 0.000 | 100.0 | 0.000 |
 | Catalan (ca) | 100.0 | 0.000 | 100.0 | 0.000 |
-| Icelandic (is) | 100.0 | 0.000 | 100.0 | 0.000 |
+| Icelandic (is) | 99.9 | 0.000 | 100.0 | 0.000 |
 
 </details>
 
@@ -335,15 +335,15 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 
 | Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 2,723 | 69.1 | 52.8 | – | – | – | – |
 | best label | 2,723 | 81.9 | 69.4 | – | – | – | – |
-| thresholds tuned by us | 2,723 | 99.4 | 98.3 | – | – | – | – |
 
 <details><summary>By language</summary>
 
-| Language | F1, best label | False alarms, best label | F1, thresholds tuned by us | False alarms, thresholds tuned by us |
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
 | --- | ---: | ---: | ---: | ---: |
 | Bulgarian (bg) | – | 0.000 | – | 0.000 |
-| Croatian (hr) | 81.9 | 0.000 | 99.4 | 0.000 |
+| Croatian (hr) | 69.2 | 0.000 | 81.9 | 0.000 |
 | Czech (cs) | – | 0.000 | – | 0.000 |
 | Danish (da) | – | 0.000 | – | 0.000 |
 | Dutch (nl) | – | 0.000 | – | 0.000 |
@@ -359,11 +359,11 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | Latvian (lv) | – | 0.000 | – | 0.000 |
 | Lithuanian (lt) | – | 0.000 | – | 0.000 |
 | Maltese (mt) | – | 0.000 | – | 0.000 |
-| Polish (pl) | – | 0.000 | – | 0.037 |
+| Polish (pl) | – | 0.000 | – | 0.000 |
 | Portuguese (pt) | – | 0.000 | – | 0.000 |
 | Romanian (ro) | – | 0.000 | – | 0.000 |
 | Slovak (sk) | – | 0.000 | – | 0.000 |
-| Slovenian (sl) | – | 0.367 | – | 0.331 |
+| Slovenian (sl) | – | 0.110 | – | 0.367 |
 | Spanish (es) | – | 0.000 | – | 0.000 |
 | Swedish (sv) | – | 0.000 | – | 0.000 |
 | Bokmål (nb) | – | 0.000 | – | 0.000 |
@@ -381,15 +381,15 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 
 | Decision | Texts | Languages | None named |
 | --- | ---: | ---: | ---: |
+| fixed rule | 2,477 | 2 | 92.1 |
 | best label | 2,477 | 2 | 82.2 |
-| thresholds tuned by us | 2,477 | 2 | 25.5 |
 
 <details><summary>Each language, worst first</summary>
 
-| Language | None named, best label | None named, thresholds tuned by us |
+| Language | None named, fixed rule | None named, best label |
 | --- | ---: | ---: |
-| BiH | 74.1 | 14.3 |
-| SRB | 90.2 | 36.7 |
+| BiH | 87.8 | 74.1 |
+| SRB | 96.5 | 90.2 |
 
 </details>
 
@@ -401,60 +401,60 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 
 | Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 12,516 | 95.8 | 93.2 | – | – | – | – |
 | best label | 12,516 | 96.1 | 94.7 | – | – | – | – |
-| thresholds tuned by us | 12,516 | 96.2 | 94.0 | – | – | – | – |
 
 <details><summary>By language</summary>
 
-| Language | F1, best label | False alarms, best label | F1, thresholds tuned by us | False alarms, thresholds tuned by us |
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
 | --- | ---: | ---: | ---: | ---: |
 | Bulgarian (bg) | – | 0.000 | – | 0.000 |
-| Croatian (hr) | – | 0.000 | – | 0.024 |
-| Czech (cs) | – | 0.008 | – | 0.016 |
-| Danish (da) | 95.1 | 0.408 | 95.8 | 0.636 |
-| Dutch (nl) | – | 0.032 | – | 0.112 |
-| English (en) | – | 0.296 | – | 0.455 |
-| Estonian (et) | – | 0.016 | – | 0.112 |
-| Finnish (fi) | – | 0.032 | – | 0.192 |
-| French (fr) | – | 0.056 | – | 0.248 |
-| German (de) | – | 0.032 | – | 0.128 |
+| Croatian (hr) | – | 0.000 | – | 0.000 |
+| Czech (cs) | – | 0.000 | – | 0.008 |
+| Danish (da) | 94.3 | 0.209 | 95.1 | 0.408 |
+| Dutch (nl) | – | 0.000 | – | 0.032 |
+| English (en) | – | 0.128 | – | 0.296 |
+| Estonian (et) | – | 0.000 | – | 0.016 |
+| Finnish (fi) | – | 0.008 | – | 0.032 |
+| French (fr) | – | 0.008 | – | 0.056 |
+| German (de) | – | 0.024 | – | 0.032 |
 | Greek (el) | – | 0.000 | – | 0.000 |
-| Hungarian (hu) | – | 0.008 | – | 0.064 |
-| Irish (ga) | – | 0.016 | – | 0.024 |
-| Italian (it) | – | 0.040 | – | 0.176 |
-| Latvian (lv) | – | 0.008 | – | 0.032 |
-| Lithuanian (lt) | – | 0.016 | – | 0.016 |
-| Maltese (mt) | – | 0.008 | – | 0.048 |
-| Polish (pl) | – | 0.032 | – | 0.096 |
-| Portuguese (pt) | – | 0.008 | – | 0.024 |
-| Romanian (ro) | – | 0.008 | – | 0.016 |
-| Slovak (sk) | – | 0.024 | – | 0.016 |
-| Slovenian (sl) | – | 0.016 | – | 0.000 |
-| Spanish (es) | – | 0.192 | – | 0.503 |
-| Swedish (sv) | 96.1 | 0.320 | 96.1 | 0.739 |
-| Bokmål (nb) | 94.3 | 1.949 | 94.2 | 0.969 |
-| Nynorsk (nn) | 97.0 | 0.280 | 96.4 | 1.061 |
+| Hungarian (hu) | – | 0.000 | – | 0.008 |
+| Irish (ga) | – | 0.000 | – | 0.016 |
+| Italian (it) | – | 0.024 | – | 0.040 |
+| Latvian (lv) | – | 0.000 | – | 0.008 |
+| Lithuanian (lt) | – | 0.000 | – | 0.016 |
+| Maltese (mt) | – | 0.000 | – | 0.008 |
+| Polish (pl) | – | 0.000 | – | 0.032 |
+| Portuguese (pt) | – | 0.000 | – | 0.008 |
+| Romanian (ro) | – | 0.008 | – | 0.008 |
+| Slovak (sk) | – | 0.008 | – | 0.024 |
+| Slovenian (sl) | – | 0.000 | – | 0.016 |
+| Spanish (es) | – | 0.088 | – | 0.192 |
+| Swedish (sv) | 95.5 | 0.180 | 96.1 | 0.320 |
+| Bokmål (nb) | 94.7 | 1.249 | 94.3 | 1.949 |
+| Nynorsk (nn) | 96.6 | 0.110 | 97.0 | 0.280 |
 | Russian (ru) | – | 0.000 | – | 0.000 |
 | Japanese (ja) | – | 0.000 | – | 0.000 |
 | Chinese (zh) | – | 0.000 | – | 0.000 |
 | Korean (ko) | – | 0.000 | – | 0.000 |
-| Arabic (ar) | – | 0.008 | – | 0.016 |
-| Turkish (tr) | – | 0.008 | – | 0.008 |
-| Catalan (ca) | – | 0.016 | – | 0.104 |
-| Icelandic (is) | 98.1 | 0.020 | 98.5 | 0.080 |
+| Arabic (ar) | – | 0.000 | – | 0.008 |
+| Turkish (tr) | – | 0.000 | – | 0.008 |
+| Catalan (ca) | – | 0.008 | – | 0.016 |
+| Icelandic (is) | 97.7 | 0.010 | 98.1 | 0.020 |
 
 </details>
 
 | Decision | Texts | Languages | None named |
 | --- | ---: | ---: | ---: |
+| fixed rule | 2,444 | 1 | 98.9 |
 | best label | 2,444 | 1 | 97.9 |
-| thresholds tuned by us | 2,444 | 1 | 92.6 |
 
 <details><summary>Each language, worst first</summary>
 
-| Language | None named, best label | None named, thresholds tuned by us |
+| Language | None named, fixed rule | None named, best label |
 | --- | ---: | ---: |
-| fo | 97.9 | 92.6 |
+| fo | 98.9 | 97.9 |
 
 </details>
 
@@ -466,123 +466,117 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 
 | Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 10,429 | 88.4 | 91.7 | – | – | – | – |
 | best label | 10,429 | 86.5 | 94.6 | – | – | – | – |
-| thresholds tuned by us | 10,429 | 83.4 | 93.6 | – | – | – | – |
 
 <details><summary>By language</summary>
 
-| Language | F1, best label | False alarms, best label | F1, thresholds tuned by us | False alarms, thresholds tuned by us |
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
 | --- | ---: | ---: | ---: | ---: |
-| Bulgarian (bg) | 93.8 | 0.039 | 89.3 | 0.213 |
-| Croatian (hr) | – | 0.010 | – | 0.048 |
-| Czech (cs) | 96.5 | 0.020 | 97.2 | 0.020 |
-| Danish (da) | – | 0.144 | – | 0.048 |
-| Dutch (nl) | 98.0 | 0.161 | 96.6 | 0.322 |
-| English (en) | 90.2 | 0.443 | 89.8 | 0.534 |
-| Estonian (et) | 95.0 | 0.050 | 94.2 | 0.342 |
-| Finnish (fi) | 98.6 | 0.040 | 95.8 | 0.373 |
-| French (fr) | 94.9 | 0.091 | 95.3 | 0.222 |
-| German (de) | 92.8 | 0.040 | 93.8 | 0.161 |
-| Greek (el) | 60.0 | 0.000 | 53.3 | 0.038 |
-| Hungarian (hu) | – | 0.019 | – | 0.077 |
-| Irish (ga) | 0.0 | 0.000 | 0.0 | 0.029 |
-| Italian (it) | 95.5 | 0.050 | 96.1 | 0.201 |
-| Latvian (lv) | 98.7 | 0.052 | 97.8 | 0.261 |
-| Lithuanian (lt) | – | 0.105 | – | 0.326 |
-| Maltese (mt) | – | 0.019 | – | 0.278 |
-| Polish (pl) | 20.0 | 0.077 | 6.9 | 0.259 |
-| Portuguese (pt) | 95.4 | 0.141 | 93.8 | 0.413 |
-| Romanian (ro) | – | 0.038 | – | 0.105 |
-| Slovak (sk) | – | 0.201 | – | 0.182 |
-| Slovenian (sl) | – | 0.173 | – | 0.038 |
-| Spanish (es) | 94.5 | 0.040 | 94.8 | 0.242 |
-| Swedish (sv) | – | 0.077 | – | 0.096 |
-| Bokmål (nb) | – | 0.019 | – | 0.000 |
-| Nynorsk (nn) | – | 0.038 | – | 0.010 |
-| Russian (ru) | 97.1 | 0.071 | 97.3 | 0.101 |
-| Japanese (ja) | 96.9 | 0.040 | 94.3 | 0.332 |
-| Chinese (zh) | 96.7 | 0.021 | 97.5 | 0.117 |
-| Korean (ko) | 93.3 | 0.000 | 66.7 | 0.058 |
-| Arabic (ar) | 99.0 | 0.012 | 99.2 | 0.035 |
-| Turkish (tr) | 98.2 | 0.010 | 98.2 | 0.091 |
-| Catalan (ca) | 97.4 | 0.039 | 86.5 | 0.281 |
-| Icelandic (is) | – | 0.000 | – | 0.019 |
+| Bulgarian (bg) | 94.1 | 0.010 | 93.8 | 0.039 |
+| Croatian (hr) | – | 0.000 | – | 0.010 |
+| Czech (cs) | 96.3 | 0.010 | 96.5 | 0.020 |
+| Danish (da) | – | 0.019 | – | 0.144 |
+| Dutch (nl) | 98.3 | 0.020 | 98.0 | 0.161 |
+| English (en) | 88.2 | 0.151 | 90.2 | 0.443 |
+| Estonian (et) | 92.7 | 0.000 | 95.0 | 0.050 |
+| Finnish (fi) | 98.6 | 0.000 | 98.6 | 0.040 |
+| French (fr) | 93.0 | 0.030 | 94.9 | 0.091 |
+| German (de) | 91.2 | 0.000 | 92.8 | 0.040 |
+| Greek (el) | 44.4 | 0.000 | 60.0 | 0.000 |
+| Hungarian (hu) | – | 0.000 | – | 0.019 |
+| Irish (ga) | 0.0 | 0.000 | 0.0 | 0.000 |
+| Italian (it) | 91.8 | 0.020 | 95.5 | 0.050 |
+| Latvian (lv) | 98.8 | 0.000 | 98.7 | 0.052 |
+| Lithuanian (lt) | – | 0.019 | – | 0.105 |
+| Maltese (mt) | – | 0.000 | – | 0.019 |
+| Polish (pl) | 100.0 | 0.000 | 20.0 | 0.077 |
+| Portuguese (pt) | 93.5 | 0.040 | 95.4 | 0.141 |
+| Romanian (ro) | – | 0.010 | – | 0.038 |
+| Slovak (sk) | – | 0.125 | – | 0.201 |
+| Slovenian (sl) | – | 0.029 | – | 0.173 |
+| Spanish (es) | 90.6 | 0.030 | 94.5 | 0.040 |
+| Swedish (sv) | – | 0.019 | – | 0.077 |
+| Bokmål (nb) | – | 0.000 | – | 0.019 |
+| Nynorsk (nn) | – | 0.000 | – | 0.038 |
+| Russian (ru) | 96.4 | 0.030 | 97.1 | 0.071 |
+| Japanese (ja) | 96.6 | 0.010 | 96.9 | 0.040 |
+| Chinese (zh) | 95.0 | 0.021 | 96.7 | 0.021 |
+| Korean (ko) | 93.3 | 0.000 | 93.3 | 0.000 |
+| Arabic (ar) | 98.5 | 0.000 | 99.0 | 0.012 |
+| Turkish (tr) | 96.8 | 0.010 | 98.2 | 0.010 |
+| Catalan (ca) | 97.8 | 0.010 | 97.4 | 0.039 |
+| Icelandic (is) | – | 0.000 | – | 0.000 |
 
 </details>
 
 | Decision | Texts | Languages | None named |
 | --- | ---: | ---: | ---: |
+| fixed rule | 25,407 | 79 | 96.1 |
 | best label | 25,407 | 79 | 94.7 |
-| thresholds tuned by us | 25,407 | 79 | 92.5 |
 
 <details><summary>Each language, worst first</summary>
 
-| Language | None named, best label | None named, thresholds tuned by us |
+| Language | None named, fixed rule | None named, best label |
 | --- | ---: | ---: |
 | grc | 0.0 | 0.0 |
-| fro | 87.2 | 35.9 |
-| ltg | 47.4 | 42.1 |
-| yue | 56.5 | 43.2 |
+| ltg | 47.4 | 47.4 |
 | pcm | 50.0 | 50.0 |
-| wuu | 75.2 | 58.2 |
-| vec | 87.2 | 75.0 |
-| arg | 88.8 | 75.2 |
-| afr | 87.5 | 81.8 |
-| gla | 93.2 | 84.2 |
-| oci | 97.4 | 89.4 |
-| rcf | 95.5 | 90.0 |
-| bre | 93.8 | 91.4 |
-| lat | 95.9 | 91.8 |
+| yue | 69.4 | 56.5 |
+| wuu | 79.4 | 75.2 |
+| fro | 94.9 | 87.2 |
+| vec | 94.8 | 87.2 |
+| afr | 97.7 | 87.5 |
+| arg | 93.8 | 88.8 |
+| gla | 98.2 | 93.2 |
 | bak | 93.5 | 93.5 |
-| fuv | 94.4 | 97.2 |
-| acf | 96.0 | 94.6 |
-| gug | 97.2 | 95.2 |
-| mlg | 96.4 | 95.2 |
-| crh | 98.0 | 95.3 |
+| bre | 98.2 | 93.8 |
+| fuv | 100.0 | 94.4 |
 | tuk | 95.5 | 95.5 |
-| gcf | 95.8 | 95.8 |
-| tat | 98.0 | 96.4 |
+| rcf | 98.5 | 95.5 |
+| gcf | 100.0 | 95.8 |
+| lat | 100.0 | 95.9 |
+| acf | 97.4 | 96.0 |
+| mlg | 99.0 | 96.4 |
 | aze | 96.5 | 96.5 |
-| fil | 98.3 | 96.5 |
-| lij | 99.3 | 96.6 |
-| uzb | 97.6 | 96.6 |
-| hau | 97.0 | 97.6 |
-| jav | 97.4 | 98.2 |
-| tgl | 97.4 | 97.6 |
-| bik | 98.4 | 97.6 |
-| tha | 98.8 | 97.6 |
-| fry | 99.0 | 97.8 |
-| ory | 98.0 | 97.8 |
-| ind | 98.4 | 98.0 |
-| urd | 98.5 | 98.0 |
-| vie | 98.2 | 98.2 |
-| kik | 100.0 | 98.4 |
-| lug | 99.0 | 98.4 |
-| msa | 98.8 | 98.4 |
-| orm | 99.0 | 98.4 |
-| ibo | 98.8 | 98.8 |
-| nso | 99.0 | 99.0 |
-| guj | 99.0 | 99.2 |
-| pan | 99.0 | 99.0 |
-| swa | 99.4 | 99.0 |
-| asm | 99.1 | 99.1 |
-| kab | 100.0 | 99.1 |
-| ben | 99.6 | 99.2 |
-| mal | 99.4 | 99.2 |
-| swh | 99.2 | 99.2 |
-| xho | 99.6 | 99.2 |
-| amh | 99.4 | 99.4 |
-| azj | 99.6 | 99.4 |
-| mar | 99.4 | 99.6 |
-| san | 99.4 | 99.6 |
-| tel | 99.8 | 99.4 |
-| yor | 99.4 | 99.4 |
-| zsm | 100.0 | 99.4 |
-| heb | 99.6 | 99.6 |
-| fas | 99.8 | 99.8 |
-| hin | 100.0 | 99.8 |
-| sna | 100.0 | 99.8 |
-| sot | 100.0 | 99.8 |
+| hau | 100.0 | 97.0 |
+| gug | 98.2 | 97.2 |
+| jav | 99.6 | 97.4 |
+| oci | 98.8 | 97.4 |
+| tgl | 100.0 | 97.4 |
+| uzb | 99.6 | 97.6 |
+| ory | 99.6 | 98.0 |
+| tat | 99.2 | 98.0 |
+| crh | 99.3 | 98.0 |
+| vie | 99.8 | 98.2 |
+| fil | 100.0 | 98.3 |
+| bik | 99.4 | 98.4 |
+| ind | 99.8 | 98.4 |
+| urd | 99.0 | 98.5 |
+| msa | 99.2 | 98.8 |
+| tha | 99.8 | 98.8 |
+| ibo | 99.4 | 98.8 |
+| nso | 100.0 | 99.0 |
+| fry | 99.8 | 99.0 |
+| guj | 99.6 | 99.0 |
+| lug | 99.8 | 99.0 |
+| orm | 99.8 | 99.0 |
+| pan | 99.4 | 99.0 |
+| asm | 100.0 | 99.1 |
+| swh | 99.8 | 99.2 |
+| lij | 100.0 | 99.3 |
+| amh | 99.8 | 99.4 |
+| mal | 99.6 | 99.4 |
+| mar | 99.8 | 99.4 |
+| san | 99.8 | 99.4 |
+| swa | 100.0 | 99.4 |
+| yor | 99.8 | 99.4 |
+| azj | 99.6 | 99.6 |
+| ben | 99.8 | 99.6 |
+| heb | 99.8 | 99.6 |
+| xho | 99.6 | 99.6 |
+| fas | 100.0 | 99.8 |
+| tel | 100.0 | 99.8 |
 | ace | 100.0 | 100.0 |
 | bcl | 100.0 | 100.0 |
 | ext | 100.0 | 100.0 |
@@ -591,12 +585,18 @@ Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el,
 | gom | 100.0 | 100.0 |
 | guw | 100.0 | 100.0 |
 | hbo | 100.0 | 100.0 |
+| hin | 100.0 | 100.0 |
+| kab | 100.0 | 100.0 |
 | kan | 100.0 | 100.0 |
+| kik | 100.0 | 100.0 |
 | lin | 100.0 | 100.0 |
 | nyn | 100.0 | 100.0 |
+| sna | 100.0 | 100.0 |
+| sot | 100.0 | 100.0 |
 | tam | 100.0 | 100.0 |
 | ukr | 100.0 | 100.0 |
 | uzs | 100.0 | 100.0 |
+| zsm | 100.0 | 100.0 |
 | zul | 100.0 | 100.0 |
 
 </details>

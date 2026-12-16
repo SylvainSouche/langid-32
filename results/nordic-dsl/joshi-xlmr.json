@@ -1,5 +1,5 @@
 {
- "fingerprint": "23f5019e347312b3",
+ "fingerprint": "55d5c5575aaa9619",
  "model": "joshi-xlmr",
  "test": "nordic-dsl",
  "model_revision": "e47c0f642c509d74c46c65c161a70ef20ffa37a8",
@@ -13,6 +13,23 @@
  ],
  "rows_sha256": "8140732e01411e4fc1574ae42c96c21e05aaf826252c8568e5dfb4dee6e41549",
  "modes": {
+  "fixed": {
+   "out_of_scope": {
+    "rows": 2444,
+    "languages": 1,
+    "rejected_mean": 0.1027,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "fo",
+      0.1027
+     ]
+    ],
+    "per_language": {
+     "fo": 0.1027
+    }
+   }
+  },
   "top1": {
    "out_of_scope": {
     "rows": 2444,
@@ -27,23 +44,6 @@
     ],
     "per_language": {
      "fo": 0.0
-    }
-   }
-  },
-  "tuned": {
-   "out_of_scope": {
-    "rows": 2444,
-    "languages": 1,
-    "rejected_mean": 0.0139,
-    "apart_rejected_mean": null,
-    "lowest": [
-     [
-      "fo",
-      0.0139
-     ]
-    ],
-    "per_language": {
-     "fo": 0.0139
     }
    }
   }

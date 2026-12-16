@@ -1,5 +1,5 @@
 {
- "fingerprint": "c8ffec4dbd234ca0",
+ "fingerprint": "2f15576623ddb143",
  "model": "papluca-xlmr",
  "test": "nordic-dsl",
  "model_revision": "9865598389ca9d95637462f743f683b51d75b87b",
@@ -23,6 +23,23 @@
  ],
  "rows_sha256": "8140732e01411e4fc1574ae42c96c21e05aaf826252c8568e5dfb4dee6e41549",
  "modes": {
+  "fixed": {
+   "out_of_scope": {
+    "rows": 2444,
+    "languages": 1,
+    "rejected_mean": 0.9795,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "fo",
+      0.9795
+     ]
+    ],
+    "per_language": {
+     "fo": 0.9795
+    }
+   }
+  },
   "top1": {
    "out_of_scope": {
     "rows": 2444,
@@ -37,23 +54,6 @@
     ],
     "per_language": {
      "fo": 0.9574
-    }
-   }
-  },
-  "tuned": {
-   "out_of_scope": {
-    "rows": 2444,
-    "languages": 1,
-    "rejected_mean": 0.491,
-    "apart_rejected_mean": null,
-    "lowest": [
-     [
-      "fo",
-      0.491
-     ]
-    ],
-    "per_language": {
-     "fo": 0.491
     }
    }
   }
