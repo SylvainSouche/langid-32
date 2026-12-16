@@ -1,0 +1,59 @@
+{
+ "fingerprint": "197e4f6a6d54cdc7",
+ "model": "joshi-xlmr",
+ "test": "flores-in",
+ "model_revision": "e47c0f642c509d74c46c65c161a70ef20ffa37a8",
+ "test_revision": "cc95975e3c0cf80679291780d5f9ce9eb73ba2de",
+ "languages": [
+  "en",
+  "fr",
+  "de",
+  "ru",
+  "ar"
+ ],
+ "rows_sha256": "6046c4a0544369e89a93b6421cb7f77fbcaa1c67035501fced2a21e7c0dde313",
+ "modes": {
+  "top1": {
+   "in_scope": {
+    "rows": 5060,
+    "macro_f1": 1.0,
+    "single_exact": 1.0,
+    "f1": {
+     "en": 1.0,
+     "fr": 1.0,
+     "de": 1.0,
+     "ru": 1.0,
+     "ar": 1.0
+    },
+    "false_positive_rate": {
+     "en": 0.0,
+     "fr": 0.0,
+     "de": 0.0,
+     "ru": 0.0,
+     "ar": 0.0
+    }
+   }
+  },
+  "tuned": {
+   "in_scope": {
+    "rows": 5060,
+    "macro_f1": 1.0,
+    "single_exact": 1.0,
+    "f1": {
+     "en": 1.0,
+     "fr": 1.0,
+     "de": 1.0,
+     "ru": 1.0,
+     "ar": 1.0
+    },
+    "false_positive_rate": {
+     "en": 0.0,
+     "fr": 0.0,
+     "de": 0.0,
+     "ru": 0.0,
+     "ar": 0.0
+    }
+   }
+  }
+ }
+}

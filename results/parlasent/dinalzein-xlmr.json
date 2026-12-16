@@ -1,0 +1,71 @@
+{
+ "fingerprint": "d3d526648db9f40e",
+ "model": "dinalzein-xlmr",
+ "test": "parlasent",
+ "model_revision": "c369439fa6258c051d624f2da8903481a4830033",
+ "test_revision": "0587c2b6499fbc68a7623439c2af2b24748968dc",
+ "languages": [
+  "bg",
+  "nl",
+  "en",
+  "fr",
+  "de",
+  "el",
+  "it",
+  "pl",
+  "pt",
+  "es",
+  "ru",
+  "ja",
+  "zh",
+  "ar",
+  "tr"
+ ],
+ "rows_sha256": "015983aeafa17c2373a056d4018436a9ba1af34099fa202d5671f7b2f94e1e2d",
+ "modes": {
+  "top1": {
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.01575,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "BiH",
+      0.0146
+     ],
+     [
+      "SRB",
+      0.0169
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.0146,
+     "SRB": 0.0169
+    }
+   }
+  },
+  "tuned": {
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.04145,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "BiH",
+      0.0379
+     ],
+     [
+      "SRB",
+      0.045
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.0379,
+     "SRB": 0.045
+    }
+   }
+  }
+ }
+}

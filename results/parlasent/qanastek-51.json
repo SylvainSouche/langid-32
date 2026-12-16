@@ -1,0 +1,80 @@
+{
+ "fingerprint": "ed21eba9d39fe150",
+ "model": "qanastek-51",
+ "test": "parlasent",
+ "model_revision": "966ca1a15a30f218ad48561943f046d809d4ed26",
+ "test_revision": "0587c2b6499fbc68a7623439c2af2b24748968dc",
+ "languages": [
+  "da",
+  "nl",
+  "en",
+  "fi",
+  "fr",
+  "de",
+  "el",
+  "hu",
+  "it",
+  "lv",
+  "pl",
+  "pt",
+  "ro",
+  "sl",
+  "es",
+  "sv",
+  "nb",
+  "ru",
+  "ja",
+  "zh",
+  "ko",
+  "ar",
+  "tr",
+  "is"
+ ],
+ "rows_sha256": "015983aeafa17c2373a056d4018436a9ba1af34099fa202d5671f7b2f94e1e2d",
+ "modes": {
+  "top1": {
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.0,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "BiH",
+      0.0
+     ],
+     [
+      "SRB",
+      0.0
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.0,
+     "SRB": 0.0
+    }
+   }
+  },
+  "tuned": {
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.0,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "BiH",
+      0.0
+     ],
+     [
+      "SRB",
+      0.0
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.0,
+     "SRB": 0.0
+    }
+   }
+  }
+ }
+}

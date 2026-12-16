@@ -1,0 +1,61 @@
+{
+ "fingerprint": "59c858a5912903b7",
+ "model": "dinalzein-xlmr",
+ "test": "nordic-dsl",
+ "model_revision": "c369439fa6258c051d624f2da8903481a4830033",
+ "test_revision": "e254179d18ab0165fdb6dbef91178266222bee2a",
+ "languages": [
+  "bg",
+  "nl",
+  "en",
+  "fr",
+  "de",
+  "el",
+  "it",
+  "pl",
+  "pt",
+  "es",
+  "ru",
+  "ja",
+  "zh",
+  "ar",
+  "tr"
+ ],
+ "rows_sha256": "8140732e01411e4fc1574ae42c96c21e05aaf826252c8568e5dfb4dee6e41549",
+ "modes": {
+  "top1": {
+   "out_of_scope": {
+    "rows": 2444,
+    "languages": 1,
+    "rejected_mean": 0.8007,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "fo",
+      0.8007
+     ]
+    ],
+    "per_language": {
+     "fo": 0.8007
+    }
+   }
+  },
+  "tuned": {
+   "out_of_scope": {
+    "rows": 2444,
+    "languages": 1,
+    "rejected_mean": 0.7578,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "fo",
+      0.7578
+     ]
+    ],
+    "per_language": {
+     "fo": 0.7578
+    }
+   }
+  }
+ }
+}

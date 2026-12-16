@@ -1,0 +1,71 @@
+{
+ "fingerprint": "f471eb8a1af19c2c",
+ "model": "papluca-xlmr",
+ "test": "parlasent",
+ "model_revision": "9865598389ca9d95637462f743f683b51d75b87b",
+ "test_revision": "0587c2b6499fbc68a7623439c2af2b24748968dc",
+ "languages": [
+  "bg",
+  "nl",
+  "en",
+  "fr",
+  "de",
+  "el",
+  "it",
+  "pl",
+  "pt",
+  "es",
+  "ru",
+  "ja",
+  "zh",
+  "ar",
+  "tr"
+ ],
+ "rows_sha256": "015983aeafa17c2373a056d4018436a9ba1af34099fa202d5671f7b2f94e1e2d",
+ "modes": {
+  "top1": {
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.45085,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "SRB",
+      0.4236
+     ],
+     [
+      "BiH",
+      0.4781
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.4781,
+     "SRB": 0.4236
+    }
+   }
+  },
+  "tuned": {
+   "out_of_scope": {
+    "rows": 2477,
+    "languages": 2,
+    "rejected_mean": 0.0,
+    "apart_rejected_mean": null,
+    "lowest": [
+     [
+      "BiH",
+      0.0
+     ],
+     [
+      "SRB",
+      0.0
+     ]
+    ],
+    "per_language": {
+     "BiH": 0.0,
+     "SRB": 0.0
+    }
+   }
+  }
+ }
+}
