@@ -1,0 +1,45 @@
+# Models that `langid32 train` can make. Settings are options of langid32-train; those not given here
+# come from config/langid32.toml. Change them here, or for one training with --set name=value.
+# Several [[model.<name>.step]] run one after the other, each from the best result of the one before.
+
+[model.a1]
+about = "smallest and fastest: counts of character groups, one linear layer"
+route = "a1"
+average = true          # average the epochs around the best one, chosen on validation
+[model.a1.settings]
+clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
+other-always = ["bos_Latn", "srp_Latn"]
+[[model.a1.step]]
+stop-metric = "macro_f1"
+
+[model.a2]
+about = "small: character groups with one hidden layer"
+route = "a2"
+[model.a2.settings]
+ngram-buckets = 131072
+embedding-dimension = 32
+hidden-dimension = 512
+out-of-scope-output = "none"
+clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
+other-always = ["bos_Latn", "srp_Latn"]
+[[model.a2.step]]
+patience = 5
+
+[model.b2]
+about = "most accurate: a small Transformer that reads bytes; a graphics card is advised"
+route = "b2"
+[model.b2.settings]
+dimension = 224
+heads = 7
+feedforward-dimension = 672
+layers = 6
+clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
+other-always = ["bos_Latn", "srp_Latn"]
+[[model.b2.step]]
+stop-metric = "macro_f1"
+[[model.b2.step]]
+stop-metric = "cluster_f1"
+learning-rate = 0.0001
+warmup-steps = 200
+max-epochs = 8
+patience = 3

@@ -22,6 +22,10 @@ copper01
 copper01.gz
 *.psd
 langid-32-*.zip
+# Made by the langid32 command
+/datasets/
+/builds/
+/models/
 /post-treatment-manifest.json
 /selection-manifest.json
 /test.py

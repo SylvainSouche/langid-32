@@ -10,9 +10,9 @@ authors:
 repository-code: https://github.com/SylvainSouche/langid-32
 url: https://huggingface.co/datasets/SylvainSouche/langid-32
 abstract: >-
-  A reproducible multilingual text corpus project for language identification
-  across 34 language labels. This is a private pre-release deposit with no
-  blanket licence for the combined corpus.
+  A reproducible, automatic process that produces language identification models
+  for 34 languages and the datasets they are trained on, from public sources. Every source is credited in ATTRIBUTION.md and
+  keeps its own terms.
 keywords:
   - language identification
   - multilingual corpus

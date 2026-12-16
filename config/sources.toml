@@ -1,0 +1,262 @@
+# Fixed facts about every source: name, terms, notice, kind of text. No figure that depends on a run.
+#
+# corpus/release_documents.py reads this file with the data being published and writes the dataset
+# card and ATTRIBUTION.md. A value of the column `source` that is missing here stops the publication,
+# so a new source cannot be published without its attribution.
+#
+#   kinds         value of the column `source` = kind of text
+#   out_of_scope  what `source` starts with in the out-of-scope set
+#   {{greynir_revision}} and similar marks are filled from the code that pins the version.
+
+# Whose addresses the templates contain. In a fork they are replaced when the card is written:
+# do not edit them here, run `langid32 setup --contact <address>`.
+[project]
+github = "SylvainSouche/langid-32"
+dataset = "SylvainSouche/langid-32"
+contact = "abuse@souche.fr"
+
+[[source]]
+name = "FineWeb-2"
+licence = "ODC-BY 1.0"
+kinds = { "fineweb2" = "web" }
+out_of_scope = "fineweb2"
+notice = '''
+Contains text from FineWeb-2, Hugging Face, made available under the Open Data Commons Attribution
+License (ODC-BY) v1.0, extracted from Common Crawl.'''
+details = '''
+- Source: [HuggingFaceFW/fineweb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2);
+  licence: [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/). The publisher adds that use is
+  subject to [Common Crawl's terms of use](https://commoncrawl.org/terms-of-use).
+- Reference: G. Penedo et al., *FineWeb2: One Pipeline to Scale Them All*, 2025,
+  [arXiv:2506.20920](https://arxiv.org/abs/2506.20920).'''
+references = [
+  "**FineWeb-2** (web sentences): G. Penedo et al. *FineWeb2: One Pipeline to Scale Them All -- Adapting Pre-Training Data Processing to Every Language*. 2025. [arXiv:2506.20920](https://arxiv.org/abs/2506.20920)",
+]
+
+[[source]]
+name = "Leipzig Corpora Collection"
+licence = "CC BY 4.0"
+kinds = { "leipzig_news" = "news", "leipzig_wikipedia" = "encyclopedia" }
+out_of_scope = "leipzig"
+notice = '''
+Contains sentences from the Leipzig Corpora Collection, Leipzig University, made available under
+CC BY 4.0. Sentences were selected and filtered.'''
+details = '''
+- Source: [Wortschatz Leipzig](https://wortschatz.uni-leipzig.de/en/download), news and Wikipedia
+  corpora; [usage statement](https://wortschatz.uni-leipzig.de/en/usage); licence:
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- All sentences come from the corpora offered for download, which the publisher places under CC BY 4.0
+  (usage statement read on 16 December 2026). They were taken from news sites and from Wikipedia.
+- Reference: D. Goldhahn, T. Eckart, U. Quasthoff, *Building Large Monolingual Dictionaries at the
+  Leipzig Corpora Collection: From 100 to 200 Languages*, LREC 2012, pp. 759–765,
+  [L12-1154](https://aclanthology.org/L12-1154/).'''
+references = [
+  "**Leipzig Corpora Collection** (Wikipedia and news sentences): D. Goldhahn, T. Eckart, U. Quasthoff. *Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages*. LREC 2012. [L12-1154](https://aclanthology.org/L12-1154/)",
+]
+
+[[source]]
+name = "Common Voice 22.0"
+licence = "CC0 1.0"
+kinds = { "common_voice_v22" = "read aloud" }
+notice = '''
+Contains sentences from Mozilla Common Voice Corpus 22.0 and its contributors, CC0 1.0.'''
+details = '''
+- Source: [fsicoli/common_voice_22_0](https://huggingface.co/datasets/fsicoli/common_voice_22_0), an
+  unofficial conversion of Mozilla Common Voice Corpus 22.0 published as CC0 1.0. Only the text of
+  validated sentences was taken: no audio and no information about speakers.
+- The project uses no data from the Mozilla Data Collective.
+- Reference: R. Ardila et al., *Common Voice: A Massively-Multilingual
+  Speech Corpus*, LREC 2020, [2020.lrec-1.520](https://aclanthology.org/2020.lrec-1.520/).'''
+references = [
+  "**Common Voice** (transcribed sentences): R. Ardila et al. *Common Voice: A Massively-Multilingual Speech Corpus*. LREC 2020. [2020.lrec-1.520](https://aclanthology.org/2020.lrec-1.520/)",
+]
+
+[[source]]
+name = "DGT-TM 2021"
+licence = "Commission Decision 2011/833/EU"
+kinds = { "dgt-tm-2021" = "law" }
+notice = '''
+European Commission, Directorate-General for Translation, *DGT Translation Memory (DGT-TM), 2021
+release*. Source documents: EUR-Lex (https://eur-lex.europa.eu/). Latest dataset release: 2021. The
+European Commission retains ownership of the data.'''
+details = '''
+- Source: [Joint Research Centre](https://joint-research-centre.ec.europa.eu/language-technology-resources/dgt-translation-memory_en).
+  Reuse is allowed under Commission Decision 2011/833/EU.
+- Reference: R. Steinberger et al., *DGT-TM: A freely available Translation Memory in 22 languages*,
+  LREC 2012, [L12-1481](https://aclanthology.org/L12-1481/).'''
+references = [
+  "**DGT-TM** (EU legal translation memory): R. Steinberger et al. *DGT-TM: A freely available Translation Memory in 22 languages*. LREC 2012. [L12-1481](https://aclanthology.org/L12-1481/)",
+]
+
+[[source]]
+name = "Målfrid 2026"
+licence = "NLOD 2.0"
+kinds = { "maalfrid2026" = "public sector" }
+notice = '''
+Contains data under the Norwegian licence for Open Government data (NLOD) distributed by National
+Library of Norway.'''
+details = '''
+- Source: [Språkbanken, National Library of Norway](https://www.nb.no/sprakbanken/ressurskatalog/);
+  licence: [NLOD 2.0](https://data.norge.no/nlod/en/2.0). Sentences were extracted and filtered.'''
+
+[[source]]
+name = "Tatoeba CC0"
+licence = "CC0 1.0"
+kinds = { "tatoeba-cc0" = "example sentences" }
+notice = '''
+Contains sentences from Tatoeba (https://tatoeba.org/) and its contributors, CC0 1.0.'''
+details = '''
+- Source: [Tatoeba](https://tatoeba.org/), the separate export of CC0 sentences only. The general
+  Tatoeba export has other terms and was not used.'''
+
+[[source]]
+name = "ParlaMint 4.0"
+licence = "CC BY 4.0"
+kinds = { "parlamint_is" = "parliament", "parlamint_sl" = "parliament", "parlamint_tr" = "parliament" }
+notice = '''
+Contains text from ParlaMint 4.0 (Icelandic, Slovenian and Turkish corpora), T. Erjavec et al.,
+CLARIN.SI, http://hdl.handle.net/11356/1859, made available under CC BY 4.0. Sentences were
+extracted and filtered.'''
+details = '''
+- Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Speaker names and references
+  were not kept.
+- Reference: T. Erjavec et al., *The ParlaMint corpora of parliamentary proceedings*, Language
+  Resources and Evaluation 57(1), 2023,
+  [doi:10.1007/s10579-021-09574-0](https://doi.org/10.1007/s10579-021-09574-0).'''
+references = [
+  "**ParlaMint** (Slovene, Turkish and Icelandic parliamentary debates): T. Erjavec et al. *The ParlaMint corpora of parliamentary proceedings*. Language Resources and Evaluation 57(1): 415–448, 2023. [doi:10.1007/s10579-021-09574-0](https://doi.org/10.1007/s10579-021-09574-0)",
+]
+
+[[source]]
+name = "MaCoCu 2.0"
+licence = "CC0"
+kinds = { "macocu_mt_2" = "web", "macocu_sl_2" = "web" }
+notice = '''
+Contains text from MaCoCu-mt 2.0 and MaCoCu-sl 2.0, M. Bañón et al., CLARIN.SI, CC0.'''
+details = '''
+- Source: MaCoCu-mt 2.0 ([11356/1803](http://hdl.handle.net/11356/1803)) and MaCoCu-sl 2.0
+  ([11356/1795](http://hdl.handle.net/11356/1795)), M. Bañón et al., CLARIN.SI, published as
+  "CC0-No Rights Reserved". The text was crawled from the web.
+- Reference: M. Bañón et al., *MaCoCu: Massive collection and curation of
+  monolingual and bilingual data*, EAMT 2022, [2022.eamt-1.41](https://aclanthology.org/2022.eamt-1.41/).'''
+references = [
+  "**MaCoCu** (Slovene and Maltese web text): M. Bañón et al. *MaCoCu: Massive collection and curation of monolingual and bilingual data: focus on under-resourced languages*. EAMT 2022. [2022.eamt-1.41](https://aclanthology.org/2022.eamt-1.41/)",
+]
+
+[[source]]
+name = "TeMU-BSC Catalan CC0 sentences"
+licence = "CC0"
+kinds = { "temu_cc0" = "mixed" }
+notice = '''
+Contains sentences from catalan_CC0_sentences, TeMU-BSC, Barcelona Supercomputing Center, CC0.'''
+details = '''
+- Source: [TeMU-BSC/catalan_CC0_sentences](https://github.com/TeMU-BSC/catalan_CC0_sentences), Text
+  Mining Unit, Barcelona Supercomputing Center. The files used are all described there
+  as CC0 or covered by a CC0 waiver: web pages of the Catalan government, sentences from Projecte Aina
+  datasets, sentences written or generated by the publisher, sentences from the Secretaria de
+  Política Lingüística, and literary sentences.
+- Files without a clear CC0 statement were not used.'''
+
+[[source]]
+name = "GreynirCorpus 1.1"
+licence = "CC BY 4.0"
+kinds = { "greynir_copper" = "news", "greynir_silver" = "news" }
+notice = '''
+Contains sentences from GreynirCorpus 1.1, Miðeind ehf., Reykjavík, Iceland, made available under
+CC BY 4.0. Plain text was extracted from the parsed trees and filtered.'''
+details = '''
+- Source: [mideind/GreynirCorpus](https://github.com/mideind/GreynirCorpus), revision
+  `{{greynir_revision}}`, copper and silver parts; licence:
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The publisher took the text from news and
+  government websites between 2015 and 2021.'''
+
+[[source]]
+name = "Korean Wikipedia"
+licence = "CC BY-SA and GFDL"
+kinds = { "korean_wikipedia_20231101" = "encyclopedia" }
+notice = '''
+Contains text from Korean Wikipedia (https://ko.wikipedia.org/), by its contributors, under CC BY-SA
+and the GFDL. Sentences were extracted and filtered.'''
+details = '''
+- Source: [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia), snapshot of
+  1 November 2023. Wikipedia text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+  (3.0 for contributions before June 2023) and, for most of it, the GFDL.
+- **These rows keep their share-alike terms**: a text adapted from them must be shared under the same
+  licence. The title of each article is not in the files.'''
+
+[[source]]
+name = "UN Arabic-English Filtered"
+licence = "CC BY 4.0"
+kinds = { "un_arabic_english_filtered" = "public sector" }
+notice = '''
+Contains text from United Nations documents, through UN-Arabic-English-Filtered (ymoslem), made
+available under CC BY 4.0, which combines the MultiUN corpus and the United Nations Parallel Corpus
+v1.0. The United Nations is the source of the documents. Arabic sentences were selected and filtered.'''
+details = '''
+- Source: [ymoslem/UN-Arabic-English-Filtered](https://huggingface.co/datasets/ymoslem/UN-Arabic-English-Filtered),
+  Arabic side; licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It does not keep the
+  symbol of the original UN document.
+- References: A. Eisele, Y. Chen, *MultiUN: A Multilingual Corpus from United Nation Documents*, LREC
+  2010; M. Ziemski, M. Junczys-Dowmunt, B. Pouliquen, *The United Nations Parallel Corpus v1.0*, LREC
+  2016, [L16-1561](https://aclanthology.org/L16-1561/).'''
+references = [
+  "**United Nations Parallel Corpus** (Arabic): M. Ziemski, M. Junczys-Dowmunt, B. Pouliquen. *The United Nations Parallel Corpus v1.0*. LREC 2016. [L16-1561](https://aclanthology.org/L16-1561/)",
+  "**MultiUN** (Arabic): A. Eisele, Y. Chen. *MultiUN: A Multilingual Corpus from United Nation Documents*. LREC 2010.",
+]
+
+[[source]]
+name = "Gaois Irish legislation"
+licence = "CC BY 4.0 for the translation memories"
+kinds = { "gaois_irish_legislation" = "law" }
+notice = '''
+Contains text from the Parallel English-Irish Corpus of Legislation, © Fiontar & Scoil na Gaeilge,
+Dublin City University (Gaois), made available under CC BY 4.0. Irish segments were extracted,
+normalised, deduplicated and sampled. The original legislation is copyright Government of Ireland.'''
+details = '''
+- Source: [gaois.ie](https://www.gaois.ie/en/corpora/parallel/data), export of 25 October 2018;
+  licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which covers the translation
+  memories and not the legislation itself.'''
+
+[[source]]
+name = "Icelandic Gigaword Corpus 2024, Filtered-1"
+licence = "CC BY 4.0"
+kinds = { "igc" = "mixed" }
+notice = '''
+Contains text from IGC2024 Filtered-1, J. F. Daðason, S. Steingrímsson and H. Hafsteinsson, The Árni
+Magnússon Institute for Icelandic Studies, http://hdl.handle.net/20.500.12537/381, made available
+under CC BY 4.0. Sentences were extracted and filtered.'''
+details = '''
+- Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for the whole archive. The other part of the corpus, Filtered-2, may not be republished and was not used.
+- References the publisher asks for: S. Steingrímsson et al., *Risamálheild: A Very Large Icelandic
+  Text Corpus*, LREC 2018, [L18-1690](https://aclanthology.org/L18-1690/); J. F. Daðason,
+  S. Steingrímsson, *Optimized for AI: Curating the Icelandic Gigaword Corpus for Stable LLM
+  Training*, CMLC-12, 2026, pp. 49–56, [doi:10.63317/3uatbht8mdrf](https://doi.org/10.63317/3uatbht8mdrf).'''
+references = [
+  "**Icelandic Gigaword Corpus** (IGC): S. Steingrímsson, S. Helgadóttir, E. Rögnvaldsson, S. Barkarson, J. Guðnason. *Risamálheild: A Very Large Icelandic Text Corpus*. LREC 2018. [L18-1690](https://aclanthology.org/L18-1690/); and Daðason & Steingrímsson, *Optimized for AI: Curating the Icelandic Gigaword Corpus for Stable LLM Training*, CMLC-12, 2026, [doi:10.63317/3uatbht8mdrf](https://doi.org/10.63317/3uatbht8mdrf)",
+]
+
+[[source]]
+name = "BSC Legal Catalan-Spanish corpus"
+licence = "CC BY 4.0"
+kinds = { "bsc_legal" = "law" }
+notice = '''
+Contains text from the Legal Catalan-Spanish Parallel Corpus, Barcelona Supercomputing Center, made
+available under CC BY 4.0. Catalan sentences were extracted and filtered.'''
+details = '''
+- Source: [BSC-LT/Legal_Catalan_Spanish_Parallel_Corpus](https://huggingface.co/datasets/BSC-LT/Legal_Catalan_Spanish_Parallel_Corpus);
+  licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- The publisher names the origins: the official journal of the Generalitat de Catalunya (DOGC), the
+  Catalan Departament de Justícia and the Catalan Data Protection Authority
+  (APDCAT).'''
+
+# Not in any release yet: ready for the even-length training set.
+[[source]]
+name = "FineWeb"
+licence = "ODC-BY 1.0"
+kinds = { "fineweb" = "web" }
+notice = '''
+Contains text from FineWeb, Hugging Face, made available under the Open Data Commons Attribution
+License (ODC-BY) v1.0, extracted from Common Crawl.'''
+details = '''
+- Source: [HuggingFaceFW/fineweb](https://huggingface.co/datasets/HuggingFaceFW/fineweb);
+  licence: [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/).'''

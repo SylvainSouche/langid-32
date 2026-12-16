@@ -53,7 +53,7 @@ jobs:
       - name: Download the language corpus from Hugging Face
         id: source
         env:
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || github.repository }}
           HF_REVISION: ${{ inputs.dataset_revision }}
         run: |
           python - <<'PY'
@@ -61,7 +61,7 @@ jobs:
           from huggingface_hub import HfApi, snapshot_download
           repo, revision = os.environ["HF_DATASET_REPO"], os.environ["HF_REVISION"]
           sha = HfApi().dataset_info(repo, revision=revision).sha
-          snapshot_download(repo, repo_type="dataset", revision=sha, allow_patterns=["data/*", "out_of_scope/*"], local_dir="hf-dataset")
+          snapshot_download(repo, repo_type="dataset", revision=sha, allow_patterns=["data/*", "extra/*", "out_of_scope/*"], local_dir="hf-dataset")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"dataset_sha={sha}\n")
           print(f"Using {repo}@{sha}")

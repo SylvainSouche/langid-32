@@ -46,13 +46,68 @@ tags:
 
 # langid-32
 
+<!-- objective: copy of docs/objective.md -->
+**Objective.** Produce language identification models with a reproducible, automatic process. The
+[GitHub project](https://github.com/SylvainSouche/langid-32) provides the tools, the platform that
+curates the text, and the definitions of the sources and of the pipeline. From these it produces both
+the [datasets](https://huggingface.co/datasets/SylvainSouche/langid-32) and the
+[models](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/README.md).
+
+You can use it in three ways:
+- **the GitHub project**, to produce your own datasets and models;
+- **the datasets**, for any use you see fit;
+- **the models**, to identify languages.
+<!-- /objective -->
+
 **Multilingual language-identification corpus covering 34 language labels.**
 
 This dataset repository is the public deposit for versioned project outputs. A release contains one Parquet file per language and a machine-readable selection manifest.
 
+## Choices and limits
+
+langid-32 is a personal project. This dataset is an output of its process, balanced between sources
+and traceable to them. It is not a corpus checked by hand.
+Sentences can change from one release to the next: see
+[what changes](https://github.com/SylvainSouche/langid-32/blob/main/docs/reproducibility.md).
+
+**Choices**
+- The 34 languages are a closed set. Sentences in other languages are included, under the label
+  `other`, so that a model learns to reject them.
+- Each language draws on several sources and kinds of text (web, news, encyclopedia, read speech,
+  law, parliament), so that no single one defines it. The mix differs between languages: see
+  [the tables](#what-is-in-the-data).
+- For the 34 languages, existing language identifiers only remove sentences. They never give a
+  sentence its label, which comes from the source. For `other`, a sentence is kept only if GlotLID
+  confirms the language of its web page.
+
+**Limits**
+- No crowdsourcing and no large-scale human annotation. Labels are those of the sources, after
+  automatic filtering, and some are wrong.
+- The identifiers used as filters may have learned from the same public texts, and may share blind
+  spots. The number of wrong labels they miss has not been measured yet. Close pairs, such as Czech
+  and Slovak, are left out of the mixed-language check.
+- Quality scores come from language models, which may share systematic errors too.
+- Licences are those the publishers state. They are not checked again sentence by sentence.
+
+**How the models are judged.** The targets are fixed in advance and are not changed to suit a
+result: detection in single-language text, mixed text, rejection of other languages, and false
+positives for each language. They are in the
+[evaluation policy](https://github.com/SylvainSouche/langid-32/blob/main/docs/evaluation-policy.md).
+
+## What is in the data
+
+{{kind_table}}
+
+Shares in each language, by kind of text. The files behind these tables are in
+`data/release-manifest.json`, with the counts for each source.
+
+{{language_table}}
+
+{{shortfall}}
+
 ## Selection
 
-Each language gets 40,000 sentences, drawn in two pools of 20,000:
+Each language gets {{per_language}} sentences, drawn in two pools of {{first_pool}} and {{second_pool}}:
 - the first sampled with equal allocation across source families and their categories/variants;
 - the second sampled proportionally to the candidates remaining after the first pool.
 
@@ -60,15 +115,15 @@ Both pools are sampled uniformly at random without replacement. Selection does n
 records by JQL score. The workflow fails rather than silently padding a language that cannot meet
 its target.
 
-The 40,000 are then published as two sets:
-- **Main set**, 30,000 per language before privacy treatment: 15,000 + 15,000 allocated by the
+The {{per_language}} are then published as two sets:
+- **Main set**, {{main_per_language}} per language before privacy treatment: {{main_first}} + {{main_second}} allocated by the
   same two-pool rules, as if only they had been drawn. Main rows are a uniform random sample of
   each source group's selection.
-- **Extra set**, the other 10,000 per language. It shares no sentence with the main set and can
+- **Extra set**, the other {{extra_per_language}} per language. It shares no sentence with the main set and can
   be used at will: as a second test set, or for training or fine-tuning.
 
-Privacy treatment then removes whole rows from both sets (about 14%), so a language has about
-26,000 main and 8,600 extra sentences. The column `release_set` (`main` or `extra`) marks each
+Privacy treatment then removes whole rows from both sets ({{privacy_removed}} in this release), so a
+language has {{main_mean}} main and {{extra_mean}} extra sentences on average. The column `release_set` (`main` or `extra`) marks each
 row; `selection_pool` gives its pool (`first_balanced`, `second_proportional` or `extra`).
 
 Releases before 2026-12-14 had a single set of 30,000 per language, plus 15,000 training-only
@@ -84,9 +139,12 @@ FineWeb-2, and non-Croatian outlets plus reader comments and forums in Leipzig N
 Bokmål- or Nynorsk-labelled sentence when GlotLID v4, OpenLID-v3 and SLIDE all read it as the
 other written standard.
 
+`zh` is Mandarin, in simplified or traditional characters. Written Cantonese and Wu are `other`.
+Text in standard written Chinese is `zh` wherever its author comes from.
+
 ## Cleaning
 
-Since the release that follows 2026-12-14, every candidate sentence goes through the checks
+Since the release of 14 December 2026, every candidate sentence goes through the checks
 below before selection. Each check removes the whole row; none edits a sentence, except the
 encoding repair. The manifest counts the rows each check removed, by language and by source.
 
@@ -103,13 +161,13 @@ encoding repair. The manifest counts the rows each check removed, by language an
   Chinese or Japanese character counts as three characters and a Korean syllable as two, so
   short but complete sentences in these languages are no longer dropped. Maximum lengths still
   count real characters.
-- **Mixed-language rows.** A sentence of at least ten words is cut at its sentence breaks,
+- **Mixed-language rows.** A sentence of at least {{segment_row_words}} words is cut at its sentence breaks,
   dashes and halfway point. If GlotLID v4 and OpenLID-v3 both read one of the parts as the
-  same other language, each with probability at least 0.9, the row is dropped: it starts in
+  same other language, each with probability at least {{segment_probability}}, the row is dropped: it starts in
   one language and goes on in another. Pairs that the two tools cannot tell apart reliably
   are not checked against each other: nb, nn, da and sv; cs and sk; hr and sl; es, ca and pt;
   bg and ru. Chinese and Japanese are not checked.
-- **Privacy.** Added to the rules in [privacy post-treatment](https://github.com/SylvainSouche/langid-32/blob/main/docs/privacy-post-treatment.md):
+{{whole_sentence_check}}- **Privacy.** Added to the rules in [privacy post-treatment](https://github.com/SylvainSouche/langid-32/blob/main/docs/privacy-post-treatment.md):
   - email addresses written with spaces around `@` (`name @ domain.net`) or spelled out
     (`[at]`, `arobase`, `chez`, `ät`, `kropka`, `pikk` and the matching words for "dot");
   - self-introductions followed by a name (`Je m'appelle …`, `My name is …`, `我叫…`,
@@ -124,7 +182,8 @@ set beside it:
 - `extra/<language>.parquet` — extra-set records for one language;
 - `data/selection-manifest.json` — counts, allocations (whole selection and main set), provenance
   and hashes;
-- `data/post-treatment-manifest.json` — rows removed by the privacy treatment.
+- `data/post-treatment-manifest.json` — rows removed by the privacy treatment;
+- `data/release-manifest.json` — counts by source, kind of text and language, and file hashes.
 
 Out-of-scope sentences (label `other`) are in `out_of_scope/`:
 - `out_of_scope/<code>.parquet` — one file per language, for example `bos_Latn.parquet`;
@@ -134,45 +193,41 @@ Each publication is a separate Hub commit; the manifest records the source scori
 
 ## Out-of-scope set
 
-Sentences in 242 languages outside the 34, so that a model learns to answer `other` rather than force a wrong in-scope label. 505,061 sentences (revision of 2026-12-08).
+Sentences in {{oos_languages}} languages outside the 34, so that a model learns to answer `other` rather than force a wrong in-scope label. {{oos_rows}} sentences (set of {{oos_date}}).
 
-- **Source.** FineWeb-2 (ODC-BY 1.0), at a pinned revision recorded in the manifest. Documents are split into sentences of 20–300 characters, at most three per document, then screened for privacy, de-duplicated and kept only if GlotLID v4 identifies the sentence itself as the page's language (probability at least 0.5). This drops English and other in-scope sentences embedded in those pages.
+- **Source.** {{oos_source_names}}. Documents are split into sentences of {{oos_min_chars}}–{{oos_max_chars}} characters, at most {{oos_per_document}} per document, then screened for privacy, de-duplicated and kept only if GlotLID v4 identifies the sentence itself as the page's language (probability at least {{oos_probability}}). This drops English and other in-scope sentences embedded in those pages.
 - **Neighbours and distant languages.**
-  - **Neighbours (73 languages, 346,765 sentences)** are close to an in-scope language and get 4,000 sentences each. The hardest get more: Bosnian and Latin-script Serbian 15,000 each against `hr`, Cyrillic Serbian and Macedonian 10,000, Cantonese 10,000, 8,000 each for Asturian and Wu (against `es` and `zh`), Faroese, Kashubian, Upper Sorbian, Northern Sami, Võro, Azerbaijani, Crimean Tatar and Turkmen.
-  - **Distant languages (169, 158,296 sentences)** get 1,000 each.
+  - **Neighbours ({{oos_neighbours}} languages, {{oos_neighbour_rows}} sentences)** are close to an in-scope language and get {{oos_neighbour_target}} sentences each. The hardest get more: {{oos_higher_targets}}.
+  - **Distant languages ({{oos_distant}}, {{oos_distant_rows}} sentences)** get {{oos_distant_target}} each.
   - The `near` field of the manifest names the in-scope languages each one is most often confused with.
-- **Held-out languages.** Ten distant languages never reach training or validation: `chv_Cyrl`, `ibo_Latn`, `lao_Laoo`, `mar_Deva`, `npi_Deva`, `plt_Latn`, `sun_Latn`, `tsn_Latn`, `war_Latn` and `xho_Latn` (column `held_out`). They measure whether `other` generalises to unseen languages. Every neighbour is trained: a neighbour that would count as a false positive for an in-scope language has to be seen in training.
-- **Masks.** Where writing cannot reliably tell two varieties apart, the in-scope label is left untrained and unscored rather than taught a wrong "no". The column `mask` lists it: Scots, Romanised Hindi and Romanised Urdu are masked for `en`.
-- **Cantonese and Wu.** Both are `other`, not masked against `zh`. To keep standard written Chinese filed under these languages out, a sentence is kept only if it contains characters of written Cantonese (嘅咗喺冇佢啲嘢噉嚟乜哋嗰咩嘞噃) or of written Wu (侬覅搿咾嘸) that standard Chinese does not use. Wu therefore has 1,683 sentences, not its target of 8,000.
-- **Shortfalls.** Some languages have fewer sentences in FineWeb-2 than their target. The manifest lists each one under `short_of_target`, for example Votic 13 of 4,000 and Livonian 455 of 4,000. Awadhi, Southern Uzbek and Ayacucho Quechua have none.
+- **Held-out languages.** {{oos_held_out_count}} distant languages never reach training or validation: {{oos_held_out}} (column `held_out`). They measure whether `other` generalises to unseen languages. Every neighbour is trained: a neighbour that would count as a false positive for an in-scope language has to be seen in training.
+- **Masks.** Where writing cannot reliably tell two varieties apart, the in-scope label is left untrained and unscored rather than taught a wrong "no". The column `mask` lists it: {{oos_masks}}.
+- **Cantonese and Wu.** Both are `other`, not masked against `zh`. To keep standard written Chinese filed under these languages out, a sentence is kept only if it contains characters of written Cantonese (嘅咗喺冇佢啲嘢噉嚟乜哋嗰咩嘞噃) or of written Wu (侬覅搿咾嘸) that standard Chinese does not use.
+- **Shortfalls.** Some languages have fewer sentences in FineWeb-2 than their target. The manifest lists each one under `short_of_target`: {{oos_short_count}} here. {{oos_empty}}
 - **Splits.** Files carry no split column. The project's pipeline assigns training, validation and test by a seeded hash of `group_id` (the source document), 80 / 10 / 10, so sentences from one document never straddle splits.
 - **Columns.**
   - `sentence`, `id`;
   - `lang` (always `other`) and `oos_language` (the language code);
-  - `group_id`, `source` (the FineWeb-2 provenance);
+  - `group_id`, `source`;
   - `held_out`, `mask`;
   - `glotlid_probability`.
 
 ## Sources, rights and attribution
 
-This is a mixed-source compilation. **No blanket licence is asserted for the combined corpus.** Source-specific terms, notices and record-level provenance remain applicable. See [ATTRIBUTION.md](ATTRIBUTION.md) and [CITATION.cff](CITATION.cff).
+A source is included when the licence its publisher states is compatible with distribution under
+CC BY-SA. The project curates: it takes publishers at their word and does not check each text again in
+their place. Every source is credited in [ATTRIBUTION.md](ATTRIBUTION.md), with its terms and the notice
+to reproduce, whatever its licence. Each source keeps its own terms; follow them when reusing its text.
 
-The project owner has directed that this deposit be publicly accessible. Public availability is not a blanket licence or a representation that every underlying work has been independently rights-cleared. Source-specific terms, notices and restrictions continue to apply. No blanket licence is granted for the combined corpus; consult the release manifests and [ATTRIBUTION.md](ATTRIBUTION.md) before any reuse or redistribution.
+To have a text removed, write to [abuse@souche.fr](mailto:abuse@souche.fr): see
+[notice and takedown](https://github.com/SylvainSouche/langid-32/blob/main/docs/notice-and-takedown.md).
 
 ## References
 
 This dataset is a selection from existing corpora, made with existing tools; it introduces no new collection or method. The works below are those its content comes from or that decided what it contains. Source licence notices are in [ATTRIBUTION.md](ATTRIBUTION.md).
 
 **Sources**
-- **Leipzig Corpora Collection** (Wikipedia and news sentences): D. Goldhahn, T. Eckart, U. Quasthoff. *Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages*. LREC 2012. [L12-1154](https://aclanthology.org/L12-1154/)
-- **FineWeb-2** (web sentences and the whole out-of-scope set): G. Penedo et al. *FineWeb2: One Pipeline to Scale Them All -- Adapting Pre-Training Data Processing to Every Language*. 2025. [arXiv:2506.20920](https://arxiv.org/abs/2506.20920)
-- **Common Voice** (transcribed sentences): R. Ardila et al. *Common Voice: A Massively-Multilingual Speech Corpus*. LREC 2020. [2020.lrec-1.520](https://aclanthology.org/2020.lrec-1.520/)
-- **DGT-TM** (EU legal translation memory): R. Steinberger et al. *DGT-TM: A freely available Translation Memory in 22 languages*. LREC 2012. [L12-1481](https://aclanthology.org/L12-1481/)
-- **MaCoCu** (Slovene and Maltese web text): M. Bañón et al. *MaCoCu: Massive collection and curation of monolingual and bilingual data: focus on under-resourced languages*. EAMT 2022. [2022.eamt-1.41](https://aclanthology.org/2022.eamt-1.41/)
-- **ParlaMint** (Slovene, Turkish and Icelandic parliamentary debates): T. Erjavec et al. *The ParlaMint corpora of parliamentary proceedings*. Language Resources and Evaluation 57(1): 415–448, 2023. [doi:10.1007/s10579-021-09574-0](https://doi.org/10.1007/s10579-021-09574-0)
-- **Icelandic Gigaword Corpus** (IGC): S. Steingrímsson, S. Helgadóttir, E. Rögnvaldsson, S. Barkarson, J. Guðnason. *Risamálheild: A Very Large Icelandic Text Corpus*. LREC 2018. [L18-1690](https://aclanthology.org/L18-1690/); and Daðason & Steingrímsson, *Optimized for AI: Curating the Icelandic Gigaword Corpus for Stable LLM Training*, CMLC-12, 2026, [doi:10.63317/3uatbht8mdrf](https://doi.org/10.63317/3uatbht8mdrf)
-- **United Nations Parallel Corpus** (Arabic): M. Ziemski, M. Junczys-Dowmunt, B. Pouliquen. *The United Nations Parallel Corpus v1.0*. LREC 2016. [L16-1561](https://aclanthology.org/L16-1561/)
-- **Målfrid** (Norwegian public-sector text, National Library of Norway) and **Tatoeba** (CC0 sentences) have no reference paper: [Språkbanken](https://www.nb.no/sprakbanken/ressurskatalog/), [tatoeba.org](https://tatoeba.org/).
+{{source_references}}
 
 **Tools that shaped the selection**
 - **JQL** (the quality scores in every file, used to prune the candidate pool): M. Ali et al. *Judging Quality Across Languages: A Multilingual Approach to Pretraining Data Filtering with Language Models*. 2025. [arXiv:2505.22232](https://arxiv.org/abs/2505.22232)

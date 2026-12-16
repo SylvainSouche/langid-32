@@ -9,7 +9,7 @@ Input: the 34 per-language Parquets and `post-treatment-manifest.json` published
 refuses an unfiltered directory.
 
     python -m pip install -e ".[train]"
-    hf download SylvainSouche/langid-32 --repo-type dataset --include "data/*" --local-dir hf-dataset
+    hf download SylvainSouche/langid-32 --repo-type dataset --include "data/*" --include "extra/*" --local-dir hf-dataset
     python training/prepare_training_dataset.py --input-dir hf-dataset/data --output-dir runs/training-data
 
 The builder assigns source-document groups to train, validation or test (80/10/10), then

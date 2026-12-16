@@ -1,4 +1,4 @@
-> **Technical source note; legal hold.** This document describes the bounded English FineWeb extraction and historical candidate-v5 integration. FineWeb remains on legal hold because ODC-By covers the compilation, not automatically the underlying crawled passages. Current status: [source register](source-register.md).
+> **Technical source note.** This document describes the bounded English FineWeb extraction and historical candidate-v5 integration. FineWeb is used under the ODC-BY 1.0 licence its publisher states (see the [licensing policy](huggingface-licensing.md)). Current status: [source register](source-register.md).
 
 # English FineWeb source inventory
 

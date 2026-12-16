@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Freshly download and stage the Tatoeba CC0 export."""
 from __future__ import annotations
-import argparse, subprocess, sys, tarfile
+import argparse, os, subprocess, sys, tarfile
 from datetime import datetime, timezone
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
@@ -36,7 +36,7 @@ def main():
         "--sentences-cc0", str(cc0), "--sentences-base", str(base),
         "--source-release", release,
         "--output", str(out / "tatoeba-cc0-staged.jsonl"),
-        "--config", str(ROOT / "config/langid32.toml"),
+        "--config", os.environ.get("LANGID32_CONFIG", str(ROOT / "config/langid32.toml")),
     ], cwd=ROOT, check=True)
     # The source hashes and row provenance are in the manifest; do not checkpoint raw exports.
     for path in (cc0, base, out / "sentences_CC0.tar.bz2", out / "sentences_base.tar.bz2"):

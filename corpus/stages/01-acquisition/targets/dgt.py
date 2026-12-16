@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Freshly download the five official DGT-TM 2021 volumes and stage them."""
 from __future__ import annotations
-import argparse, subprocess, sys
+import argparse, os, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 BASE = "https://wt-public.emm4u.eu/Resources/DGT-TM-2021"
@@ -26,7 +26,7 @@ def main():
     command.extend([
         "--output", str(out / "dgt-tm-2021-staged.jsonl"),
         "--source-release", "DGT-TM-release-2021",
-        "--config", str(ROOT / "config/langid32.toml"),
+        "--config", os.environ.get("LANGID32_CONFIG", str(ROOT / "config/langid32.toml")),
     ])
     subprocess.run(command, cwd=ROOT, check=True)
     # The staging manifest records the hashes of all five downloaded volumes.

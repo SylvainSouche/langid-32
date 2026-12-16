@@ -1,0 +1,13 @@
+{
+  "comment": "Settings of the release of 14 December 2026, published before data/release-manifest.json existed. Read only when the Hub has no such file.",
+  "main": {
+    "date": "2026-12-14",
+    "run": "49337421060",
+    "settings": {"segment_row_words": 10, "segment_probability": 0.9, "whole_sentence_check": null}
+  },
+  "out_of_scope": {
+    "date": "2026-12-08",
+    "run": "48044667370",
+    "settings": {"min_characters": 20, "max_characters": 300, "per_document": 3, "probability": 0.5}
+  }
+}

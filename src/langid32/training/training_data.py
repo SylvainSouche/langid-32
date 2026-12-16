@@ -313,12 +313,18 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
         entry = privacy_languages[language]
         if entry.get("file") != path.name:
             raise ValueError(language + ": privacy manifest points to a different Parquet")
-        parquet = pq.ParquetFile(path)
-        if parquet.metadata.num_rows != int(entry.get("output_rows", -1)):
+        table = pq.read_table(path)
+        extra = input_dir.parent / "extra" / path.name
+        if input_dir.name == "data" and extra.is_file():      # published in two files: main and extra set
+            table = pa.concat_tables([table, pq.read_table(extra)], promote_options="default")
+            table = table.sort_by("id")
+        if table.num_rows != int(entry.get("output_rows", -1)):
             raise ValueError(language + ": Parquet row count does not match privacy manifest")
-        if file_sha256(path) != entry.get("output_sha256"):
+        # The manifest describes the file before publication split it: then check the rows themselves.
+        if file_sha256(path) != entry.get("output_sha256") and (
+                "removed_ids" not in entry or set(entry["removed_ids"]) & set(table.column("id").to_pylist())):
             raise ValueError(language + ": Parquet checksum does not match privacy manifest")
-        names = set(parquet.schema_arrow.names)
+        names = set(table.schema.names)
         if not {"sentence", "id", "lang"} <= names:
             raise ValueError(language + ": Parquet must contain sentence, id and lang")
         group_col = next((name for name in
@@ -329,7 +335,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
         pool_col = "selection_pool" if "selection_pool" in names else None
         columns = (["sentence", "id", "lang"] + ([group_col] if group_col else [])
                    + ([source_col] if source_col else []) + ([pool_col] if pool_col else []))
-        for batch in parquet.iter_batches(columns=columns, batch_size=8192):
+        for batch in table.select(columns).to_batches(max_chunksize=8192):
             values = {name: batch.column(i).to_pylist() for i, name in enumerate(columns)}
             for i, (sentence, row_id, row_lang) in enumerate(
                     zip(values["sentence"], values["id"], values["lang"])):

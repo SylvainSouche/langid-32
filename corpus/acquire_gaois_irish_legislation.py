@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Acquire a bounded, deduplicated Irish-side sample from Gaois legislation TMX."""
 from __future__ import annotations
-import argparse, hashlib, heapq, json, re, sqlite3, tempfile, time, unicodedata, zipfile
+import argparse, hashlib, heapq, json, os, re, sqlite3, tempfile, time, unicodedata, zipfile
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,7 +73,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--max-sample", type=int, default=None)
     parser.add_argument("--seed", default=None)
-    parser.add_argument("--config", type=Path, default=ROOT / "config/langid32.toml")
+    parser.add_argument("--config", type=Path, default=Path(os.environ.get("LANGID32_CONFIG", ROOT / "config/langid32.toml")))
     args = parser.parse_args()
     cfg = load_config(args.config)
     args.max_sample = args.max_sample if args.max_sample is not None else acquisition_target(cfg, "gaois_irish_legislation", "ga")

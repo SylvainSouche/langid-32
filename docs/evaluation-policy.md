@@ -27,7 +27,10 @@ and Latin-script Serbian are *not* masked: `hr` means standard Croatian, so they
 A language counts as **detected** when the fixed decision rule of section 4 names it. The rule
 is the same for every language and every model, and nothing in it is tuned.
 
-## 2. Acceptance criteria (frozen in-corpus test split)
+## 2. Acceptance criteria (in-corpus test split)
+
+The criteria are fixed; the test sentences can change from one run to the next. Models are then
+compared on the same test only: see [what changes from one run to the next](reproducibility.md).
 
 | Criterion | Definition | Target |
 |---|---|---|

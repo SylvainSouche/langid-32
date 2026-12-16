@@ -35,7 +35,7 @@ The official Leipzig usage statement at https://wortschatz.uni-leipzig.de/en/usa
 2. Leipzig's own corpus packaging/database and usage terms;
 3. rights in each underlying newspaper/web/Wikipedia/source work.
 
-Preserve provenance and hold/exclude sentences whose source-work reuse rights cannot be established. Wikipedia-derived corpora require their applicable licence and revision/attribution analysis; news/web corpora require source-publisher terms or another defensible permission/licence basis. Do not assume all 5,780 archives share one licence.
+**Superseded:** the publisher's stated licence decides; see the [licensing policy](huggingface-licensing.md). Original note: Wikipedia-derived corpora require their applicable licence and revision/attribution analysis; news/web corpora require source-publisher terms or another defensible permission/licence basis. Do not assume all 5,780 archives share one licence.
 
 ## 3. Earlier REST API probe — useful but no longer the bulk route
 
@@ -60,7 +60,7 @@ The earlier HTML catalogue scraper's failure (33 pages, zero archive links) was 
 
 ## 5. Earlier API rights notes and citation
 
-The OpenAPI `info` object previously inspected labels the API CC BY 4.0 and links the terms URL above. An earlier automated fetch of the terms page returned an Anubis challenge rather than the terms text. That access failure is superseded as a technical blocker for data acquisition by the direct archive route, but the legal terms still need to be obtained and reviewed.
+The OpenAPI `info` object previously inspected labels the API CC BY 4.0 and links the terms URL above. An earlier automated fetch of the terms page returned an Anubis challenge rather than the terms text. That access failure is superseded as a technical blocker for data acquisition by the direct archive route, but the legal terms still need to be obtained and reviewed. **Update, 16 December 2026:** the project owner read the page and confirmed CC BY 4.0 for the corpora offered for download; other data and the applications are CC BY-NC.
 
 Scholarly citation listed by the HF dataset card:
 Goldhahn, Dirk; Eckart, Thomas; Quasthoff, Uwe (2012), “Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages,” LREC 2012, pp. 759–765. Cite the Leipzig collection and the relevant corpus release in project documentation; scholarly citation does not replace legal attribution.

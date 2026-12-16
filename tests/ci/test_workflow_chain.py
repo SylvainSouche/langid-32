@@ -15,7 +15,7 @@ CHAIN = {
     "langid32-pipeline.yml": None,
     "score-jql-assessment.yml": "langid32-pipeline.yml",
     "select-jql-language-corpus.yml": "score-jql-assessment.yml",
-    "publish-jql-language-corpus-to-hf.yml": "select-jql-language-corpus.yml",
+    "publish-jql-language-corpus-to-hf.yml": None,      # started by hand: langid32 dataset publish
     "pii-scan.yml": "publish-jql-language-corpus-to-hf.yml",
 }
 
@@ -35,6 +35,11 @@ def test_each_stage_is_triggered_by_the_previous_stage():
         assert triggers["workflow_run"]["workflows"] == [upstream_name], name
         assert triggers["workflow_run"]["types"] == ["completed"], name
         assert "workflow_dispatch" in triggers, name
+
+
+def test_a_build_never_publishes_by_itself():
+    _, triggers = load("publish-jql-language-corpus-to-hf.yml")
+    assert set(triggers) == {"workflow_dispatch"}
 
 
 def test_chained_jobs_only_run_after_success():

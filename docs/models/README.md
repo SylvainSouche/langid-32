@@ -1,5 +1,18 @@
 # langid-32 models
 
+<!-- objective: copy of docs/objective.md -->
+**Objective.** Produce language identification models with a reproducible, automatic process. The
+[GitHub project](https://github.com/SylvainSouche/langid-32) provides the tools, the platform that
+curates the text, and the definitions of the sources and of the pipeline. From these it produces both
+the [datasets](https://huggingface.co/datasets/SylvainSouche/langid-32) and the
+[models](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/README.md).
+
+You can use it in three ways:
+- **the GitHub project**, to produce your own datasets and models;
+- **the datasets**, for any use you see fit;
+- **the models**, to identify languages.
+<!-- /objective -->
+
 Three small language identifiers for 34 languages (the 24 official EU languages plus
 Arabic, Catalan, Icelandic, Japanese, Korean, Russian, Turkish, Chinese, and Bokmål and
 Nynorsk separately), trained on the public langid-32 corpus.
@@ -35,4 +48,4 @@ runs without a deep learning framework, under the MIT licence.
 - [Evaluation policy](../evaluation-policy.md): definitions of every criterion.
 - [Training pipeline](../training-pipeline.md): commands to prepare data, train and evaluate.
 - [Model design](../model-design.md): the architectures' exact shapes and parameter counts.
-- Dataset card: [huggingface/README.md](../../huggingface/README.md).
+- Dataset card: on [Hugging Face](https://huggingface.co/datasets/SylvainSouche/langid-32), written at each publication from [its template](../../huggingface/README.template.md).
