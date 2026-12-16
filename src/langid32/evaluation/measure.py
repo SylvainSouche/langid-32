@@ -22,7 +22,7 @@ from langid32.evaluation import benchmark
 STORE = REPO_ROOT / "evaluation" / "results"
 SETTINGS = benchmark.REGISTRY / "local.toml"
 EXTERNAL = ("parlasent-bcs", "bcms-twitter", "slide", "nordic-dsl", "commonlid")
-MEASURE_VERSION = 1             # raise it when a change here must recompute every result
+MEASURE_VERSION = 2             # raise it when a change here must recompute every result
 SPEED_TEXTS = 2000
 
 
@@ -111,13 +111,12 @@ class Checkpoint:
     """A training checkpoint, with the interface benchmark.score_shard expects."""
 
     def __init__(self, path: Path, names: list[str]):
-        import numpy as np
-        from langid32.training.inference import LanguageIdentifier
+        from langid32.training.inference import LanguageIdentifier, derived_other
         self.model = LanguageIdentifier(str(path))
         if list(self.model.classes) != names:
             raise ValueError("the model has another language order than config/langid32.toml")
         self.languages = [c for c in names if c != benchmark.OTHER]
-        self.own_thresholds = np.asarray(self.model.thresholds, np.float32)
+        self.derived_other = derived_other(self.model.hyper)
         self.other = names.index(benchmark.OTHER)
 
     def __call__(self, texts: list[str]):
@@ -134,7 +133,7 @@ def registered_test(model: dict, test: dict, root: Path, tmp: Path, languages: d
     rows = benchmark.read_rows(root / "runs" / "benchmark", test, test["name"])    # downloaded the first time
     scored = benchmark.score_shard(Checkpoint(root / model["checkpoint"], names), rows, names, test["kind"], 0, 1, 512)
     np.savez_compressed(tmp / "scores.npz", **scored)
-    return benchmark.evaluate(benchmark.merge_shards([tmp / "scores.npz"], 1), rows, names, test, None, languages)
+    return benchmark.evaluate(benchmark.merge_shards([tmp / "scores.npz"], 1), rows, names, test, languages)
 
 
 def speed(model: dict, data: dict, root: Path, tmp: Path) -> dict:

@@ -409,14 +409,14 @@ pre{background:var(--surface-2);padding:10px;border-radius:6px;font-size:12px;ov
 <p class="muted" id="gpu"></p>
 <pre id="procs" hidden></pre>
 <h2>Validation by epoch <select id="metric">
-<option value="validation_macro_f1">macro-F1, tuned thresholds</option>
-<option value="validation_macro_f1_default_threshold">macro-F1, fixed 0.5</option>
+<option value="validation_macro_f1">macro-F1 (cut-offs tuned up to round 14, fixed rule since)</option>
+<option value="validation_macro_f1_default_threshold">macro-F1 with 0.5 for all (up to round 14)</option>
 <option value="validation_loss">validation loss</option>
 <option value="train_loss">training loss</option></select></h2>
 <p class="muted">The current round's runs, each next to its reference run (set in runs/queue.json). Validation sets differ between rounds, so compare loosely.</p>
 <div class="charts" id="charts"></div>
 <h2>Reports</h2>
-<p class="muted">Detection, pair accuracy and out-of-scope rejection use each model's own thresholds; separation (rank AUC) uses none.</p>
+<p class="muted">Detection, pair accuracy and out-of-scope rejection use each model's decision rule; separation (rank AUC) uses none.</p>
 <div class="wrap"><table id="reports"></table></div>
 <div class="tip" id="tip"></div>
 <script>
@@ -515,7 +515,7 @@ function chart(list,metric){
     for(const p of h){
       const dot=add("circle",{cx:x(p.epoch),cy:y(p[metric]),r:3,fill:c,stroke:css("--surface-2"),"stroke-width":2});
       const hit=add("circle",{cx:x(p.epoch),cy:y(p[metric]),r:9,fill:"transparent"});
-      hit.addEventListener("mousemove",ev=>tip(ev,`<b>${r.round} ${r.route.toUpperCase()}</b> · epoch ${p.epoch}<br>macro-F1 tuned ${p.validation_macro_f1?.toFixed(4)} · fixed 0.5 ${p.validation_macro_f1_default_threshold?.toFixed(4)??"–"}<br>val. loss ${p.validation_loss?.toFixed(4)} · train loss ${p.train_loss?.toFixed(4)}<br>${p.epoch_seconds?(p.epoch_seconds/60).toFixed(1)+" min":""} · lr ${p.learning_rate?.toExponential(1)}`));
+      hit.addEventListener("mousemove",ev=>tip(ev,`<b>${r.round} ${r.route.toUpperCase()}</b> · epoch ${p.epoch}<br>macro-F1 ${p.validation_macro_f1?.toFixed(4)} · 0.5 for all ${p.validation_macro_f1_default_threshold?.toFixed(4)??"–"}<br>val. loss ${p.validation_loss?.toFixed(4)} · train loss ${p.train_loss?.toFixed(4)}<br>${p.epoch_seconds?(p.epoch_seconds/60).toFixed(1)+" min":""} · lr ${p.learning_rate?.toExponential(1)}`));
       hit.addEventListener("mouseleave",()=>document.getElementById("tip").style.display="none");
     }
   }

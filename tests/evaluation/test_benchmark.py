@@ -16,61 +16,57 @@ TESTS = {"corpus": {"name": "corpus", "kind": "corpus", "repo": "d/e", "revision
 
 
 def copy():
-    return json.loads(json.dumps(MODELS)), json.loads(json.dumps(TESTS)), "corpus"
+    return json.loads(json.dumps(MODELS)), json.loads(json.dumps(TESTS))
 
 
 def save_all(results, registry):
-    models, tests, calibration = registry
+    models, tests = registry
     for m in models:
         for t in tests:
-            result, thresholds = b.fingerprints(models[m], tests[t], tests[calibration])
-            for path, value in ((results / "results" / t / f"{m}.json", result),
-                                (results / "thresholds" / f"{m}.json", thresholds)):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps({"fingerprint": value}))
+            path = results / "results" / t / f"{m}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"fingerprint": b.fingerprint(models[m], tests[t])}))
 
 
 def test_real_registry_fits_in_one_run(tmp_path):
-    models, tests, _ = b.load_registry()
+    models, tests = b.load_registry()
     found = b.plan(tmp_path)
     assert not found["deferred"]
-    assert {u for u in found["units"] if u[1] != b.CALIBRATION} == {(m, t) for m in models for t in tests}
+    assert set(found["units"]) == {(m, t) for m in models for t in tests}
 
 
-def test_first_run_tunes_once_and_never_tunes_ours(tmp_path):
+def test_first_run_scores_each_pair_once(tmp_path):
     found = b.plan(tmp_path, copy())
-    assert found["units"].count(("m1", b.CALIBRATION)) == 1
-    assert ("mine", b.CALIBRATION) not in found["units"]
-    assert len(found["jobs"]) == 2 + 2 + 1 + 2 + 1
+    assert len(found["units"]) == 4
+    assert len(found["jobs"]) == 2 + 1 + 2 + 1
 
 
 def test_only_what_changed_is_computed(tmp_path):
     save_all(tmp_path, copy())
     assert b.plan(tmp_path, copy())["jobs"] == []
 
-    models, tests, calibration = copy()              # a new model: that model only
+    models, tests = copy()              # a new model: that model only
     models["m2"] = {**models["m1"], "name": "m2", "repo": "x/y"}
-    assert {m for m, _ in b.plan(tmp_path, (models, tests, calibration))["units"]} == {"m2"}
+    assert {m for m, _ in b.plan(tmp_path, (models, tests))["units"]} == {"m2"}
 
-    models, tests, calibration = copy()              # a new test: every model, no new tuning
+    models, tests = copy()              # a new test: every model
     tests["new"] = {**tests["ext"], "name": "new", "repo": "x/z"}
-    assert set(b.plan(tmp_path, (models, tests, calibration))["units"]) == {("m1", "new"), ("mine", "new")}
+    assert set(b.plan(tmp_path, (models, tests))["units"]) == {("m1", "new"), ("mine", "new")}
 
-    models, tests, calibration = copy()              # new weights: everything of that model
+    models, tests = copy()              # new weights: everything of that model
     models["m1"]["revision"] = "9" * 40
-    assert set(b.plan(tmp_path, (models, tests, calibration))["units"]) == {
-        ("m1", b.CALIBRATION), ("m1", "corpus"), ("m1", "ext")}
+    assert set(b.plan(tmp_path, (models, tests))["units"]) == {("m1", "corpus"), ("m1", "ext")}
 
-    models, tests, calibration = copy()              # notes and checks recompute nothing
+    models, tests = copy()              # notes and checks recompute nothing
     models["m1"]["about"], tests["ext"]["about"] = "x", "y"
     tests["ext"].update(shards=9, sha256="z")
-    assert b.plan(tmp_path, (models, tests, calibration))["jobs"] == []
+    assert b.plan(tmp_path, (models, tests))["jobs"] == []
 
 
 def test_work_over_the_matrix_limit_is_deferred_whole(tmp_path):
-    models, tests, calibration = copy()
+    models, tests = copy()
     tests["ext"]["shards"] = 250
-    found = b.plan(tmp_path, (models, tests, calibration))
+    found = b.plan(tmp_path, (models, tests))
     assert len(found["jobs"]) <= b.MAX_JOBS and ("mine", "ext") in found["deferred"]
 
 
@@ -95,7 +91,7 @@ def test_table_rows_map_labels_and_scope(tmp_path):
 
 class Fake:
     """Knows French and German; always right, and calls Afrikaans German."""
-    languages, own_thresholds = ["fr", "de"], None
+    languages, derived_other = ["fr", "de"], None
 
     def __call__(self, texts):
         scores = np.zeros((len(texts), len(NAMES)), np.float32)
@@ -120,16 +116,16 @@ def test_shards_to_metrics(tmp_path):
         paths.append(tmp_path / f"{shard}.npz")
         np.savez(paths[-1], **b.score_shard(Fake(), rows, NAMES, "table", shard, 3, batch=1))
     merged = b.merge_shards(paths, 3)
-    result = b.evaluate(merged, rows, NAMES, TESTS["ext"], {"fr": 0.5, "de": 0.5})
-    tuned = result["modes"]["tuned"]
-    assert tuned["in_scope"]["rows"] == 4            # rows with Italian are left out
-    assert tuned["in_scope"]["macro_f1"] == 1 and tuned["in_scope"]["mix2_exact"] == 1
-    assert tuned["out_of_scope"]["rejected_mean"] == 0
+    result = b.evaluate(merged, rows, NAMES, TESTS["ext"])
+    fixed = result["modes"]["fixed"]
+    assert fixed["in_scope"]["rows"] == 4            # rows with Italian are left out
+    assert fixed["in_scope"]["macro_f1"] == 1 and fixed["in_scope"]["mix2_exact"] == 1
+    assert fixed["out_of_scope"]["rejected_mean"] == 0
     assert result["modes"]["top1"]["in_scope"]["mix2_exact"] == 0
     with pytest.raises(ValueError):
         b.merge_shards(paths[:2], 3)
     with pytest.raises(ValueError):
-        b.evaluate(merged, make_rows(["fr"]), NAMES, TESTS["ext"], None)
+        b.evaluate(merged, make_rows(["fr"]), NAMES, TESTS["ext"])
 
 
 def test_table_pattern_and_texts_in_several_languages(tmp_path):

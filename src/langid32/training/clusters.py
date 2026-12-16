@@ -84,59 +84,19 @@ def targets(base: np.ndarray, labels: np.ndarray, codes: list[str | None], clust
     return np.concatenate([out, extra], axis=1)
 
 
-def split(raw: np.ndarray, hyper: dict, gates: dict | None = None) -> tuple[np.ndarray, np.ndarray]:
+def split(raw: np.ndarray, hyper: dict) -> tuple[np.ndarray, np.ndarray]:
     """Model outputs (probabilities) -> (outputs with member scores, presence).
 
-    A member's score is presence x lean. A gated member (see lean_cutoffs), with cluster
-    cut-off c and lean cut-off t, scores min(lean, presence x t / c) instead: at or above t
-    exactly when the cluster is present (presence >= c) and the lean reaches t, so its
-    reported threshold is t.
+    A member's score is presence x lean.
     """
     clusters = hyper.get("clusters") or []
     if not clusters or raw.size == 0:
         return raw, np.zeros((len(raw), len(clusters)), dtype=np.float32)
     presence = raw[:, -len(clusters):]
     out = raw[:, :-len(clusters)].copy()
-    cuts = (gates or {}).get("lean_cutoffs") or {}
-    limits = (gates or {}).get("cluster_thresholds")
     for k, cluster in enumerate(clusters):
-        for public, internal in zip(cluster["public"], cluster["internal"]):
-            cut = cuts.get(str(public))
-            if cut is None or limits is None:
-                out[:, internal] *= presence[:, k]
-            else:
-                out[:, internal] = np.minimum(out[:, internal], presence[:, k] * (cut / float(limits[k])))
+        out[:, cluster["internal"]] *= presence[:, k:k + 1]
     return out, presence.astype(np.float32)
-
-
-def lean_cutoffs(raw: np.ndarray, hyper: dict, sources: list[str], cluster_thresholds, allowance: float) -> dict:
-    """Lean cut-offs for the in-scope members of clusters with out-of-scope members.
-
-    Per member (keyed by its public column, as a string): the lowest lean at which at most
-    `allowance` of the out-of-scope members' validation texts are called that member, counting
-    only texts where the cluster is present. Clusters without out-of-scope members get none.
-    """
-    clusters = hyper.get("clusters") or []
-    if not clusters or allowance <= 0:
-        return {}
-    presence = raw[:, -len(clusters):]
-    codes = np.array([s.split(":", 1)[1] if s.startswith(("oos:", "oos-heldout:")) else "" for s in sources],
-                     dtype=object)
-    cuts = {}
-    for k, cluster in enumerate(clusters):
-        if not cluster["oos"]:
-            continue
-        rows = np.isin(codes, cluster["oos"])
-        if not rows.any():
-            continue
-        present = rows & (presence[:, k] >= float(cluster_thresholds[k]))
-        allowed = int(np.floor(allowance * rows.sum()))
-        for public, internal in zip(cluster["public"], cluster["internal"]):
-            leans = np.sort(raw[present, internal])[::-1]
-            cut = (float(np.nextafter(np.float32(leans[allowed]), np.float32(np.inf)))
-                   if allowed < leans.size else 1e-6)
-            cuts[str(public)] = max(cut, 1e-6)
-    return cuts
 
 
 def grow_state(state: dict, own: dict, clusters: list[dict]) -> dict:
@@ -178,13 +138,12 @@ def presence_labels(labels: np.ndarray, sources: list[str], clusters: list[dict]
     return out
 
 
-def member_f1(scores: np.ndarray, labels: np.ndarray, thresholds, presence: np.ndarray,
+def member_f1(predicted: np.ndarray, labels: np.ndarray, presence: np.ndarray,
               clusters: list[dict]) -> float:
     """Macro-F1 of the cluster members' own columns (hr; nb, nn), counted on the validation rows
     where their cluster is present (out-of-scope members such as Bosnian/Serbian included, so a
     member's false positives count). The stop metric of a trained cluster branch: it moves only
     those columns, which global macro-F1 dilutes among 35 classes."""
-    predicted = scores >= np.asarray(thresholds, dtype=np.float32)
     values = []
     for k, cluster in enumerate(clusters):
         rows = presence[:, k] == 1

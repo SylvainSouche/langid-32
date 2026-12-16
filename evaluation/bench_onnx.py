@@ -7,7 +7,7 @@ and ONNX Runtime (FP32, and int8 with ONNX Runtime's dynamic quantisation: int8 
 
 --threads 1 pins every engine to one thread (set before NumPy loads); 0 lets each use all cores.
 Texts are scored one at a time (no padding) and in batches of --batch sorted by length.
-Agreement: share of texts whose detected set equals PyTorch's, with the checkpoint's thresholds.
+Agreement: share of texts whose detected set equals PyTorch's, by the fixed decision rule.
 """
 from __future__ import annotations
 
@@ -35,14 +35,13 @@ def decisions(raw: np.ndarray, checkpoint: dict) -> list[frozenset]:
     from langid32 import runtime
     hyper = checkpoint["hyper"]
     clusters = hyper.get("clusters") or []
-    limits = checkpoint.get("cluster_thresholds") or [float(hyper.get("cluster_threshold", 0.5))] * len(clusters)
-    out, presence = runtime.split_clusters(raw, hyper, limits, dict(checkpoint.get("lean_cutoffs") or {}))
+    out, presence = runtime.split_clusters(raw, hyper)
     scores = runtime.public_scores(out, hyper)
     found = []
-    for row, present in zip(scores, presence):
-        names = {checkpoint["classes"][i] for i in np.flatnonzero(row >= np.asarray(checkpoint["thresholds"]))}
+    for row, present in zip(runtime.decide(scores, runtime.derived_other(hyper)), presence):
+        names = {checkpoint["classes"][i] for i in np.flatnonzero(row)}
         for k, cluster in enumerate(clusters):
-            if present[k] >= limits[k] and not any(checkpoint["classes"][i] in names for i in cluster["public"]):
+            if present[k] >= runtime.CONFIDENCE and not any(checkpoint["classes"][i] in names for i in cluster["public"]):
                 names.add(cluster["name"])
         found.append(frozenset(names))
     return found

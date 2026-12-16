@@ -1,8 +1,8 @@
-"""Threshold tuning, metrics and acceptance checks for multi-label language detection.
+"""Metrics and acceptance checks for multi-label language detection.
 
-Every function works on a score matrix (rows x languages, values in [0, 1]) and a
-label matrix of the same shape (1 present, 0 absent, -1 not scored for that row), so the
-same code serves validation during training, the frozen test split and out-of-corpus tests.
+Matrices have one row per text and one column per language: scores in [0, 1], the languages named
+(booleans, from langid32.common.decision) and labels (1 present, 0 absent, -1 not scored). The same
+code serves validation during training, the frozen test split and out-of-corpus tests.
 """
 from __future__ import annotations
 
@@ -16,29 +16,6 @@ OTHER = "other"
 AUGMENTED_SOURCES = ("names_only", "names_injected", "diacritics_stripped")
 
 
-def tune_thresholds(scores: np.ndarray, labels: np.ndarray, target_fpr: float,
-                    minimum: float, maximum: float) -> np.ndarray:
-    """Per language, the lowest threshold whose false positive rate is <= target_fpr.
-
-    The false positive rate of language L is measured on rows whose label for L is 0.
-    The lowest admissible threshold detects the most true occurrences of L.
-    """
-    thresholds = np.full(scores.shape[1], maximum, dtype=np.float32)
-    for j in range(scores.shape[1]):
-        negatives = np.sort(scores[labels[:, j] == 0, j])[::-1]
-        if negatives.size == 0:
-            thresholds[j] = minimum
-            continue
-        allowed = int(np.floor(target_fpr * negatives.size))
-        if allowed >= negatives.size:
-            value = minimum
-        else:
-            # Strictly above the (allowed+1)-th highest negative score.
-            value = float(np.nextafter(np.float32(negatives[allowed]), np.float32(np.inf)))
-        thresholds[j] = min(max(value, minimum), maximum)
-    return thresholds
-
-
 def _f1(tp: np.ndarray, fp: np.ndarray, fn: np.ndarray) -> np.ndarray:
     precision = np.divide(tp, tp + fp, out=np.zeros_like(tp, dtype=float), where=(tp + fp) > 0)
     recall = np.divide(tp, tp + fn, out=np.zeros_like(tp, dtype=float), where=(tp + fn) > 0)
@@ -46,8 +23,7 @@ def _f1(tp: np.ndarray, fp: np.ndarray, fn: np.ndarray) -> np.ndarray:
                      out=np.zeros_like(precision), where=(precision + recall) > 0)
 
 
-def macro_f1(scores: np.ndarray, labels: np.ndarray, thresholds) -> float:
-    predicted = scores >= np.asarray(thresholds)
+def macro_f1(predicted: np.ndarray, labels: np.ndarray) -> float:
     actual = labels == 1
     tp = (predicted & actual).sum(0).astype(float)
     fp = (predicted & (labels == 0)).sum(0).astype(float)
@@ -95,7 +71,7 @@ def separation(scores: np.ndarray, labels: np.ndarray, classes: list[str], singl
     b vs a); for every [evaluation].separation_out_of_scope entry, an in-scope language's
     score on its sentences vs the listed out-of-scope languages' (sources oos:<code> and
     oos-heldout:<code>). Single-language, non-augmented sentences only; rows where the
-    language's column is masked (-1) are left out. No threshold is involved, so this shows
+    language's column is masked (-1) are left out. No cut-off is involved, so this shows
     whether a model has learned the difference, not where its decision line sits.
     """
     index = {c: i for i, c in enumerate(classes)}
@@ -154,12 +130,11 @@ def by_content(texts: list[str], predicted: np.ndarray, actual: np.ndarray,
     return out
 
 
-def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str],
+def report(scores: np.ndarray, labels: np.ndarray, predicted: np.ndarray, classes: list[str],
            lengths: np.ndarray, sources: list[str], evaluation_cfg: dict,
            texts: list[str] | None = None) -> dict:
     """Full metric set described in docs/evaluation-policy.md."""
-    thresholds = np.asarray(thresholds, dtype=np.float32)
-    predicted = scores >= thresholds
+    predicted = np.asarray(predicted, dtype=bool)
     actual = labels == 1
     known = labels >= 0
     counts = actual.sum(1)
@@ -186,7 +161,6 @@ def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str
         fp = (predicted[:, j] & negatives).sum()
         fn = (~predicted[:, j] & actual[:, j]).sum()
         per_language[language] = {
-            "threshold": float(thresholds[j]),
             "detection_rate": _rate(predicted[long_rows, j].sum(), long_rows.sum()),
             "detection_support": int(long_rows.sum()),
             "short_text_detection_rate": _rate(predicted[short_rows, j].sum(), short_rows.sum()),
@@ -279,7 +253,7 @@ def report(scores: np.ndarray, labels: np.ndarray, thresholds, classes: list[str
     return {
         "rows": int(len(labels)),
         "single_language_rows": int(mono.sum()),
-        "macro_f1": macro_f1(scores, labels, thresholds),
+        "macro_f1": macro_f1(predicted, labels),
         "single_language_exact_match": _rate(exact[mono].sum(), mono.sum()),
         "minimum_detection_rate": min(detection) if detection else None,
         "maximum_false_positive_rate": max(v["false_positive_rate"] or 0.0 for v in per_language.values()),

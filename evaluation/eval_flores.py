@@ -76,7 +76,7 @@ def main():
         item = {"scope": "in" if expected else "out", "codes": FLORES_CODES[language],
                 "sentence_count": len(kept), "removed_as_in_corpus": len(texts) - len(kept), "sentences": {}}
         for route, model in models.items():
-            item["sentences"][route] = summarize(model.scores(kept), model.thresholds, model.classes, expected)
+            item["sentences"][route] = summarize(model.decide(model.scores(kept)), model.classes, expected)
         report["languages"][language] = item
         print(language, len(kept), flush=True)
 

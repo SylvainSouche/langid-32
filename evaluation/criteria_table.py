@@ -19,9 +19,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from langid32.common.decision import decide  # noqa: E402
 from langid32.common.metrics import check_targets, readiness, report  # noqa: E402
 from langid32.evaluation.identifiers import load_identifier  # noqa: E402
-from langid32.training.inference import LanguageIdentifier  # noqa: E402
+from langid32.training.inference import LanguageIdentifier, derived_other  # noqa: E402
 from langid32.common.settings import load_config  # noqa: E402
 from langid32.common.prepared import load_prepared  # noqa: E402
 from screen_models import sample  # noqa: E402
@@ -42,14 +43,14 @@ CRITERIA = [
 ]
 
 
-def evaluate(scores, labels, lengths, sources, thresholds, classes, cfg, drop=()):
+def evaluate(scores, labels, lengths, sources, named, classes, cfg, drop=()):
     keep_cols = [i for i, c in enumerate(classes) if c not in drop]
     sub_labels = labels[:, keep_cols]
     rows = np.flatnonzero(labels.sum(1) == sub_labels.sum(1))   # rows using only kept languages
     sub_classes = [classes[i] for i in keep_cols]
     sub_cfg = dict(cfg, confusion_pairs=[p for p in cfg.get("confusion_pairs", [])
                                          if p[0] not in drop and p[1] not in drop])
-    full = report(scores[rows][:, keep_cols], sub_labels[rows], np.asarray(thresholds)[keep_cols],
+    full = report(scores[rows][:, keep_cols], sub_labels[rows], named[rows][:, keep_cols],
                   sub_classes, lengths[rows], [sources[i] for i in rows], sub_cfg)
     checks = check_targets(full, cfg["targets"])
     groups = readiness(checks)["groups"]
@@ -144,41 +145,42 @@ def main():
     for key in args.checkpoints:
         if key.startswith("baseline:"):
             model = load_identifier(key, classes)
-            scores, thresholds, epoch = model.scores(rows.texts), model.thresholds, None
+            scores, derived, epoch = model.scores(rows.texts), None, None
             stored = None
         else:
             path = args.runs / f"{key}.pt"
             stamp = int(path.stat().st_mtime)
-            stored = cache / f"{key.replace('/', '_')}-{tag}-{stamp}.npz"
+            stored = cache / f"{key.replace('/', '_')}-{tag}-{stamp}-fixed.npz"
         if stored is None:
             pass
         elif stored.is_file():
             data = np.load(stored)
-            scores, thresholds, epoch = data["scores"], data["thresholds"], int(data["epoch"])
+            scores, derived, epoch = data["scores"], int(data["derived"]), int(data["epoch"])
         else:
             model = LanguageIdentifier(path, device=args.device)
-            scores, thresholds, epoch = model.scores(rows.texts), model.thresholds, model.epoch
-            np.savez_compressed(stored, scores=scores, thresholds=thresholds, epoch=epoch)
-        full, checks, score = evaluate(scores, labels, lengths, rows.sources, thresholds, classes, cfg)
+            scores, derived, epoch = model.scores(rows.texts), derived_other(model.hyper), model.epoch
+            np.savez_compressed(stored, scores=scores, derived=-1 if derived is None else derived, epoch=epoch)
+        named = decide(scores, derived if derived is not None and derived >= 0 else None)
+        full, checks, score = evaluate(scores, labels, lengths, rows.sources, named, classes, cfg)
         steps, dropped = [], []
         for _ in range(args.drop):
             best = None
             for language in classes:
                 if language in dropped:
                     continue
-                _, c, s = evaluate(scores, labels, lengths, rows.sources, thresholds, classes, cfg,
+                _, c, s = evaluate(scores, labels, lengths, rows.sources, named, classes, cfg,
                                    dropped + [language])
                 if best is None or s > best[1]:
                     best = (language, s)
             dropped.append(best[0])
-            sub, sub_checks, sub_score = evaluate(scores, labels, lengths, rows.sources, thresholds,
+            sub, sub_checks, sub_score = evaluate(scores, labels, lengths, rows.sources, named,
                                                   classes, cfg, dropped)
             steps.append({"dropped": list(dropped), "readiness": sub_score,
                           "criteria": values(sub, cfg["targets"])})
             print(f"{key}: without {'+'.join(dropped)} readiness {sub_score:.1f}", flush=True)
         for subset in args.subsets:
             group = subset.split("+")
-            sub, _, sub_score = evaluate(scores, labels, lengths, rows.sources, thresholds, classes, cfg, group)
+            sub, _, sub_score = evaluate(scores, labels, lengths, rows.sources, named, classes, cfg, group)
             steps.append({"dropped": group, "readiness": sub_score, "fixed": True,
                           "criteria": values(sub, cfg["targets"])})
         result["models"][key] = {"epoch": epoch, "readiness": score,

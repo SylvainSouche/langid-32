@@ -160,7 +160,7 @@ def test_out_of_scope_adds_other_column_masks_and_held_out_languages(tmp_path):
 def test_masked_loss_and_metrics_ignore_minus_one():
     import numpy as np
     import torch
-    from langid32.common.metrics import macro_f1, report, tune_thresholds
+    from langid32.common.metrics import macro_f1, report
     from langid32.training.train import masked_bce
 
     logits = torch.tensor([[5.0, -5.0], [5.0, 5.0]])
@@ -169,10 +169,9 @@ def test_masked_loss_and_metrics_ignore_minus_one():
     assert masked_bce(logits, target) < 0.01 and masked_bce(logits, target) >= clean / 2
     scores = np.array([[0.9, 0.95], [0.9, 0.1], [0.1, 0.9]], dtype=np.float32)
     labels = np.array([[1, -1], [1, 0], [0, 1]], dtype=np.int8)
-    thresholds = tune_thresholds(scores, labels, 0.0, 0.05, 0.95)
-    assert thresholds[1] < 0.9          # the masked 0.95 is not a negative example
-    assert macro_f1(scores, labels, thresholds) == 1.0
-    result = report(scores, labels, thresholds, ["a", "b"], np.array([60, 60, 60]),
+    named = scores >= 0.5                # the masked 0.95 is not a false alarm
+    assert macro_f1(named, labels) == 1.0
+    result = report(scores, labels, named, ["a", "b"], np.array([60, 60, 60]),
                     ["s", "s", "s"], {"targets": {}})
     assert result["per_language"]["b"]["false_positive_rate"] == 0.0
     assert result["single_language_exact_match"] == 1.0

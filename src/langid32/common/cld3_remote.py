@@ -41,8 +41,8 @@ def cld3_pairs(model, text: str) -> list[tuple[str, float]]:
     CLD3 splits a text into spans of one language and returns up to TOP_N languages with the
     share of bytes they cover ("proportion") and the classifier's probability. A language's
     value is probability x proportion: one confident language gives about 1.0, a mix gives
-    roughly its shares, and an unsure answer stays low, so per-language thresholds can be
-    tuned as for the other tools.
+    roughly its shares, and an unsure answer stays low, so the fixed
+    decision rule reads it like the other tools.
     """
     try:
         results = model.FindTopNMostFreqLangs(text, TOP_N)

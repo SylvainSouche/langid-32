@@ -41,12 +41,12 @@ training to measure generalisation; since round 4 no neighbour is, because a nei
 evaluation counts as a false positive must be trained. OpenLID-v3's "not a language" class [Fedorova2026] is the closest
 precedent; the large identifiers instead give each neighbour its own label.
 
-**Thresholds.** After training, each language gets its own threshold: the lowest score
-whose false positive rate on validation is at most 0.1% (between 0.05 and 0.95). This
-converts the false-positive target into a decision rule instead of using 0.5 everywhere.
+**Decision rule.** A language is named when its score is at least 0.5 and at least 0.2 above every
+language left out, for every language and model ([policy](../evaluation-policy.md), section 4).
+Up to round 14 each language had its own cut-off, tuned on validation.
 
-**Selection and stopping.** AdamW; the checkpoint with the best validation macro-F1 at tuned
-thresholds is kept; training stops after 3 epochs without a gain of 0.001. The test split
+**Selection and stopping.** AdamW; the checkpoint with the best validation macro-F1
+is kept; training stops after 3 epochs without a gain of 0.001. The test split
 is scored once, after training.
 
 ## A1 — hashed character n-grams, linear model
@@ -127,7 +127,7 @@ larger.
 
 ## What will be published for each model
 
-- The weights (`safetensors`), the class list, the per-language thresholds and the
+- The weights (`safetensors`), the class list and the
   feature settings (n-gram range, buckets, hash key).
 - A model card: intended use, the 34 languages and `other`, the full test report, the
   targets met and missed, the comparison table, and the known weak points (nb/nn, short

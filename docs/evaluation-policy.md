@@ -24,9 +24,8 @@ apart reliably in writing from an in-scope language (Scots vs English, written C
 vs English), that in-scope column is neither trained nor counted for those rows. Bosnian
 and Latin-script Serbian are *not* masked: `hr` means standard Croatian, so they are "other".
 
-A language counts as **detected** when its score reaches that language's threshold.
-Thresholds are tuned per language on the validation split only (section 4), stored
-in the checkpoint, and frozen before the test split is read.
+A language counts as **detected** when the fixed decision rule of section 4 names it. The rule
+is the same for every language and every model, and nothing in it is tuned.
 
 ## 2. Acceptance criteria (frozen in-corpus test split)
 
@@ -54,7 +53,7 @@ close pair (`confusion_pairs`, both ways) and every in-scope language against it
 out-of-scope neighbours (`separation_out_of_scope`: hr against Bosnian and Serbian, bg
 against Macedonian, es against Asturian, zh against Cantonese and Wu…), the report gives the
 rank AUC of the language's score: the chance that one of its sentences outranks one of the
-neighbour's. 1.0 is a clean separation, 0.5 a coin toss. Every threshold sits inside the
+neighbour's. 1.0 is a clean separation, 0.5 a coin toss. Any cut-off sits inside the
 overlap this measures, so a low value means the model has not learned the difference,
 whatever its detection and false-positive rates say. Round 2: hr against Bosnian/Serbian
 0.92 for every model, against 0.99+ for hr against Slovene.
@@ -91,7 +90,7 @@ acceptance in this first round.
 - **Batches and learning rate**: A1 and A2 use batches of 256 and halve the learning
   rate when the validation score stops improving. B uses batches of 128, a linear
   warm-up, then a cosine decay.
-- **When to stop**: after each epoch the thresholds are re-tuned on validation and the
+- **When to stop**: after each epoch validation is read by the fixed rule (section 4) and the
   macro-F1 (F1 per language, averaged) is computed. Training stops when it has not
   improved by at least 0.001 for 3 epochs, or at the route's epoch limit (A1: 20,
   A2 and B: 30). The checkpoint with the best validation macro-F1 is kept.
@@ -99,11 +98,25 @@ acceptance in this first round.
   training sentences) shows whether more than 30,000 sentences per language would still
   help. If the score is still rising at 100%, more data is worth acquiring.
 
-## 4. Threshold tuning
+## 4. Decision rule
 
-For each language L, the threshold is the lowest score at which the false positive rate
-on validation inputs without L stays ≤ 0.1%, bounded to [0.05, 0.95]. The lowest such
-threshold gives the best detection rate allowed by the false-positive budget.
+A language is named when its score is **at least 0.5** and **at least 0.2 above every language
+left out**. So 52% Bokmål against 48% Nynorsk is a coin toss and names neither, while a mix in
+which both reach 0.9 names both. `other` follows the same rule; where a model has no output of
+its own for it (`other` = 1 − the highest score), it does not compete with the languages. A
+cluster (nb|nn, hr|bos|srp) is reported by its name when its presence reaches 0.5 and none of its
+members is named. The code is `src/langid32/common/decision.py`.
+
+The two values were chosen in advance, for every language, model and outside tool, and are never
+adjusted to a result. The 0.1% false-positive figure of section 2 is therefore a **target the
+model is measured against**, not something the decision rule is built to reach.
+
+Up to round 14, each language had its own cut-off, the lowest score giving at most 0.1% false
+positives on validation, and Croatian had one more against Bosnian and Serbian. That built the
+0.1% into the decision instead of measuring it. Those cut-offs were dropped on 2026-12-16;
+older checkpoints still contain them and they are ignored. Figures published before that date
+were read with them, including the best-tool values behind `config/targets-per-language.json`,
+which are unchanged.
 
 ## 5. Out-of-corpus tests
 
@@ -152,8 +165,8 @@ local copies of widely used tools (`src/langid32/baselines.py`):
 Each tool's labels are mapped onto our columns (summing a tool's variants of one language,
 e.g. Norwegian `no`/`nob` → nb, Arabic varieties → ar); every other language it can name goes
 to `other`. Each tool is scored twice: **top-1**, its single best label as normally used, and
-**tuned**, its full probability vector with per-language thresholds tuned on our validation
-split by the same rule as our models, which lets it report several languages for a mix.
+**fixed rule**, its full probability vector read by the rule of section 4, as for our models,
+which lets it report several languages for a mix.
 
 Caveats: these tools were trained on other data and label sets. FLORES+ is the standard
 benchmark several of them were developed against, so their FLORES+ figures may be
@@ -171,7 +184,6 @@ CLD2, is added. `evaluation/speed_probe.py` (tools through Python) and `tools/be
 time the same texts on several machines; `evaluation/time_models.py` does the same for our
 checkpoints on CPU.
 
-    .venv/bin/python evaluation/tune_baseline_thresholds.py
     .venv/bin/python evaluation/evaluate_model.py --checkpoint baseline:glotlid-v4 --data runs/training-data --output runs/baselines/glotlid-v4/test-report
     .venv/bin/python evaluation/compare_models.py --reports runs/*/test-report.json runs/baselines/*/test-report.json --output runs/compare/comparison.md
 

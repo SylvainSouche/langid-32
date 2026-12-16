@@ -188,11 +188,10 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
             assert release["training"]["routes"][variant][key] == release["training"]["routes"]["b"][key]
     assert release["training"]["stopping"] == {"metric": "validation_loss", "patience": 3, "min_delta": 0.001, "loss_min_relative_delta": 0.002}
     assert release["training"]["mixing"] == {"fresh_each_epoch": True, "epoch_share": 0.30}
-    assert release["training"]["thresholds"]["target_false_positive_rate"] == 0.001
+    assert "thresholds" not in release["training"]     # the decision rule is fixed
     assert release["training"]["max_train_sentences_per_language"] == 0
     assert release["evaluation"]["targets"]["detection_rate_min"] == 0.99
     assert release["evaluation"]["targets"]["false_positive_rate_max"] == 0.001
-    assert release["training"]["prediction_threshold"] == 0.5
     assert release["training"]["max_bytes"] == 512
     assert release["training"]["multilingual_builder"]["max_sentence_utf8_bytes"] == 80
     assert release["training"]["multilingual_builder"]["language_count_shares"] == {

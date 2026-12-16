@@ -398,8 +398,6 @@ torch_version = "2.6.0"
 seed = 42
 max_bytes = 512
 device = "auto"
-# Threshold used before per-language thresholds are tuned on validation.
-prediction_threshold = 0.5
 # 0 keeps every training sentence; a positive value caps training sentences per language
 # (debug runs and learning curves). Validation and test are never capped.
 max_train_sentences_per_language = 0
@@ -407,9 +405,9 @@ max_train_sentences_per_language = 0
 [training.stopping]
 # Stop when the watched validation measure has not improved for `patience` epochs, or at the
 # route's max_epochs. The best checkpoint (by that measure) is kept.
-#   metric = "validation_loss": masked binary cross-entropy on validation, threshold-free
+#   metric = "validation_loss": masked binary cross-entropy on validation
 #            (since round 5); an epoch improves when the loss falls by loss_min_relative_delta.
-#   metric = "macro_f1": macro-F1 at re-tuned thresholds (rounds 1-4); improves by min_delta.
+#   metric = "macro_f1": macro-F1 (rounds 1-4); improves by min_delta.
 metric = "validation_loss"
 patience = 3
 min_delta = 0.001
@@ -429,12 +427,6 @@ routes = ["a1", "a2"]
 epoch_share = 0.25
 min_characters = 10
 max_characters = 60
-
-[training.thresholds]
-# Per-language threshold: lowest score whose validation false positive rate is within target.
-target_false_positive_rate = 0.001
-minimum = 0.05
-maximum = 0.95
 
 [training.multilingual_builder]
 seed = 20261204

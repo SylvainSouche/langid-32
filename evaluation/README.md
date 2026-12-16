@@ -4,6 +4,9 @@ Scores our checkpoints and external tools on the same tests, with the same rules
 `evaluate_model.py` (test split and acceptance checks); the criteria are in the
 [evaluation policy](../docs/evaluation-policy.md). `native/` holds C++ speed benchmarks.
 
+Every model is read by one fixed rule (policy, section 4): a language is named when its score is at least
+0.5 and at least 0.2 above every language left out. Nothing is tuned.
+
 ## Benchmark against other models
 
 List a model in `config/benchmark/models.toml`, or a test in `config/benchmark/tests.toml`, and push.
@@ -52,7 +55,7 @@ Only missing or outdated results are computed. The tests read `runs/` and `eval-
 | `build_targets.py` | Per-language acceptance targets from the best existing tool on the same test split. |
 | `compare_models.py` | Side-by-side comparison of our models and baseline tools on the same tests and metrics. |
 | `criteria_table.py` | One row per acceptance criterion, one column per model, on the screening validation sample. |
-| `eval_confident.py` | Methodology check |
+| `eval_confident.py` | Retired: its comparison led to the fixed decision rule. |
 | `eval_external.py` | Score checkpoints and third-party tools on published external test sets. |
 | `eval_flores.py` | Out-of-corpus test on FLORES+ devtest |
 | `eval_wiki_pairs.py` | Paired Wikipedia test |
@@ -66,6 +69,6 @@ Only missing or outdated results are computed. The tests read `runs/` and `eval-
 | `speed_probe.py` | Raw single-thread throughput of language-identification tools on one fixed text sample. |
 | `summarize_runs.py` | Compare trained routes side by side from their training, test and out-of-corpus reports. |
 | `suspect_training_rows.py` | Training rows that a trained model confidently rejects |
-| `threshold_sweep.py` | How the false-positive budget trades against detection, for one trained checkpoint. |
+| `threshold_sweep.py` | Retired: nothing is tuned any more. |
 | `time_models.py` | CPU throughput of trained checkpoints, one thread, on a fixed text sample. |
-| `tune_baseline_thresholds.py` | Tune per-language thresholds for the baseline tools on our validation split. |
+| `tune_baseline_thresholds.py` | Retired: the tools are read by the fixed decision rule. |

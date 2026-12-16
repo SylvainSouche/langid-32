@@ -42,7 +42,7 @@ will be measured from the saved file rather than inferred from parameter count.
 - One ordered class list for every route.
 - Same source-document-level train/validation/test assignments.
 - Binary cross-entropy per class (independent sigmoid presence scores, not a softmax);
-  per-language thresholds and model selection on validation only.
+  one fixed decision rule, and model selection on validation only.
 - Report accuracy, macro-F1, per-class precision/recall/F1, confusion matrix,
   parameter count, checkpoint bytes, and CPU/device inference latency.
 - Keep the frozen test split out of training and hyperparameter selection.

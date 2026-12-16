@@ -117,9 +117,9 @@ def main():
                 "paragraph_count": len(paras), "sentences": {}, "paragraphs": {}}
         for route, model in models.items():
             if kept:
-                item["sentences"][route] = summarize(model.scores(kept), model.thresholds, model.classes, expected)
+                item["sentences"][route] = summarize(model.decide(model.scores(kept)), model.classes, expected)
             if paras:
-                item["paragraphs"][route] = summarize(model.scores(paras), model.thresholds, model.classes, expected)
+                item["paragraphs"][route] = summarize(model.decide(model.scores(paras)), model.classes, expected)
         report["languages"][language] = item
         print(language, item["sentence_count"], {r: s.get("detection_rate", s.get("rejection_rate"))
                                                  for r, s in item["sentences"].items()}, flush=True)

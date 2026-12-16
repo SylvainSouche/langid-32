@@ -1,6 +1,6 @@
 """Per-language progress during training, and per-language shares of the next epoch.
 
-A monitor slice is carved out of the training split (never validation, which sets thresholds
+A monitor slice is carved out of the training split (never validation, which picks the epoch
 and the stop rule; never test): `monitor_rows` clean single-language rows per in-scope language,
 plus as many rows of each out-of-scope language trained every epoch (bos_Latn, srp_Latn), so a
 cluster member's F1 counts the neighbours it must not claim. Fixed mixed texts are built from
@@ -74,7 +74,7 @@ def owners(labels: np.ndarray, ids: list[str], classes: list[str], other_col: in
     return out
 
 
-def per_language(scores: np.ndarray, labels: np.ndarray, thresholds: np.ndarray,
+def per_language(scores: np.ndarray, labels: np.ndarray, named: np.ndarray,
                  columns: list[int]) -> tuple[dict[int, float], dict[int, float]]:
     """F1 and mean binary cross-entropy of each column on rows where it is known."""
     f1, loss = {}, {}
@@ -82,7 +82,7 @@ def per_language(scores: np.ndarray, labels: np.ndarray, thresholds: np.ndarray,
     for c in columns:
         known = labels[:, c] >= 0
         truth = labels[known, c] == 1
-        predicted = scores[known, c] >= thresholds[c]
+        predicted = named[known, c]
         tp = int((truth & predicted).sum())
         denominator = 2 * tp + int((~truth & predicted).sum()) + int((truth & ~predicted).sum())
         f1[c] = 2 * tp / denominator if denominator else 1.0

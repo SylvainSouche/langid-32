@@ -8,7 +8,7 @@ The pages are written by evaluation/benchmark_report.py.
   plan      list the missing (model, test) pairs and the scoring jobs they need
   prepare   download the rows of the planned tests (gated ones are left to the jobs that use them)
   score     score one shard of one pair; only scores are written, never text
-  finish    merge the shards, tune thresholds, compute the metrics
+  finish    merge the shards, compute the metrics
   check     fail if a planned pair still has no up-to-date result
 """
 from __future__ import annotations
@@ -36,13 +36,13 @@ def main():
     step["plan"].add_argument("--tests", nargs="*", default=[], help="Only these tests")
     step["plan"].add_argument("--force", action="store_true", help="Compute again even if up to date")
     step["score"].add_argument("--model", required=True)
-    step["score"].add_argument("--unit", required=True, help="A test name, or calibration")
+    step["score"].add_argument("--unit", required=True, help="A test name")
     step["score"].add_argument("--shard", type=int, required=True)
     step["score"].add_argument("--shards", type=int, required=True)
     step["score"].add_argument("--out", type=Path, required=True, help="Folder")
     step["finish"].add_argument("--shards-dir", type=Path, required=True)
     args = parser.parse_args()
-    models, tests, calibration = registry = benchmark.load_registry()
+    models, tests = registry = benchmark.load_registry()
 
     if args.command == "plan":
         found = benchmark.plan(args.results, registry, args.models, args.tests, args.force)
@@ -67,7 +67,7 @@ def main():
             raise SystemExit(1)
     elif args.command == "score":
         import numpy as np
-        test = tests[calibration if args.unit == benchmark.CALIBRATION else args.unit]
+        test = tests[args.unit]
         names = benchmark.classes()
         rows = benchmark.read_rows(args.work, test, args.unit)
         identifier = benchmark.load_model(models[args.model], names, os.cpu_count())

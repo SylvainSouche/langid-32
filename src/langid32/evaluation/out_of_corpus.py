@@ -53,14 +53,13 @@ def sentences(paragraph: str, minimum_characters: int) -> list[str]:
     return [part for part in parts if len(part) >= minimum_characters]
 
 
-def summarize(scores: np.ndarray, thresholds: np.ndarray, classes: list[str],
+def summarize(detected: np.ndarray, classes: list[str],
               expected: str | None) -> dict:
     """Detection summary for texts in one language.
 
     ``expected`` is the in-scope label, or None for an out-of-scope language.
     """
-    detected = scores >= thresholds
-    n = int(len(scores))
+    n = int(len(detected))
     none = int((~detected.any(1)).sum())
     others = Counter()
     for row in detected:

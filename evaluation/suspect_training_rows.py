@@ -56,7 +56,7 @@ def main() -> None:
     found = pd.concat(suspects, ignore_index=True)
     for tool in args.tools:
         identifier = load_identifier(f"baseline:{tool}", classes)
-        predicted = identifier.scores(list(found.text)) >= identifier.thresholds
+        predicted = identifier.decide(identifier.scores(list(found.text)))
         found[tool] = [",".join(np.array(classes)[row]) for row in predicted]
     def verdict(row) -> str:
         said = [set(filter(None, row[t].split(","))) for t in args.tools]

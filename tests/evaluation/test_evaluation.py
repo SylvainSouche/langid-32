@@ -2,32 +2,12 @@ import random
 
 import numpy as np
 
-from langid32.common.metrics import accepted, check_targets, macro_f1, report, tune_thresholds
+from langid32.common.metrics import accepted, check_targets, macro_f1, report
 from langid32.training.mixing import is_mixable, make_mixtures, per_anchor_counts
 from langid32.evaluation.out_of_corpus import normalize, paragraphs, sentences, summarize
 from langid32.common.settings import load_config
 
 CLASSES = ["fr", "en", "nb", "nn"]
-
-
-def test_threshold_is_the_lowest_score_within_the_false_positive_budget():
-    # Language 0: negatives score 0.1..0.9; with a 10% budget one negative may pass.
-    negatives = np.linspace(0.1, 0.9, 10)
-    scores = np.concatenate([negatives, [0.95, 0.97]])[:, None]
-    labels = np.array([0] * 10 + [1, 1])[:, None]
-    threshold = tune_thresholds(scores, labels, target_fpr=0.1, minimum=0.05, maximum=0.99)[0]
-    assert np.isclose(sorted(negatives)[-2], threshold, atol=1e-6) or threshold > sorted(negatives)[-2]
-    assert threshold <= sorted(negatives)[-1]
-    false_positives = (negatives >= threshold).sum()
-    assert false_positives == 1
-
-
-def test_zero_budget_puts_threshold_just_above_every_negative():
-    scores = np.array([[0.2], [0.4], [0.6], [0.9]])
-    labels = np.array([[0], [0], [1], [1]])
-    threshold = tune_thresholds(scores, labels, 0.0, 0.05, 0.95)[0]
-    assert 0.4 < threshold <= 0.6
-    assert tune_thresholds(scores, labels, 0.0, 0.05, 0.3)[0] == np.float32(0.3)
 
 
 def _toy_report():
@@ -37,7 +17,7 @@ def _toy_report():
     lengths = np.array([60, 60, 60, 30, 120])
     cfg = load_config()["evaluation"]
     cfg = dict(cfg, confusion_pairs=[["nb", "nn"]])
-    return report(scores, labels, [0.5] * 4, CLASSES, lengths, ["a", "a", "b", "b", "mix"], cfg)
+    return report(scores, labels, scores >= 0.5, CLASSES, lengths, ["a", "a", "b", "b", "mix"], cfg)
 
 
 def test_report_counts_detections_false_positives_mixes_and_pairs():
@@ -52,7 +32,7 @@ def test_report_counts_detections_false_positives_mixes_and_pairs():
     assert result["confusion_pairs"]["nb/nn"]["nb_detected_as_nn"] == 1.0
     assert result["confusion_pairs"]["nb/nn"]["pair_accuracy"] == 0.5
     assert result["by_source"]["b"]["exact_match"] == 0.5
-    assert 0 < macro_f1(np.array([[.9, .1, .1, .1]]), np.array([[1, 0, 0, 0]]), 0.5) <= 1
+    assert 0 < macro_f1(np.array([[True, False, False, False]]), np.array([[1, 0, 0, 0]])) <= 1
 
 
 def test_targets_fail_on_the_toy_report():
@@ -83,9 +63,9 @@ def test_out_of_corpus_sentence_splitting_and_summary():
     assert len(sentences(paras[-1], 5)) == 2
     assert normalize("  Ａ  b ") == "a b"
     scores = np.array([[.9, .1, .1, .1], [.1, .1, .1, .1], [.9, .9, .1, .1]])
-    inside = summarize(scores, np.full(4, .5), CLASSES, "fr")
+    inside = summarize(scores >= .5, CLASSES, "fr")
     assert inside["detection_rate"] == 2 / 3 and inside["wrong_language_rate"] == 1 / 3
-    outside = summarize(scores, np.full(4, .5), CLASSES, None)
+    outside = summarize(scores >= .5, CLASSES, None)
     assert outside["rejection_rate"] == 1 / 3 and outside["detected_instead"]["fr"] == 2 / 3
 
 
@@ -160,17 +140,3 @@ def test_by_content_splits_digits_and_latin_words_for_non_latin_scripts():
     assert out["bg"]["digits_and_latin_words"] == {"rows": 1, "detection_rate": 0.0}
     assert out["bg"]["plain"]["detection_rate"] == 1.0
     assert set(out["en"]) == {"plain", "digits"} and "other" not in out
-
-
-def test_baseline_confident_mode_needs_confidence_and_margin():
-    from langid32.common.baselines import BaselineIdentifier
-    import numpy as np
-    reader = BaselineIdentifier("fasttext-lid176", ["hr", "sl", "other"], "top1")
-    top = np.array([[0, 0.9, 0.05],     # sure hr
-                    [0, 0.55, 0.40],    # hr but too close to the runner-up
-                    [1, 0.3, 0.1],      # sl but not confident enough
-                    [-2, 0.95, 0.02],   # sure out-of-scope label -> other
-                    [-1, 0.0, 0.0]], dtype=np.float32)
-    scores = reader.confident_scores(top, confidence=0.5, margin=0.3)
-    assert scores.tolist() == [[1, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 1], [0, 0, 0]]
-    assert reader.confident_scores(top, 0.0, 0.0)[1:3].tolist() == [[1, 0, 0], [0, 1, 0]]

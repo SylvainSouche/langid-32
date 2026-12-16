@@ -24,10 +24,6 @@
 #   scope             "in": our languages only, "out": other languages only, "both" (default)
 #   report_apart      optional: label prefixes left out of the averages and averaged apart
 #
-# [calibration] names the corpus test whose validation split sets the "tuned" thresholds.
-
-[calibration]
-test = "corpus-r4"
 
 [[test]]
 name = "corpus-r4"

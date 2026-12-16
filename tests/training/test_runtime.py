@@ -43,7 +43,7 @@ def _checkpoint(path: Path, route: str, bits: int = 0) -> Path:
         state, _ = QUANTIZE.quantize(state, "rows", bits, 0, 300 if bits < 8 else 0)
         quantized = {"bits": bits, "granularity": "rows", "group": 0, "small_limit": 300 if bits < 8 else 0}
     torch.save({"route": route, "classes": CLASSES, "hyper": hyper, "model_state": state,
-                "thresholds": [0.5] * len(CLASSES), "cluster_thresholds": [0.4, 0.6],
+                "thresholds": [0.99] * len(CLASSES), "cluster_thresholds": [0.9, 0.9],      # up to round 14: ignored
                 "lean_cutoffs": {"0": 0.3}, "quantized": quantized, "epoch": 1}, path)
     return path
 

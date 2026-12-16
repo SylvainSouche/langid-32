@@ -50,7 +50,7 @@ def test_each_training_route_completes_one_cpu_epoch_with_multilabel_targets(tmp
     assert report["target_type"] == "multi_label_language_presence_independent_sigmoid"
     assert 1 <= len(report["history"]) <= 2
     assert report["history"][0]["train_mixes"] > 0
-    assert set(report["thresholds"]) == set(languages)
+    assert "thresholds" not in report                  # nothing is tuned on validation
     assert result["best_epoch"] in (1, 2)
 
     from langid32.training.inference import LanguageIdentifier

@@ -21,8 +21,8 @@ devtest and the Wikipedia article ([landscape](landscape.md), [results](results.
 ## What the models output
 
 Each model gives an independent presence score per language (34 columns, plus a 35th,
-`other`, for any language outside the 34). A language is **detected** when its score reaches
-that language's threshold, tuned on validation so that false positives stay within budget.
+`other`, for any language outside the 34). A language is **detected** when its score is at
+least 0.5 and at least 0.2 above every language left out; nothing is tuned.
 Scores do not sum to 1: a French/English excerpt should detect both. Full definitions are in
 the [evaluation policy](../evaluation-policy.md).
 
@@ -58,8 +58,8 @@ value is an ambition, and the target actually applied to a language (or pair) is
 - false positives: **max(0.1%, best tool + noise)**
 
 "Best tool" is the best value any of eight tools reaches on that cell (GlotLID v4, OpenLID
-v3 and v2, NLLB-218, fastText lid.176, CLD2, langid.py, Lingua), each with thresholds tuned
-on our validation split by the same rule as our models. "Noise" is the 95% half-width of
+v3 and v2, NLLB-218, fastText lid.176, CLD2, langid.py, Lingua), each with cut-offs tuned
+on our validation split, as our models had until round 14. "Noise" is the 95% half-width of
 that value, so sampling noise alone never fails a model. The values are in
 `config/targets-per-language.json`, built by `evaluation/build_targets.py` from the frozen test
 split of round 2 (unchanged in round 3). Where the ambition is lower than the best tool, the
@@ -133,7 +133,7 @@ not an adjustment.
 | # | Target | May move to (band) | Why this criterion might need it |
 |---|---|---|---|
 | T1 | ≥ 99% | ≥ 98.5% | Sentences that are valid in two languages (short nb/nn/da sentences) |
-| T2 | ≤ 0.1% | ≤ 0.15% | The budget drives the thresholds; a tighter one costs detection |
+| T2 | ≤ 0.1% | ≤ 0.15% | Measured with the fixed decision rule; it describes the model |
 | T3 | ≥ 98% | ≥ 97.5% | Follows T1 and T2 |
 | T4 | ≥ 95% | ≥ 93% | Very short components in a mix |
 | T5 | ≥ 85% | ≥ 80% | Each extra component multiplies the chance of an extra false language |

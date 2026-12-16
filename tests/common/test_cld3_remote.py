@@ -28,7 +28,6 @@ def test_pairs_weight_probability_by_share():
 
 def test_record_then_table_gives_live_scores(tmp_path, monkeypatch):
     texts = ["hello | bonjour", "hei", "hei"]
-    monkeypatch.setattr(baselines, "THRESHOLDS", tmp_path / "none")
     monkeypatch.setattr(baselines, "CACHE", tmp_path / "cache")
 
     record = tmp_path / "texts.jsonl"

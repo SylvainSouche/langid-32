@@ -8,7 +8,7 @@ Sentences found in the training corpus are removed. Each sentence, and each whol
 scored by our checkpoints and by third-party tools; the report gives, per wiki, the share of
 texts each model labels hr, bs, sr, another language or nothing.
 
-Our models: a label is a score at or above the model's own threshold (several are possible);
+Our models: labels follow the fixed rule of langid32.common.decision (several are possible);
 "top" is the highest-scoring class. Third-party tools: their own top label, unmapped, so their
 bs/sr/sh answers stay visible (sh is lid.176's Serbo-Croatian).
 Wikipedia text is CC BY-SA 4.0; it is used here only as test data and never published.
@@ -28,6 +28,7 @@ import numpy as np
 from eval_wikipedia import api
 from langid32.evaluation.identifiers import load_identifier
 from langid32.common.baselines import BASELINES
+from langid32.common.decision import CONFIDENCE
 from langid32.evaluation.out_of_corpus import corpus_hashes, normalize, paragraphs, sentences, text_hash
 from langid32.common.settings import load_config
 
@@ -140,17 +141,16 @@ def our_labels(model, texts: list[str]) -> tuple[list[str], list[str], dict[str,
         scores, presence = model.scores_and_presence(texts)
     else:
         scores, presence = model.scores(texts), np.zeros((len(texts), 0))
-    limit = model.cluster_thresholds if clusters else 0.5
     classes = model.classes
     top = [classes[i] for i in scores.argmax(1)]
     detected = []
-    for row, present in zip(scores >= model.thresholds, presence >= limit):
+    for row, present in zip(model.decide(scores), presence >= CONFIDENCE):
         names = [classes[i] for i in np.flatnonzero(row)]
         for k, cluster in enumerate(clusters):
             if present[k] and not any(row[i] for i in cluster["public"]):
                 names.append(cluster["name"])
         detected.append("+".join(sorted(names)) if names else "none")
-    shares = {c["name"]: float((presence[:, k] >= limit[k]).mean()) for k, c in enumerate(clusters)}
+    shares = {c["name"]: float((presence[:, k] >= CONFIDENCE).mean()) for k, c in enumerate(clusters)}
     return top, detected, shares
 
 

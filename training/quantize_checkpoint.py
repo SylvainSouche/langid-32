@@ -4,9 +4,8 @@ as accuracy and size.
 
 Every 2-D weight is rounded to int8 with one scale per slice, then stored back as float
 (simulated quantization: the scores are those an int8 file would give once dequantized).
-Biases and other 1-D tensors stay FP32. Thresholds, cluster thresholds and hr lean cut-offs
-are re-tuned on validation, as in training, since a 0.1% false-positive threshold reacts to
-small score shifts. --granularity:
+Biases and other 1-D tensors stay FP32. Both versions are read by the fixed decision rule.
+--granularity:
   rows    one scale per row (A1: per language; A2: per n-gram slot / per output unit)
   buckets one scale per index of the tensor's larger dimension (A1: per n-gram slot)
 The saved checkpoint keeps FP32 tensors; "int8_bytes" is the size of an int8 file
@@ -20,11 +19,10 @@ from pathlib import Path
 
 import torch
 
-from langid32.training import clusters as clustering
+from langid32.common.decision import decide
 from langid32.common.metrics import macro_f1
-from langid32.training.inference import build_model, output_count, pick_device, predict_outputs
+from langid32.training.inference import build_model, derived_other, output_count, pick_device, predict_scores
 from langid32.common.prepared import load_prepared
-from langid32.training.train import tune_validation
 
 
 def quantize(state: dict, granularity: str, bits: int = 8, group: int = 0,
@@ -76,10 +74,7 @@ def main():
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     _, classes, splits = load_prepared(args.data)
     valid = splits["validation"]
-    hyper, config = checkpoint["hyper"], checkpoint.get("config") or {}
-    other = classes.index("other") if "other" in classes else -1
-    presence = clustering.presence_labels(valid.labels, valid.sources, hyper.get("clusters") or [], other)
-    allowance = float(hyper.get("lean_allowance", config.get("lean_allowance", 0.05)) or 0.05)
+    hyper = checkpoint["hyper"]
     device = pick_device(args.device)
     report = {"checkpoint": str(args.checkpoint), "granularity": args.granularity, "bits": args.bits,
               "group": args.group, "small_limit": args.small_limit}
@@ -92,15 +87,11 @@ def main():
         model = build_model(checkpoint["route"], hyper, output_count(hyper, len(classes)))
         model.load_state_dict(state)
         model.to(device)
-        raw = predict_outputs(model, valid.texts, checkpoint["route"], hyper, device)
-        scores, thresholds, cluster_thresholds, cuts = tune_validation(
-            raw, hyper, valid.labels, valid.sources, presence, float(config.get("target_fpr", 0.001)),
-            (float(config.get("threshold_min", 0.05)), float(config.get("threshold_max", 0.95))), allowance)
-        report[f"{name}_validation_macro_f1"] = macro_f1(scores, valid.labels, thresholds)
+        named = decide(predict_scores(model, valid.texts, checkpoint["route"], hyper, device), derived_other(hyper))
+        report[f"{name}_validation_macro_f1"] = macro_f1(named, valid.labels)
         print(json.dumps({name: report[f"{name}_validation_macro_f1"]}), flush=True)
     quantized = dict(checkpoint)
-    quantized.update({"model_state": state, "thresholds": thresholds.tolist(),
-                      "cluster_thresholds": cluster_thresholds, "lean_cutoffs": cuts,
+    quantized.update({"model_state": state,
                       "validation_macro_f1": report[f"{quantized_name}_validation_macro_f1"],
                       "quantized": {"bits": args.bits, "granularity": args.granularity, "group": args.group,
                                     "small_limit": args.small_limit}})

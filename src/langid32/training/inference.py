@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from langid32.common.decision import CONFIDENCE, decide
 from langid32.training import clusters as _clusters
 from langid32.training.features import byte_ids, char_ngram_ids, embedding_bag_batch, sparse_rows, word_feature_ids
 from langid32.training.models import BranchedByteTransformer, ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, WordByteTransformer
@@ -105,14 +106,14 @@ def output_count(hyper: dict, classes: int) -> int:
     return classes - 1 + len(hyper.get("oos_groups", [])) + extra
 
 
-def public_scores(raw: np.ndarray, hyper: dict, gates: dict | None = None) -> np.ndarray:
+def public_scores(raw: np.ndarray, hyper: dict) -> np.ndarray:
     """Reported scores (34 languages plus "other") from the model's own outputs.
 
     single: the outputs are the reported scores. none: other = 1 - the highest in-scope score.
     groups: other = the highest out-of-scope group score; the group outputs are dropped.
     With clusters, a member's score is the cluster's presence x the member's lean (see clusters).
     """
-    raw, _ = _clusters.split(raw, hyper, gates)
+    raw, _ = _clusters.split(raw, hyper)
     mode = hyper.get("oos_output", "single")
     if mode == "single" or raw.size == 0:
         return raw
@@ -123,10 +124,15 @@ def public_scores(raw: np.ndarray, hyper: dict, gates: dict | None = None) -> np
     return np.insert(in_scope, other_index, other, axis=1).astype(np.float32)
 
 
+def derived_other(hyper: dict) -> int | None:
+    """Column of "other" when it is 1 - the highest language score, else None (see decision.decide)."""
+    return int(hyper["other_index"]) if hyper.get("oos_output", "single") == "none" else None
+
+
 def predict_scores(model: torch.nn.Module, texts: list[str], route: str, hyper: dict,
-                   device: torch.device, batch_size: int = 512, gates: dict | None = None) -> np.ndarray:
+                   device: torch.device, batch_size: int = 512) -> np.ndarray:
     """Independent per-language presence probabilities, shape (len(texts), classes)."""
-    return public_scores(predict_outputs(model, texts, route, hyper, device, batch_size), hyper, gates)
+    return public_scores(predict_outputs(model, texts, route, hyper, device, batch_size), hyper)
 
 
 @torch.no_grad()
@@ -166,38 +172,35 @@ def release_cache(device: torch.device) -> None:
 
 
 class LanguageIdentifier:
-    """A trained checkpoint with its classes and frozen per-language thresholds."""
+    """A trained checkpoint and its classes. Languages are named by the fixed rule of
+    langid32.common.decision; cut-offs stored in checkpoints up to round 14 are ignored."""
 
     def __init__(self, path: str | Path, device: str | None = None):
         checkpoint = torch.load(Path(path), map_location="cpu", weights_only=False)
         self.route = checkpoint["route"]
         self.classes = list(checkpoint["classes"])
         self.hyper = dict(checkpoint["hyper"])
-        self.thresholds = np.asarray(checkpoint["thresholds"], dtype=np.float32)
         self.device = pick_device(device)
         self.model = build_model(self.route, self.hyper, output_count(self.hyper, len(self.classes)))
         self.model.load_state_dict(checkpoint["model_state"])
         self.model.to(self.device)
         self.epoch = checkpoint.get("epoch")
-        tuned = checkpoint.get("cluster_thresholds") or []
-        self.cluster_thresholds = np.asarray(
-            tuned if len(tuned) == len(self.clusters) else
-            [float(self.hyper.get("cluster_threshold", 0.5))] * len(self.clusters), dtype=np.float32)
-        # Lean cut-offs (see clusters.lean_cutoffs); their members' thresholds are the cut-offs.
-        self.gates = {"cluster_thresholds": self.cluster_thresholds.tolist(),
-                      "lean_cutoffs": dict(checkpoint.get("lean_cutoffs") or {})}
 
     @property
     def clusters(self) -> list[dict]:
         return list(self.hyper.get("clusters") or [])
 
     def scores(self, texts: list[str], batch_size: int = 512) -> np.ndarray:
-        return predict_scores(self.model, texts, self.route, self.hyper, self.device, batch_size, self.gates)
+        return predict_scores(self.model, texts, self.route, self.hyper, self.device, batch_size)
 
     def scores_and_presence(self, texts: list[str], batch_size: int = 512) -> tuple[np.ndarray, np.ndarray]:
         """Reported scores and, per cluster, its presence probability (shape texts x clusters)."""
         raw = predict_outputs(self.model, texts, self.route, self.hyper, self.device, batch_size)
-        return public_scores(raw, self.hyper, self.gates), _clusters.split(raw, self.hyper)[1]
+        return public_scores(raw, self.hyper), _clusters.split(raw, self.hyper)[1]
+
+    def decide(self, scores: np.ndarray) -> np.ndarray:
+        """Named languages (booleans) from this model's scores."""
+        return decide(scores, derived_other(self.hyper))
 
     def detect(self, texts: list[str]) -> list[dict[str, float]]:
         """Detected languages with their scores, for each text.
@@ -207,10 +210,10 @@ class LanguageIdentifier:
         """
         scores, presence = self.scores_and_presence(texts)
         result = []
-        for row, present in zip(scores, presence):
-            found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(row >= self.thresholds)}
+        for row, named, present in zip(scores, self.decide(scores), presence):
+            found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(named)}
             for k, cluster in enumerate(self.clusters):
-                if present[k] >= self.cluster_thresholds[k] and not any(self.classes[i] in found for i in cluster["public"]):
+                if present[k] >= CONFIDENCE and not any(self.classes[i] in found for i in cluster["public"]):
                     found[cluster["name"]] = float(present[k])
             result.append(found)
         return result

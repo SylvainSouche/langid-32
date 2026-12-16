@@ -5,11 +5,11 @@ of both entries, so a pair whose result carries the same fingerprint is not comp
 
 Rows: a model is judged on its own languages. In scope, it sees the rows whose languages it all
 knows. Out of scope, it sees texts in languages outside our 34 and should name none of its own.
-Decisions are read in three ways:
+Decisions are read in two ways, the same for every model:
+  fixed  the rule of langid32.common.decision: a score of at least 0.5, and at least 0.2 above every
+         language left out, so a mix can get several languages and a doubtful text none
   top1   the single best label
-  tuned  per-language thresholds tuned on the calibration rows by our rule (the lowest threshold
-         with at most 0.1% false positives), so a mix can get several languages
-  own    our models only: the thresholds they ship with
+Nothing is tuned on any data, so a rate of false alarms is a property of the model.
 """
 from __future__ import annotations
 
@@ -27,15 +27,14 @@ from pathlib import Path
 import numpy as np
 
 from langid32.common.baselines import class_for
+from langid32.common.decision import decide
 from langid32.common.downloads import allowed, hub_file, url_file
-from langid32.common.metrics import tune_thresholds
 from langid32.common.prepared import Rows, load_prepared
 from langid32.common.settings import REPO_ROOT, load_config
 
 REGISTRY = REPO_ROOT / "config" / "benchmark"
 OTHER = "other"
-SCORING_VERSION = 1             # raise it when a change here must recompute every result
-CALIBRATION = "calibration"     # name of the scoring unit that sets a model's thresholds
+SCORING_VERSION = 2             # raise it when a change here must recompute every result
 AUGMENTED = ("names_only", "names_injected", "diacritics_stripped")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 REVISION = re.compile(r"[0-9a-f]{40}")
@@ -56,7 +55,7 @@ def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[
     found = {}
     for entry in tomllib.loads(path.read_text(encoding="utf-8")).get(table, []):
         name = str(entry.get("name", ""))
-        if not NAME.fullmatch(name) or name == CALIBRATION:
+        if not NAME.fullmatch(name):
             raise ValueError(f"{path.name}: {name!r} is not a valid name (lower case, digits, dashes)")
         if name in found:
             raise ValueError(f"{path.name}: {name} is listed twice")
@@ -73,8 +72,8 @@ def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[
     return found
 
 
-def load_registry(directory: Path = REGISTRY) -> tuple[dict, dict, str]:
-    """(models, tests, name of the calibration test)."""
+def load_registry(directory: Path = REGISTRY) -> tuple[dict, dict]:
+    """(models, tests)."""
     models = _entries(directory / "models.toml", "model", MODEL_KEYS, {"transformer": ("output",), "ours": ("file",), "fasttext": ("file", "scheme")})
     tests = _entries(directory / "tests.toml", "test", TEST_KEYS,
                      {"corpus": ("sha256",), "table": ("files", "text", "label", "scheme")})
@@ -84,10 +83,7 @@ def load_registry(directory: Path = REGISTRY) -> tuple[dict, dict, str]:
     for name, test in tests.items():
         if test.get("scheme", "iso3") not in ("iso1", "iso3") or test.get("scope", "both") not in ("in", "out", "both"):
             raise ValueError(f"tests.toml: {name}: unknown scheme or scope")
-    calibration = tomllib.loads((directory / "tests.toml").read_text(encoding="utf-8"))["calibration"]["test"]
-    if tests.get(calibration, {}).get("kind") != "corpus":
-        raise ValueError("tests.toml: [calibration] must name a corpus test")
-    return models, tests, calibration
+    return models, tests
 
 
 def digest(*parts) -> str:
@@ -96,10 +92,8 @@ def digest(*parts) -> str:
     return hashlib.sha256(json.dumps([SCORING_VERSION, *kept], sort_keys=True).encode()).hexdigest()[:16]
 
 
-def fingerprints(model: dict, test: dict, calibration: dict) -> tuple[str, str]:
-    """(result fingerprint, thresholds fingerprint)."""
-    thresholds = digest(model, calibration, CALIBRATION)
-    return digest(model, test, thresholds), thresholds
+def fingerprint(model: dict, test: dict) -> str:
+    return digest(model, test)
 
 
 def shards_of(model: dict, test: dict) -> int:
@@ -113,7 +107,7 @@ def saved_fingerprint(path: Path) -> str | None:
 
 def plan(results: Path, registry=None, only_models=(), only_tests=(), force: bool = False) -> dict:
     """The missing work: {units: [(model, test)], jobs: [matrix entries], deferred: [...]}."""
-    models, tests, calibration = registry or load_registry()
+    models, tests = registry or load_registry()
     for wanted, known in ((only_models, models), (only_tests, tests)):
         unknown = sorted(set(wanted) - set(known))
         if unknown:
@@ -125,25 +119,15 @@ def plan(results: Path, registry=None, only_models=(), only_tests=(), force: boo
         for t, test in tests.items():
             if only_tests and t not in only_tests:
                 continue
-            result, thresholds = fingerprints(model, test, tests[calibration])
-            if not force and saved_fingerprint(results / "results" / t / f"{m}.json") == result:
+            if not force and saved_fingerprint(results / "results" / t / f"{m}.json") == fingerprint(model, test):
                 continue
-            new = [(m, t)]
-            # Our own models ship their thresholds: nothing to tune.
-            if (model["kind"] != "ours" and (m, CALIBRATION) not in units
-                    and saved_fingerprint(results / "thresholds" / f"{m}.json") != thresholds):
-                new.insert(0, (m, CALIBRATION))
-            added = []
-            for _, unit in new:
-                source = calibration if unit == CALIBRATION else unit
-                shards = shards_of(model, tests[source])
-                added += [{"model": m, "unit": unit, "test": source, "shard": i, "shards": shards,
-                           "gated": bool(tests[source].get("gated"))}
-                          for i in range(shards)]
+            shards = shards_of(model, test)
+            added = [{"model": m, "unit": t, "test": t, "shard": i, "shards": shards, "gated": bool(test.get("gated"))}
+                     for i in range(shards)]
             if len(jobs) + len(added) > MAX_JOBS:
                 deferred.append((m, t))
                 continue
-            units += new
+            units.append((m, t))
             jobs += added
     return {"units": units, "jobs": jobs, "deferred": deferred}
 
@@ -250,7 +234,7 @@ def prepare(test: dict, work: Path) -> Path:
         _, names, prepared = load_prepared(snapshot / "prepared")
         if names != classes():
             raise SystemExit("The corpus has another language order than config/langid32.toml")
-        splits = {"test": prepared["test"], CALIBRATION: prepared["validation"]}
+        splits = {"test": prepared["test"]}
     else:
         listed = HfApi().list_repo_files(test["repo"], repo_type="dataset", revision=test["revision"])
         wanted = [f for f in listed if any(fnmatch.fnmatch(f, p) for p in test["files"])]
@@ -276,7 +260,7 @@ def prepare(test: dict, work: Path) -> Path:
 
 def read_rows(work: Path, test: dict, unit: str) -> Rows:
     import pyarrow.parquet as pq
-    table = pq.read_table(prepare(test, work) / f"{CALIBRATION if unit == CALIBRATION else 'test'}.parquet")
+    table = pq.read_table(prepare(test, work) / "test.parquet")
     labels = np.asarray(table.column("labels").combine_chunks().flatten(), np.int8).reshape(table.num_rows, -1)
     return Rows(table.column("text").to_pylist(), labels, table.column("id").to_pylist(), table.column("source").to_pylist())
 
@@ -306,7 +290,7 @@ def model_class(label: str, model: dict, names: list[str]) -> str | None:
 
 class Transformer:
     """A Hugging Face classifier. Remote code is never run."""
-    own_thresholds = None
+    derived_other = None                          # its "other" adds up real labels
 
     def __init__(self, model: dict, names: list[str], threads: int = 0):
         import torch
@@ -361,7 +345,7 @@ class Ours:
         if self.model.classes != names:
             raise SystemExit("The model has another language order than config/langid32.toml")
         self.languages = [c for c in names if c != OTHER]
-        self.own_thresholds = self.model.thresholds
+        self.derived_other = self.model.derived_other
         self.other = names.index(OTHER)
 
     def __call__(self, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
@@ -372,7 +356,7 @@ class Ours:
 
 class FastText:
     """A fastText identifier such as GlotLID. Its labels in one of our classes are added up."""
-    own_thresholds = None
+    derived_other = None                          # its "other" adds up real labels
     LABELS = 20                                   # best labels read per text
 
     def __init__(self, model: dict, names: list[str], threads: int = 0):
@@ -414,9 +398,9 @@ def score_shard(identifier, rows: Rows, names: list[str], kind: str, shard: int,
         scores[start:start + len(part)], top[start:start + len(part)] = identifier([rows.texts[i] for i in part])
         if start // batch % 50 == 0:
             print(f"{start + len(part)}/{len(order)}", flush=True)
-    own = identifier.own_thresholds
+    derived = identifier.derived_other
     return {"index": order, "scores": scores, "top": top, "languages": np.array(identifier.languages),
-            "rows_sha256": np.array(rows_digest(rows)), "own": np.array([] if own is None else own, np.float32)}
+            "rows_sha256": np.array(rows_digest(rows)), "derived_other": np.array(-1 if derived is None else derived)}
 
 
 # --- metrics ------------------------------------------------------------------------------
@@ -457,7 +441,8 @@ def merge_shards(paths: list[Path], shards: int) -> dict:
         raise ValueError("the shards were scored on different rows")
     index = np.concatenate([p["index"] for p in parts])
     order = np.argsort(index)
-    return {"index": index[order], "languages": [str(c) for c in parts[0]["languages"]], "own": parts[0]["own"],
+    return {"index": index[order], "languages": [str(c) for c in parts[0]["languages"]],
+            "derived_other": int(parts[0]["derived_other"]),
             "rows_sha256": str(parts[0]["rows_sha256"]),
             "scores": np.concatenate([p["scores"] for p in parts])[order].astype(np.float32),
             "top": np.concatenate([p["top"] for p in parts])[order]}
@@ -473,17 +458,7 @@ def check_cover(merged: dict, rows: Rows, names: list[str], kind: str) -> tuple[
     return np.searchsorted(merged["index"], inside), np.searchsorted(merged["index"], outside)
 
 
-def tune(merged: dict, rows: Rows, names: list[str]) -> dict[str, float]:
-    """Thresholds per language from the calibration rows."""
-    check_cover(merged, rows, names, "corpus")
-    bounds = load_config()["training"]["thresholds"]
-    columns = [names.index(c) for c in merged["languages"]]
-    values = tune_thresholds(merged["scores"][:, columns], rows.labels[merged["index"]][:, columns],
-                             float(bounds["target_false_positive_rate"]), float(bounds["minimum"]), float(bounds["maximum"]))
-    return {c: float(v) for c, v in zip(merged["languages"], values)}
-
-
-def evaluate(merged: dict, rows: Rows, names: list[str], test: dict, thresholds: dict[str, float] | None,
+def evaluate(merged: dict, rows: Rows, names: list[str], test: dict,
              others: dict[str, list[str]] | None = None) -> dict:
     """In-scope and out-of-scope metrics of one model on one test, per decision mode.
 
@@ -492,15 +467,11 @@ def evaluate(merged: dict, rows: Rows, names: list[str], test: dict, thresholds:
     inside, outside = check_cover(merged, rows, names, test["kind"])
     every = rows.labels[merged["index"]] == 1
     sources = np.asarray(rows.sources, dtype=object)[merged["index"]].astype(str)
+    named = decide(merged["scores"], merged["derived_other"] if merged["derived_other"] >= 0 else None)
 
     def read(languages: list[str], inside: np.ndarray) -> dict:
         columns = np.array([names.index(c) for c in languages])
-        decisions = {"top1": merged["top"][:, None] == columns[None, :]}
-        if len(merged["own"]):
-            decisions["own"] = merged["scores"][:, columns] >= merged["own"][columns]
-        if thresholds is not None:
-            cut = np.array([thresholds[c] for c in languages], np.float32)
-            decisions["tuned"] = merged["scores"][:, columns] >= cut
+        decisions = {"fixed": named[:, columns], "top1": merged["top"][:, None] == columns[None, :]}
         modes = {}
         for mode, predicted in decisions.items():
             entry = modes[mode] = {}
@@ -531,12 +502,11 @@ def saved_languages(results: Path, models: dict) -> dict[str, list[str]]:
 
 
 def finish(units: list, shards_dir: Path, work: Path, results: Path, registry=None) -> list[str]:
-    """Turn the scored shards into thresholds and results; returns the units that failed."""
-    models, tests, calibration = registry or load_registry()
+    """Turn the scored shards into results; returns the units that failed."""
+    models, tests = registry or load_registry()
     names, failed = classes(), []
-    # Thresholds first, then one test at a time so its rows are read once.
-    for unit in sorted({u for _, u in units}, key=lambda u: (u != CALIBRATION, u)):
-        test = tests[calibration if unit == CALIBRATION else unit]
+    for unit in sorted({u for _, u in units}):                       # one test at a time: its rows are read once
+        test = tests[unit]
         try:
             rows = read_rows(work, test, unit)
         except (Exception, SystemExit) as error:
@@ -545,23 +515,13 @@ def finish(units: list, shards_dir: Path, work: Path, results: Path, registry=No
             continue
         # Our models last: they are also read on the languages of the others.
         for m in sorted([m for m, u in units if u == unit], key=lambda m: models[m]["kind"] == "ours"):
-            result, thresholds = fingerprints(models[m], test, tests[calibration])
-            saved = results / "thresholds" / f"{m}.json"
             try:
                 merged = merge_shards(list(shards_dir.glob(f"{m}--{unit}--*.npz")), shards_of(models[m], test))
-                if unit == CALIBRATION:
-                    out, value = saved, {"fingerprint": thresholds, "thresholds": tune(merged, rows, names)}
-                else:
-                    cut = None
-                    if models[m]["kind"] != "ours":
-                        if saved_fingerprint(saved) != thresholds:
-                            raise ValueError("its thresholds are missing")
-                        cut = json.loads(saved.read_text())["thresholds"]
-                    out = results / "results" / unit / f"{m}.json"
-                    value = {"fingerprint": result, "model": m, "test": unit,
-                             "model_revision": models[m].get("revision") or models[m]["sha256"], "test_revision": test["revision"],
-                             **evaluate(merged, rows, names, test, cut,
-                                        saved_languages(results, models) if models[m]["kind"] == "ours" else None)}
+                out = results / "results" / unit / f"{m}.json"
+                value = {"fingerprint": fingerprint(models[m], test), "model": m, "test": unit,
+                         "model_revision": models[m].get("revision") or models[m]["sha256"], "test_revision": test["revision"],
+                         **evaluate(merged, rows, names, test,
+                                    saved_languages(results, models) if models[m]["kind"] == "ours" else None)}
             except ValueError as error:
                 print(f"{m} / {unit}: {error}", flush=True)
                 failed.append(f"{m} / {unit}")

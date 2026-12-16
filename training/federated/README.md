@@ -51,7 +51,7 @@ config has `bf16 = 1` **and** the CPU has `avx512_bf16` or `amx_bf16`; the CI wo
 its probe before starting a SuperNode, so unqualified runners never join.
 
 **Final model**: save it in the checkpoint format of `langid32.training.inference.LanguageIdentifier`
-(`route` "b2", `classes`, `hyper`, `thresholds` tuned on validation at 0.1 % false positives,
+(`route` "b2", `classes`, `hyper`,
 `model_state`), as `server_app.py` does, so `evaluation/evaluate_model.py` scores it with the
 unchanged criteria.
 

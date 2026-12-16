@@ -23,12 +23,12 @@ def results(tmp_path):
 
 def test_pages_join_both_sources(tmp_path, results):
     store = tmp_path / "store"
-    same = {"papluca-xlmr": {"own": result("b2", ["fr", "de"])["modes"]["top1"]}}
+    same = {"papluca-xlmr": {"fixed": result("b2", ["fr", "de"])["modes"]["top1"]}}
     measure.save("b2-d224-ft", "corpus-r4", "x", result("b2", ["fr", "de", "sv"], same_languages=same), store)
     pages = report.write(tmp_path / "out", store, results)
     text = (tmp_path / "out" / "README.md").read_text()
     assert "[papluca-xlmr](models/papluca-xlmr.md) (outdated)" in text
-    assert "| 2 | **[B2](models/b2-d224-ft.md)** | thresholds | 90.0 |" in text
+    assert "| 2 | **[B2](models/b2-d224-ft.md)** | fixed rule | 90.0 |" in text
     assert "No result yet:" in text
     assert "German (de)" in (tmp_path / "out" / "models" / "papluca-xlmr.md").read_text()
     models = set(measure.load_local()[0]) | set(benchmark.load_registry()[0])

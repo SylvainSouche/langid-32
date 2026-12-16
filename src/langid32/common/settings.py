@@ -233,18 +233,10 @@ def validate_training_policy(config: dict[str, Any]) -> None:
         raise ValueError("training.mixing.fresh_each_epoch must be true or false")
     if not 0.0 <= float(mixing.get("epoch_share", -1)) < 1.0:
         raise ValueError("training.mixing.epoch_share must be in [0, 1)")
-    thresholds = training.get("thresholds", {})
-    lowest, highest = float(thresholds.get("minimum", 0)), float(thresholds.get("maximum", 0))
-    if not 0.0 < lowest <= highest < 1.0:
-        raise ValueError("training.thresholds minimum/maximum must satisfy 0 < minimum <= maximum < 1")
-    if not 0.0 <= float(thresholds.get("target_false_positive_rate", -1)) < 1.0:
-        raise ValueError("training.thresholds.target_false_positive_rate must be in [0, 1)")
     if int(training.get("seed", -1)) < 0:
         raise ValueError("training.seed must be non-negative")
     if training.get("device") not in {"auto", "cpu", "cuda", "mps"}:
         raise ValueError("training.device must be auto, cpu, cuda or mps")
-    if not 0.0 < float(training.get("prediction_threshold", 0)) < 1.0:
-        raise ValueError("training.prediction_threshold must be between zero and one")
     builder = training.get("multilingual_builder", {})
     for key in ("seed", "min_sentence_characters", "max_sentence_characters",
                 "max_sentence_utf8_bytes", "mixtures_per_language_per_split"):
