@@ -23,6 +23,10 @@ fineweb2_min_language_score = 0.5
 min_sentence_characters = 20
 max_sentence_characters = 300
 max_sentences_per_document = 3
+# Sentences already published are selected first when they still pass every check, and new ones
+# only fill the gaps, so a change to one rule does not redraw the whole set.
+keep_published_repo = "SylvainSouche/langid-32"
+keep_published_revision = "7d9b03e04dfdf1fba260682957f0271e8269bbb3"
 # Collect this many times the target before sampling, so sampling spreads over documents.
 oversample = 1.5
 # Stop reading a language after this many documents even if the target is not reached.

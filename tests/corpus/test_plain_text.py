@@ -74,3 +74,31 @@ def test_unknown_language_in_pairs_is_refused(tmp_path):
 
 def test_removal_counts_are_reported():
     assert acquire.plain_removed({"reasons": {"accepted": 9, "plain_fr": 3, "plain_es": 1, "duplicate": 2}}) == {"es": 1, "fr": 3}
+
+
+def test_published_sentences_are_selected_first():
+    published = {"b" * 24, "d" * 24}
+    order = sorted([c * 64 for c in "abcd"], key=lambda digest: acquire.published_first(digest, published))
+    assert [digest[0] for digest in order] == ["b", "d", "a", "c"]
+    rows = [{"id": "oos:frp_Latn:" + c * 24} for c in "ab"]
+    assert acquire.published_counts(rows, published) == {"published": 2, "kept": 1, "new": 1}
+    assert acquire.published_digests("frp_Latn", {}) == set()
+
+
+def test_acquisition_keeps_published_sentences(monkeypatch, tmp_path):
+    texts = [f"Cen est una frâsa numerô {'x' * n} por l'èprôva." for n in range(1, 6)]
+    documents = [("f", {"id": str(i), "text": text + "\n" + text}) for i, text in enumerate(texts)]
+    monkeypatch.setattr(acquire, "documents", lambda *args: iter(documents))
+    monkeypatch.setattr(acquire, "published_digests",
+                        lambda code, settings: {acquire.normalized_hash(t)[:24] for t in texts[3:]})
+
+    class Lid:
+        def predict(self, sentences):
+            return [("frp_Latn", 0.9)] * len(sentences)
+    config = load_config()
+    config["plain_text_check"]["enabled"] = False
+    config["languages"]["frp_Latn"]["target"] = 3
+    config["acquisition"]["oversample"] = 10
+    report = acquire.acquire_language("frp_Latn", config, Lid(), "r", tmp_path)
+    assert report["selection"] == {"published": 2, "kept": 2, "new": 1}
+    assert report["reasons"]["duplicate"] == 5        # each sentence stands twice in its document
