@@ -118,6 +118,30 @@ def drop_plain(code: str, candidates: list[dict], config: dict, reasons: Counter
     return [c for c, language in zip(candidates, found) if language is None]
 
 
+def published_digests(code: str, settings: dict) -> set[str]:
+    """Shortened hashes of the sentences already published for this language (none if it is new)."""
+    if not settings.get("keep_published_revision"):
+        return set()
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import EntryNotFoundError
+    try:
+        path = hf_hub_download(settings["keep_published_repo"], f"out_of_scope/{code}.parquet", repo_type="dataset",
+                               revision=settings["keep_published_revision"])
+    except EntryNotFoundError:
+        return set()
+    return {normalized_hash(s)[:24] for s in pq.read_table(path, columns=["sentence"]).column("sentence").to_pylist()}
+
+
+def published_first(digest: str, published: set[str]) -> bool:
+    """Sort key: published sentences first, the (shuffled) order unchanged otherwise."""
+    return digest[:24] not in published
+
+
+def published_counts(rows: list[dict], published: set[str]) -> dict[str, int]:
+    chosen = {row["id"].rsplit(":", 1)[1] for row in rows}
+    return {"published": len(published), "kept": len(chosen & published), "new": len(chosen - published)}
+
+
 def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: Path) -> dict:
     settings = config["acquisition"]
     entry = config["languages"][code]
@@ -131,6 +155,7 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
     rng = random.Random(seed)
     reasons: Counter = Counter()
     seen: set[str] = set()
+    published = published_digests(code, settings)
     candidates = []
     started = time.perf_counter()
     read = 0
@@ -159,6 +184,9 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
             if digest in seen:
                 reasons["duplicate"] += 1
                 continue
+            if digest in (d for _, d in sentences):   # repeated within the document
+                reasons["duplicate"] += 1
+                continue
             sentences.append((sentence, digest))
         if not sentences:
             continue
@@ -171,6 +199,7 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
                 continue
             kept.append((sentence, digest, probability))
         rng.shuffle(kept)
+        kept.sort(key=lambda k: published_first(k[1], published))
         for sentence, digest, probability in kept[:per_document]:
             seen.add(digest)
             candidates.append({"sentence": sentence, "digest": digest, "group_id": document_id,
@@ -180,7 +209,8 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
             print(f"{code}: {read} documents, {len(candidates)} candidates", flush=True)
     collected = len(candidates)
     rng.shuffle(candidates)
-    # After the shuffle: a dropped sentence is replaced by the next one, the others stay chosen.
+    candidates.sort(key=lambda c: published_first(c["digest"], published))
+    # After the ordering: a dropped sentence is replaced by the next one, the others stay chosen.
     candidates = drop_plain(code, candidates, config, reasons)
     chosen = sorted(candidates[:target], key=lambda c: c["digest"])
     rows = [{
@@ -196,7 +226,7 @@ def acquire_language(code: str, config: dict, lid: GlotLID, revision: str, out: 
               "near": entry["near"], "target": target, "rows": len(rows), "documents_read": read,
               "candidates": collected, "reasons": dict(reasons), "fineweb2_revision": revision,
               "seconds": round(time.perf_counter() - started, 1), "sha256": sha256(path),
-              "short_of_target": len(rows) < target}
+              "short_of_target": len(rows) < target, "selection": published_counts(rows, published)}
     (out / f"{code}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{code}: {len(rows)}/{target} sentences from {read} documents in {report['seconds']} s", flush=True)
     return report
@@ -285,6 +315,7 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
     transform = TRANSFORMS[entry["transform"]] if entry.get("transform") else None
     excluded, exclusion_report = exclusion_hashes(settings, cache)
     seen: set[str] = set()
+    published = published_digests(code, settings)
     rows, sources_report = [], {}
     started = time.perf_counter()
     for source, quota in entry["sources"].items():
@@ -336,6 +367,9 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
                 if digest in seen:
                     reasons["duplicate"] += 1
                     continue
+                if digest in (d for _, d in batch):   # repeated within the page
+                    reasons["duplicate"] += 1
+                    continue
                 batch.append((sentence, digest))
             if not batch:
                 continue
@@ -347,6 +381,7 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
                     continue
                 kept.append((sentence, digest, probability))
             rng.shuffle(kept)
+            kept.sort(key=lambda k: published_first(k[1], published))
             for sentence, digest, probability in kept[:per_document]:
                 seen.add(digest)
                 candidates.append({"sentence": sentence, "digest": digest, "group_id": document_id,
@@ -354,7 +389,8 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
             reasons["accepted"] += min(len(kept), per_document)
         collected = len(candidates)
         rng.shuffle(candidates)
-        # After the shuffle: a dropped sentence is replaced by the next one, the others stay chosen.
+        candidates.sort(key=lambda c: published_first(c["digest"], published))
+        # After the ordering: a dropped sentence is replaced by the next one, the others stay chosen.
         candidates = drop_plain(code, candidates, config, reasons)
         chosen = candidates[:quota]
         rows += [{
@@ -378,7 +414,7 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
               "candidates": sum(r["candidates"] for r in sources_report.values()),
               "reasons": dict(sum((Counter(r["reasons"]) for r in sources_report.values()), Counter())),
               "fineweb2_revision": revision, "seconds": round(time.perf_counter() - started, 1),
-              "sha256": sha256(path), "short_of_target": len(rows) < target}
+              "sha256": sha256(path), "short_of_target": len(rows) < target, "selection": published_counts(rows, published)}
     (out / f"{code}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{code}: {len(rows)}/{target} sentences in {report['seconds']} s", flush=True)
     return report
@@ -472,7 +508,8 @@ def cmd_assemble(args):
         "license": ("FineWeb-2 is released under ODC-BY 1.0; Leipzig Corpora Collection archives under "
                     "CC BY 4.0. Sentence provenance (source) is kept per row."),
         "languages": {c: {k: r[k] for k in ("group", "held_out", "mask", "near", "target", "rows", "sha256")}
-                      | {"file": f"{c}.parquet", "candidates": r["candidates"], "plain_text_removed": plain_removed(r)}
+                      | {"file": f"{c}.parquet", "candidates": r["candidates"], "plain_text_removed": plain_removed(r),
+                         "selection": r.get("selection")}
                       for c, r in sorted(reports.items())},
     }
     (args.out / "out-of-scope-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
