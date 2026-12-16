@@ -147,24 +147,27 @@ def test_release_40k_profile_is_release_with_more_data():
     assert big["execution"] == release["execution"]
 
 
-def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
+def test_test_profile_uses_small_source_targets_and_debug_jql_runtime():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
     test = load_config(root / "config/langid32-test.toml")
     debug = load_config(root / "config/langid32-debug.toml")
     assert test["profile"]["name"] == "test"
-    assert test["candidate"]["selection"]["first_pool_per_language"] == 10
-    assert test["candidate"]["selection"]["second_pool_per_language"] == 10
-    assert test["acquisition"]["first_pass_target_per_source_language"] == 10
+    assert test["candidate"]["selection"]["first_pool_per_language"] == 300
+    assert test["candidate"]["selection"]["second_pool_per_language"] == 300
+    assert test["acquisition"]["first_pass_target_per_source_language"] == 200
     for source, rule in test["acquisition"]["source_rules"].items():
         if not rule.get("exclude", False):
-            assert rule.get("target", 10) == 10, source
+            assert rule.get("target", 200) == 200, source
     assert test["acquisition"]["source_rules"]["waiting_sources"]["minimum_retained_records"] == 1
     assert test["jql"] == debug["jql"]
     assert test["project"]["languages"] == debug["project"]["languages"]
-    assert acquisition_target(test, "gaois_irish_legislation", "ga") == 10
-    assert language_target(test, "is") == 20
+    assert acquisition_target(test, "gaois_irish_legislation", "ga") == 200
+    assert language_target(test, "is") == 600
+    full = load_config(root / "config/langid32-40k.toml")      # a trial runs the checks of a full build
+    for check in ("language_check", "segment_check", "whole_sentence_check"):
+        assert test["acquisition"][check] == full["acquisition"][check]
 
 
 def test_training_routes_are_centrally_configured_and_profile_consistent():

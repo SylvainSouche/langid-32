@@ -120,6 +120,6 @@ def test_a_profile_without_the_language_checks_does_not_claim_them():
     import sys
     sys.path.insert(0, str(ROOT / "corpus"))
     from release_documents import settings_of
-    assert settings_of("main", ROOT / "config/langid32-test.toml", None) == {"whole_sentence_check": None}
+    assert settings_of("main", ROOT / "config/langid32-debug.toml", None) == {"whole_sentence_check": None}
     full = settings_of("main", ROOT / "config/langid32-40k.toml", None)
     assert full["segment_row_words"] == 10 and len(full["whole_sentence_check"]["detectors"]) == 4

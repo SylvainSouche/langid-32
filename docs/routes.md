@@ -57,7 +57,7 @@ pip install -e ".[train,build]"
 langid32 dataset build --where local --profile test
 ```
 
-`test` is a trial with 20 sentences per language. `debug` takes 2,000, `release` 30,000 and `release-40k`
+`test` is a trial with up to 600 sentences per language, enough for a toy model. `debug` takes 2,000, `release` 30,000 and `release-40k`
 40,000. After a stop, the same command continues where it was.
 
 A full build takes more than two days on one processor: see the [limits](#limits).

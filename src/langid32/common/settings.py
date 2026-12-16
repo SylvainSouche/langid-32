@@ -34,7 +34,7 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
         raise ValueError("Acquisition must apply quality and privacy filters before quota accounting")
     profile = config.get("profile", {})
     profile_name = profile.get("name", "release")
-    approved_profiles = {"test": 10, "debug": 200, "release": 20000, "release-40k": 30000}
+    approved_profiles = {"test": 200, "debug": 200, "release": 20000, "release-40k": 30000}
     if profile_name not in approved_profiles:
         raise ValueError(f"Unknown acquisition profile: {profile_name!r}")
     expected_target = approved_profiles[profile_name]
@@ -84,7 +84,7 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
 def validate_jql_policy(config: dict[str, Any]) -> None:
     """Lock the accepted full-pool JQL policy and deferred final-selection boundary."""
     profile_name = config.get("profile", {}).get("name", "release")
-    expected_target = {"test": 10, "debug": 200, "release": 20000, "release-40k": 30000}[profile_name]
+    expected_target = {"test": 200, "debug": 200, "release": 20000, "release-40k": 30000}[profile_name]
     jql = config["jql"]
     expected_judges = ["gemma", "mistral", "llama"]
     if jql.get("enabled") is not True or jql.get("judges") != expected_judges:
@@ -133,7 +133,7 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
         raise ValueError("The approved final-selection stage must be enabled")
     if int(selection.get("first_pool_per_language", 0)) <= 0 or int(selection.get("second_pool_per_language", 0)) <= 0:
         raise ValueError("Both final-selection pools must have positive targets")
-    expected_pools = {"test": (10, 10), "debug": (1000, 1000), "release": (15000, 15000),
+    expected_pools = {"test": (300, 300), "debug": (1000, 1000), "release": (15000, 15000),
                       "release-40k": (20000, 20000)}
     actual_pools = (
         int(selection["first_pool_per_language"]),
