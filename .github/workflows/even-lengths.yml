@@ -22,18 +22,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: even-lengths-${{ github.ref }}
-  cancel-in-progress: true
+  group: even-lengths-${{ github.sha }}
 
 env:
   DATASET: SylvainSouche/langid-32
   DATASET_REVISION: 7d9b03e04dfdf1fba260682957f0271e8269bbb3
   # Out-of-scope set rebuilt on 2026-12-16 with the plain-text filter, not published. Kept until 2026-12-23.
   OUT_OF_SCOPE_RUN: "49747965997"
+  # A push reuses the web passages this run collected; a manual run collects them again.
+  LONG_RUN: "49816939520"
   HF_HUB_DISABLE_PROGRESS_BARS: "1"
 
 jobs:
   long:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
@@ -74,7 +76,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -q -e . pyarrow huggingface_hub fasttext-wheel "numpy<2"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub fasttext-wheel numpy
       - name: Check every published sentence with four detectors
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -97,18 +99,31 @@ jobs:
 
   bundle:
     needs: [long, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.long.result != 'failure' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: python -m pip install -q -e . pyarrow huggingface_hub cryptography
+      - name: Wait for the passages of the reused run
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LONG_RUN" -q .status)" = completed ]; do sleep 60; done
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LONG_RUN/artifacts?per_page=100" \
+            -q '[.artifacts[] | select(.name | startswith("long-chunk-"))] | length')
+          echo "$count of 12 chunks"
+          [ "$count" = 12 ]
       - uses: actions/download-artifact@v4
         with:
           pattern: long-chunk-*
           path: encrypted/long
+          run-id: ${{ github.event_name == 'workflow_dispatch' && github.run_id || env.LONG_RUN }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           pattern: out-of-scope-chunk-*
