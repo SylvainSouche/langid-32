@@ -71,3 +71,18 @@ def test_same_seed_same_rows():
     places = places_for(400, LENGTHS["bands"]["shares"])
     first = shape(data, LENGTHS, 1.0, places, random.Random(3))[0]
     assert first == shape(list(reversed(data)), LENGTHS, 1.0, places, random.Random(3))[0]
+
+
+def test_training_never_repeats_a_test_text_not_even_cut_out_of_a_passage():
+    from langid32.training.training_data import even_lengths
+    rng = random.Random(5)
+    base = rows(900, 150)
+    held = base[-1]["text"].split(". ")[1] + "."          # inside a training passage and in the test
+    data = [dict(r, code="xxx_Latn", split="train") for r in base]
+    data.append({"id": "oos:xxx_Latn:t", "text": held, "origin": "web", "code": "xxx_Latn", "split": "test"})
+    data += [{"id": f"oos:xxx_Latn:t{i}", "text": sentence(rng, 12), "origin": "web", "code": "xxx_Latn", "split": "test"} for i in range(50)]
+    oos = {"languages": {"xxx_Latn": {"near": [], "held_out": False, "group": "distant"}}}
+    train, test, _ = even_lengths(data, [], {}, [], oos, LENGTHS)
+    seen = {normalized_hash(r["text"]) for r in data if r["split"] == "test"} | {normalized_hash(r["text"]) for r in test}
+    assert train and test
+    assert not seen & {normalized_hash(r["text"]) for r in train}

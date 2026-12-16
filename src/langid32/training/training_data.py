@@ -156,23 +156,28 @@ def even_lengths(rows: list[dict], long_rows: list[dict], bad: dict, classes: li
     per_band = lengths["test"]["rows_per_band"]
     added = {r["id"] for r in long_rows}              # extra material: a language keeps its number of rows
     train, test, report = [], [], {}
-    for code, splits in sorted(by_code.items()):
+    parts = {}
+    for code, splits in sorted(by_code.items()):      # the test first: training must not repeat it
         entry = oos["languages"].get(code, {"near": [], "held_out": False, "group": "in_scope"})
-        unit = factor(lengths, code, entry["near"])
         found = bad.get(code, {})
-        wrong = set(found.get("rows", ())) | set(found.get("sentences", ()))
-        part = report[code] = {"factor": unit}
-        if splits.get("train"):
-            published = [r for r in splits["train"] if r["id"] not in added]
-            stock = [r for r in splits["train"] if (h := normalized_hash(r["text"])) not in wrong and h not in kept_out]
-            part["in_another_language"] = sum(normalized_hash(r["text"]) in wrong for r in splits["train"])
-            part["also_in_test"] = len(splits["train"]) - part["in_another_language"] - len(stock)
-            made, part["train"] = shape(stock, lengths, unit, places_for(len(published), shares), random.Random(f"{seed}:train:{code}"), wrong)
-            train += made
+        unit, wrong = factor(lengths, code, entry["near"]), set(found.get("rows", ())) | set(found.get("sentences", ()))
+        parts[code], report[code] = (splits, unit, wrong), {"factor": unit}
         if splits.get("test"):
             wanted = int(per_band["held_out" if entry["held_out"] else entry["group"]])
-            made, part["test"] = shape(splits["test"], lengths, unit, [wanted] * len(shares), random.Random(f"{seed}:test:{code}"), wrong)
+            made, report[code]["test"] = shape(splits["test"], lengths, unit, [wanted] * len(shares), random.Random(f"{seed}:test:{code}"), wrong)
             test += made
+    kept_out |= {normalized_hash(r["text"]) for r in test}
+    for code, (splits, unit, wrong) in parts.items():
+        if not splits.get("train"):
+            continue
+        part = report[code]
+        published = [r for r in splits["train"] if r["id"] not in added]
+        stock = [r for r in splits["train"] if (h := normalized_hash(r["text"])) not in wrong and h not in kept_out]
+        part["in_another_language"] = sum(normalized_hash(r["text"]) in wrong for r in splits["train"])
+        part["also_in_test"] = len(splits["train"]) - part["in_another_language"] - len(stock)
+        # A sentence cut out of a training text can be in a test too: those are not used either.
+        made, part["train"] = shape(stock, lengths, unit, places_for(len(published), shares), random.Random(f"{seed}:train:{code}"), wrong | kept_out)
+        train += [r for r in made if normalized_hash(r["text"]) not in kept_out]
     return train, test, report
 
 

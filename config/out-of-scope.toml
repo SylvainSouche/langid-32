@@ -159,8 +159,9 @@ mkd_Cyrl = { group = "neighbour", near = ["bg"], target = 10000 }
 # each from web text (FineWeb-2), Wikipedia and news, as hr's own data mixes Wikipedia, news,
 # EU legal text and web text; with web text only, the models read encyclopedic Bosnian as hr
 # (paired hr/bs Wikipedia test, 2026-12-09). Leipzig's Serbian is Cyrillic: converted to Latin.
-bos_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000, sources = { fineweb2 = 5000, "leipzig:bos_wikipedia_2021_300K" = 5000, "leipzig:bos_news_2020_300K" = 5000 } }
-srp_Latn = { group = "neighbour", near = ["hr", "sl"], target = 15000, transform = "serbian_to_latin", sources = { fineweb2 = 5000, "leipzig:srp_wikipedia_2021_300K" = 5000, "leipzig:srp_news_2019_30K+srp_news_2020_10K" = 5000 } }
+# 45,000 each, as trained on in rounds 6 to 14. Their frozen test rows: config/frozen-rows/.
+bos_Latn = { group = "neighbour", near = ["hr", "sl"], target = 45000, sources = { fineweb2 = 15000, "leipzig:bos_wikipedia_2021_300K" = 15000, "leipzig:bos_news_2020_300K" = 15000 } }
+srp_Latn = { group = "neighbour", near = ["hr", "sl"], target = 45000, transform = "serbian_to_latin", sources = { fineweb2 = 15000, "leipzig:srp_wikipedia_2021_300K" = 15000, "leipzig:srp-rs_web_2016_300K" = 15000 } }
 srp_Cyrl = { group = "neighbour", near = ["ru", "bg"], target = 10000 }
 afr_Latn = { group = "neighbour", near = ["nl"] }
 fry_Latn = { group = "neighbour", near = ["nl", "de"] }

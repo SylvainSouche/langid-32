@@ -27,13 +27,18 @@ that four detectors place in another language is neither cut out nor joined, and
 the same, byte for byte, as without this step. A separate test by length, `length-test.parquet`, is made
 from rows of the test split only.
 
+**Frozen Bosnian and Serbian test rows.** Rounds 6 to 14 tested on sentences of FineWeb-2 and public
+Leipzig archives that are not all published. `config/frozen-rows/` lists their ids, without text, and
+`corpus/collect_frozen_rows.py` collects them again, so anyone can rebuild the same tests.
+
 **Building it.** The workflow `even-lengths.yml` collects long passages and checks the sentences, and
 keeps the result encrypted. Then, where the models are trained:
 
 ```sh
-python training/prepare_training_dataset.py --input-dir <34 languages> --out-of-scope-dir <published set> \
+python corpus/collect_frozen_rows.py complete --published <published out_of_scope> --rows out/frozen --out <out-of-scope set>
+python training/prepare_training_dataset.py --input-dir <published data> --out-of-scope-dir <out-of-scope set> \
   --even-lengths --long-texts out/long --sentence-check out/sentence-check.json \
-  --train-out-of-scope-dir out/out_of_scope --keep-out-of-scope bos_Latn srp_Latn --output-dir <training data>
+  --train-out-of-scope-dir out/out_of_scope --output-dir <training data>
 ```
 
 The byte model reads 512 bytes, about 260 characters of Cyrillic or Greek, so it sees the start of the
