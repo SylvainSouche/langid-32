@@ -230,7 +230,7 @@ publication stops.
   processor. A graphics card is used when there is one; its speed has not been measured.
 - **Checked at small scale only.** The `test` profile (about 500 sentences per language) was built, then
   used to train a small A1, on a clean GitHub machine: 2 to 2½ hours to collect the sources, then 25 minutes
-  with a fast processor, or more than five hours with a slow one. The full build has not been run on one computer.
+  with a fast processor, or about 4½ hours with a slow one. The full build has not been run on one computer.
 - **Space and downloads.** A local build downloads the sources in full, whatever the profile. The `test`
   profile took 23 GB, kept in `builds/` until you delete it; a full build needs more.
 - **A source can be down.** It is set aside and tried again after the others. If it still fails, the build
