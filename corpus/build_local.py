@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = {"release": "config/langid32.toml", "release-40k": "config/langid32-40k.toml",
            "debug": "config/langid32-debug.toml", "test": "config/langid32-test.toml"}
-# Same sources as .github/workflows/langid32-pipeline.yml (checked by tests/corpus/test_build_local.py).
+# Same sources as .github/workflows/langid32-pipeline.yml (checked by tests/commands/test_commands.py).
 SOURCES = ["common-voice", "leipzig", "tatoeba", "dgt", "catalan", "icelandic", "norwegian", "korean",
            "arabic", "gaois", "parlamint", "macocu", "greynir"]
 FINEWEB2 = ["arb_Arab", "bul_Cyrl", "cat_Latn", "ces_Latn", "cmn_Hani", "dan_Latn", "deu_Latn", "ekk_Latn", "ell_Grek",
@@ -45,11 +45,13 @@ class Build:
         self.work, self.dry = work, dry
         self.env = dict(os.environ)
 
-    def step(self, name: str, *commands, env: dict | None = None, tries: int = 1, last: list[str] = []) -> None:
+    def step(self, name: str, *commands, env: dict | None = None, tries: int = 1, last: list[str] = [],
+             go_on: bool = False) -> bool:
+        """Do a step unless it was done before. With go_on, a failure is reported instead of stopping the build."""
         marker = self.work / "done" / name
         if marker.is_file():
             print(f"= {name}: done before")
-            return
+            return True
         print(f"= {name}", flush=True)
         for command in commands:
             if callable(command):
@@ -65,10 +67,14 @@ class Build:
                     print(f"  ... failed, trying again in {PAUSE // 60} minutes ({left} left)", flush=True)
                     time.sleep(PAUSE)
             else:
+                if go_on:
+                    print(f"  ... {name} is set aside and tried again after the other sources", flush=True)
+                    return False
                 raise SystemExit(f"Stopped at {name}. Run the same command again to continue from this step.")
         if not self.dry:
             marker.parent.mkdir(parents=True, exist_ok=True)
             marker.touch()
+        return True
 
 
 def scoring_python(work: Path) -> tuple[Path, list[list]]:
@@ -111,10 +117,12 @@ def main() -> None:
                   "LANGID32_SOURCE_SHA": origin["code"], "LANGID32_SOURCE_RUN_ID": origin["run"]}
 
     collect = [python, "corpus/stages/01-acquisition/run.py", "--root", work, "--target"]
-    for source in SOURCES:
-        build.step(f"collect {source}", [*collect, source], tries=TRIES)
-    for language in FINEWEB2:
-        build.step(f"collect fineweb2 {language}", [*collect, "fineweb2", "--config", language], tries=TRIES)
+    sources = [(f"collect {source}", [*collect, source]) for source in SOURCES]
+    sources += [(f"collect fineweb2 {language}", [*collect, "fineweb2", "--config", language]) for language in FINEWEB2]
+    # A source that cannot be reached does not hold up the others: it is tried again after them.
+    failed = [(name, command) for name, command in sources if not build.step(name, command, tries=2, go_on=True)]
+    for name, command in failed:
+        build.step(name, command, tries=TRIES)
     build.step("candidates", [python, "corpus/build_multisource_candidate.py", "--common-voice-dir", inputs / "common-voice",
                               "--leipzig-dir", inputs / "leipzig", "--tatoeba-dir", inputs / "tatoeba", "--dgt-dir", inputs / "dgt",
                               "--waiting-dir", inputs / "waiting", "--output", out, "--config", config])

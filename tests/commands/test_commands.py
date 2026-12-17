@@ -277,3 +277,27 @@ def test_a_refused_source_is_tried_again(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="Stopped at b"):
         build.step("b", ["get"], tries=2, last=["--allow-failures"])
     assert tried[-2:] == [["get"], ["get", "--allow-failures"]] and not (tmp_path / "done/b").exists()
+
+
+def test_a_source_that_cannot_be_reached_does_not_hold_up_the_others(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(ROOT / "corpus"))
+    import build_local
+    tried = []
+
+    def run(command, env, every=60):
+        tried.append(command[command.index("--target") + 1])
+        return int(tried[-1] == "dgt" and len(tried) < 8)      # reachable again once the others are done
+
+    monkeypatch.setattr(build_local, "run", run)
+    monkeypatch.setattr(build_local, "ROOT", tmp_path)
+    monkeypatch.setattr(build_local, "PAUSE", 0)
+    monkeypatch.setattr(build_local, "FINEWEB2", [])
+    monkeypatch.setattr(build_local, "SOURCES", ["tatoeba", "dgt", "catalan", "korean"])
+    real = build_local.Build.step
+    monkeypatch.setattr(build_local.Build, "step",
+                        lambda self, name, *a, **k: real(self, name, *a, **k) if name.startswith("collect") else sys.exit("collected"))
+    monkeypatch.setattr(sys, "argv", ["build_local.py", "--profile", "test"])
+    with pytest.raises(SystemExit, match="collected"):
+        build_local.main()
+    assert tried == ["tatoeba", "dgt", "dgt", "catalan", "korean", "dgt", "dgt", "dgt"]
+    assert {p.name for p in (tmp_path / "builds/test/done").glob("collect*")} == {f"collect {s}" for s in build_local.SOURCES}

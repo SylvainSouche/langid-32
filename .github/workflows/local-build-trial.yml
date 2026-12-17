@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Number of a failed trial to continue, or empty to start from nothing.
-  RESUME_RUN: ""
+  RESUME_RUN: "49983866438"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
   HF_HUB_DISABLE_PROGRESS_BARS: "1"
