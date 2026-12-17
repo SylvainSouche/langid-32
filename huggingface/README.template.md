@@ -122,6 +122,7 @@ The {{per_language}} are then published as two sets:
 - **Extra set**, the other {{extra_per_language}} per language. It shares no sentence with the main set and can
   be used at will: as a second test set, or for training or fine-tuning.
 
+{{near_languages}}
 Privacy treatment then removes whole rows from both sets ({{privacy_removed}} in this release), so a
 language has {{main_mean}} main and {{extra_mean}} extra sentences on average. The column `release_set` (`main` or `extra`) marks each
 row; `selection_pool` gives its pool (`first_balanced`, `second_proportional` or `extra`).
@@ -191,7 +192,7 @@ Sentences in {{oos_languages}} languages outside the 34, so that a model learns 
 
 - **Source.** {{oos_source_names}}. Documents are split into sentences of {{oos_min_chars}}–{{oos_max_chars}} characters, at most {{oos_per_document}} per document, then screened for privacy, de-duplicated and kept only if GlotLID v4 identifies the sentence itself as the page's language (probability at least {{oos_probability}}). This drops English and other in-scope sentences embedded in those pages.
 - **Neighbours and distant languages.**
-  - **Neighbours ({{oos_neighbours}} languages, {{oos_neighbour_rows}} sentences)** are close to an in-scope language and get {{oos_neighbour_target}} sentences each. The hardest get more: {{oos_higher_targets}}.
+  - **Neighbours ({{oos_neighbours}} languages, {{oos_neighbour_rows}} sentences)** are close to an in-scope language and usually get {{oos_neighbour_target}} sentences each. The hardest get more: {{oos_higher_targets}}.
   - **Distant languages ({{oos_distant}}, {{oos_distant_rows}} sentences)** get {{oos_distant_target}} each.
   - The `near` field of the manifest names the in-scope languages each one is most often confused with.
 - **Held-out languages.** {{oos_held_out_count}} distant languages never reach training or validation: {{oos_held_out}} (column `held_out`). They measure whether `other` generalises to unseen languages. Every neighbour is trained: a neighbour that would count as a false positive for an in-scope language has to be seen in training.

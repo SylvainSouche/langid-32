@@ -73,6 +73,13 @@ def test_train_extra_fails_when_too_few_unused_rows(tmp_path):
  except SystemExit as exc: assert "unused" in str(exc)
  else: raise AssertionError("must fail rather than underfill the extra pool")
 
+def test_train_extra_can_take_what_is_left_and_says_so(tmp_path):
+ src=tmp_path/"pool.parquet"; _input(src); c=_config()
+ c["candidate"]["selection"]["train_extra"]={"languages":{"fr":13},"allow_short":True}
+ m=SELECT.run_selection(src,tmp_path/"out",c)
+ assert m["languages"]["fr"]["train_extra_rows"]==12
+ assert m["selection"]["train_extra"]["short"]=={"fr":{"wanted":13,"found":12}}
+
 def test_main_set_is_cut_inside_the_selection_with_its_own_allocation(tmp_path):
  src=tmp_path/"pool.parquet"; _input(src); out=tmp_path/"out"; c=_config()
  c["candidate"]["selection"]["main"]={"first_pool_per_language":3,"second_pool_per_language":3}

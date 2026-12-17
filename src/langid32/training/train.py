@@ -25,6 +25,7 @@ from langid32.common.metrics import macro_f1, report
 from langid32.training.inference import build_model, derived_other, encode, forward, pick_device, predict_outputs, public_scores, release_cache
 from langid32.training.mixing import is_mixable, make_mixtures, per_anchor_counts
 from langid32.training.models import parameter_count
+from langid32.common.out_of_scope import load_config as load_out_of_scope_config
 from langid32.common.settings import load_config
 from langid32.training.training_data import AUGMENTED_SOURCES
 
@@ -752,6 +753,8 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
         "out_of_scope_config": training.get("out_of_scope", {}).get("config", "config/out-of-scope.toml"),
         "out_of_scope_groups": training.get("out_of_scope", {}).get("groups", {}),
     }
+    oos = load_out_of_scope_config(defaults["out_of_scope_config"])
+    defaults["other_always"] = [code for code, entry in oos["languages"].items() if entry.get("every_epoch")]
     crops = training.get("short_crops", {})
     if cli.route in crops.get("routes", []):
         defaults.update({"short_crop_share": crops["epoch_share"],
@@ -789,7 +792,8 @@ def main():
                         help="how 'other' is represented (default: config training.out_of_scope.output)")
     parser.add_argument("--stop-metric", choices=("macro_f1", "validation_loss", "cluster_f1"))
     parser.add_argument("--other-always", nargs="*",
-                        help="out-of-scope languages (e.g. bos_Latn) trained every epoch, outside the per-epoch cap")
+                        help="out-of-scope languages (e.g. bos_Latn) trained every epoch, outside the per-epoch cap "
+                             "(default: every_epoch in config/near-languages.toml; no value = none)")
     parser.add_argument("--init-from", help="checkpoint to start from (fine-tuning; same route, classes and size)")
     parser.add_argument("--clusters", nargs="*",
                         help="clusters of close languages, e.g. nb,nn hr,bos_Latn,srp_Latn (presence + lean)")

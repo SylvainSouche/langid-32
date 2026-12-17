@@ -11,6 +11,9 @@
 # Each sentence must also be identified as its own language by GlotLID (sentence level),
 # so that English, French or other in-scope sentences inside these web pages are dropped.
 
+# Groups of near languages and the size of each one. Every neighbour below must be in a group.
+near_languages = "config/near-languages.toml"
+
 [acquisition]
 dataset = "HuggingFaceFW/fineweb-2"
 dataset_revision = "af9c13333eb981300149d5ca60a8e9d659b276b9"
@@ -145,24 +148,26 @@ test_fraction = 0.1
 
 # group: neighbour (close relative of an in-scope language) or distant.
 # glotlid: GlotLID's label for the language when it differs from the FineWeb-2 configuration.
+# sources: where the sentences come from, FineWeb-2 alone when not given. Each source is asked for the same
+#       number; what one cannot supply is asked from the next, so the largest comes last.
 # near: the in-scope languages it is most often confused with (reporting only).
 [languages]
 # --- Hard neighbours, trained ---
-fao_Latn = { group = "neighbour", near = ["is", "da", "nb", "nn"], target = 8000 }
-glg_Latn = { group = "neighbour", near = ["pt", "es"] }
-oci_Latn = { group = "neighbour", near = ["ca", "fr", "es"] }
-arg_Latn = { group = "neighbour", near = ["es", "ca"] }
+fao_Latn = { group = "neighbour", near = ["is", "da", "nb", "nn"], sources = ["leipzig:fao_wikipedia_2021_30K", "leipzig:fao_news_2020_30K", "fineweb2"] }
+glg_Latn = { group = "neighbour", near = ["pt", "es"], sources = ["leipzig:glg_wikipedia_2021_300K", "leipzig:glg_newscrawl_2016_100K", "fineweb2"] }
+oci_Latn = { group = "neighbour", near = ["ca", "fr", "es"], sources = ["leipzig:oci_wikipedia_2021_100K", "fineweb2"] }
+arg_Latn = { group = "neighbour", near = ["es", "ca"], sources = ["leipzig:arg_wikipedia_2021_30K", "fineweb2"] }
 ukr_Cyrl = { group = "neighbour", near = ["ru", "bg"] }
 bel_Cyrl = { group = "neighbour", near = ["ru"] }
-mkd_Cyrl = { group = "neighbour", near = ["bg"], target = 10000 }
+mkd_Cyrl = { group = "neighbour", near = ["bg"] }
 # hr means standard Croatian: Bosnian and Latin-script Serbian are "other". Round 6: a third
 # each from web text (FineWeb-2), Wikipedia and news, as hr's own data mixes Wikipedia, news,
 # EU legal text and web text; with web text only, the models read encyclopedic Bosnian as hr
 # (paired hr/bs Wikipedia test, 2026-12-09). Leipzig's Serbian is Cyrillic: converted to Latin.
-# 45,000 each, as trained on in rounds 6 to 14. Their frozen test rows: config/frozen-rows/.
-bos_Latn = { group = "neighbour", near = ["hr", "sl"], target = 45000, sources = { fineweb2 = 15000, "leipzig:bos_wikipedia_2021_300K" = 15000, "leipzig:bos_news_2020_300K" = 15000 } }
-srp_Latn = { group = "neighbour", near = ["hr", "sl"], target = 45000, transform = "serbian_to_latin", sources = { fineweb2 = 15000, "leipzig:srp_wikipedia_2021_300K" = 15000, "leipzig:srp-rs_web_2016_300K" = 15000 } }
-srp_Cyrl = { group = "neighbour", near = ["ru", "bg"], target = 10000 }
+# Their sizes, as every neighbour's: config/near-languages.toml. Their frozen test rows: config/frozen-rows/.
+bos_Latn = { group = "neighbour", near = ["hr", "sl"], sources = ["fineweb2", "leipzig:bos_wikipedia_2021_300K", "leipzig:bos_news_2020_300K"] }
+srp_Latn = { group = "neighbour", near = ["hr", "sl"], transform = "serbian_to_latin", sources = ["fineweb2", "leipzig:srp_wikipedia_2021_300K", "leipzig:srp-rs_web_2016_300K"] }
+srp_Cyrl = { group = "neighbour", near = ["ru", "bg"] }
 afr_Latn = { group = "neighbour", near = ["nl"] }
 fry_Latn = { group = "neighbour", near = ["nl", "de"] }
 ltz_Latn = { group = "neighbour", near = ["de"] }
@@ -171,18 +176,18 @@ sco_Latn = { group = "neighbour", near = ["en"], mask = ["en"] }
 gla_Latn = { group = "neighbour", near = ["ga"] }
 ltg_Latn = { group = "neighbour", near = ["lv"] }
 sgs_Latn = { group = "neighbour", near = ["lt"] }
-vro_Latn = { group = "neighbour", near = ["et"], target = 8000 }
-sme_Latn = { group = "neighbour", near = ["fi"], target = 8000 }
-csb_Latn = { group = "neighbour", near = ["pl"], target = 8000 }
-hsb_Latn = { group = "neighbour", near = ["cs", "pl"], target = 8000 }
+vro_Latn = { group = "neighbour", near = ["et"] }
+sme_Latn = { group = "neighbour", near = ["fi"] }
+csb_Latn = { group = "neighbour", near = ["pl"] }
+hsb_Latn = { group = "neighbour", near = ["cs", "pl"] }
 rup_Latn = { group = "neighbour", near = ["ro"] }
-azj_Latn = { group = "neighbour", near = ["tr"], target = 8000 }
-tuk_Latn = { group = "neighbour", near = ["tr"], target = 8000 }
-crh_Latn = { group = "neighbour", near = ["tr"], target = 8000 }
+azj_Latn = { group = "neighbour", near = ["tr"] }
+tuk_Latn = { group = "neighbour", near = ["tr"] }
+crh_Latn = { group = "neighbour", near = ["tr"] }
 # Round 3: Cantonese is "other", no longer masked against zh. Only sentences with characters
 # found in written Cantonese but not in standard written Chinese are kept, so standard
 # Chinese that FineWeb-2 files under yue never teaches the model that zh is "other".
-yue_Hani = { group = "neighbour", near = ["zh"], target = 10000, max_documents = 400000, require_any = "嘅咗喺冇佢啲嘢噉嚟乜哋嗰咩嘞噃" }
+yue_Hani = { group = "neighbour", near = ["zh"], max_documents = 400000, require_any = "嘅咗喺冇佢啲嘢噉嚟乜哋嗰咩嘞噃" }
 fas_Arab = { group = "neighbour", near = ["ar"] }
 urd_Arab = { group = "neighbour", near = ["ar"] }
 pbt_Arab = { group = "neighbour", near = ["ar"] }
@@ -224,7 +229,7 @@ pnt_Grek = { group = "neighbour", near = ["el"] }
 # --- Round 4: the former held-out neighbours are trained ---
 # A neighbour that the evaluation counts as a false positive for an in-scope language must be
 # in training, so these leave the test-only set (held-out languages stay distant only).
-ast_Latn = { group = "neighbour", near = ["es", "pt"], target = 8000 }
+ast_Latn = { group = "neighbour", near = ["es", "pt"], sources = ["leipzig:ast_wikipedia_2021_300K", "fineweb2"] }
 rue_Cyrl = { group = "neighbour", near = ["ru"] }
 lim_Latn = { group = "neighbour", near = ["nl", "de"] }
 glv_Latn = { group = "neighbour", near = ["ga", "en"] }
@@ -235,7 +240,7 @@ nap_Latn = { group = "neighbour", near = ["it"] }
 # Wu is "other", like Cantonese since round 3: only sentences with characters of written Wu
 # that standard written Chinese does not use are kept (侬 you, 覅 don't, 搿 this, 咾 and/because,
 # 嘸 not have), so standard Chinese filed under wuu never teaches the model that zh is "other".
-wuu_Hani = { group = "neighbour", near = ["zh"], target = 8000, max_documents = 400000, require_any = "侬覅搿咾嘸" }
+wuu_Hani = { group = "neighbour", near = ["zh"], max_documents = 400000, require_any = "侬覅搿咾嘸" }
 urd_Latn = { group = "neighbour", near = ["en"], mask = ["en"] }
 # --- Distant languages and other scripts, trained ---
 ind_Latn = { group = "distant" }

@@ -140,7 +140,8 @@ def test_release_40k_profile_is_release_with_more_data():
     assert acquisition_target(big, "gaois_irish_legislation", "ga") == 30000
     selection = big["candidate"]["selection"]
     assert (selection["first_pool_per_language"], selection["second_pool_per_language"]) == (20000, 20000)
-    assert selection["train_extra"]["languages"] == {}
+    assert selection["train_extra"]["languages"]["nb"] == 20000      # config/near-languages.toml
+    assert "fr" not in selection["train_extra"]["languages"]
     # Everything else is release's.
     assert big["jql"] == release["jql"] and big["project"] == release["project"]
     assert big["candidate"]["splits"] == release["candidate"]["splits"]

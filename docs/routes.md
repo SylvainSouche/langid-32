@@ -214,6 +214,9 @@ ngram-buckets = 32768
 stop-metric = "macro_f1"
 ```
 
+**Change how many sentences near languages get**, or add one: edit `config/near-languages.toml`
+([how](near-languages.md)).
+
 **Change a source or a filter**, in your repository or your fork: edit `config/langid32-40k.toml`, push it to
 `main`, then `langid32 dataset build`. The card of the new dataset describes the new settings by itself. A
 source that is not yet in `config/sources.toml` needs its licence and attribution there, or the

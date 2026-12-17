@@ -8,7 +8,6 @@ route = "a1"
 average = true          # average the epochs around the best one, chosen on validation
 [model.a1.settings]
 clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
-other-always = ["bos_Latn", "srp_Latn"]
 [[model.a1.step]]
 stop-metric = "macro_f1"
 
@@ -21,7 +20,6 @@ embedding-dimension = 32
 hidden-dimension = 512
 out-of-scope-output = "none"
 clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
-other-always = ["bos_Latn", "srp_Latn"]
 [[model.a2.step]]
 patience = 5
 
@@ -34,7 +32,6 @@ heads = 7
 feedforward-dimension = 672
 layers = 6
 clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
-other-always = ["bos_Latn", "srp_Latn"]
 [[model.b2.step]]
 stop-metric = "macro_f1"
 [[model.b2.step]]

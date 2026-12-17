@@ -174,6 +174,14 @@ def values(main: dict, outside: dict, releases: dict, sources: list[dict], selec
     main_second = main_pools["second_pool_per_language"] if main_pools else second
     short = {c: e["selected_rows"] for c, e in selection["languages"].items() if e["selected_rows"] < per_language}
 
+    larger: dict[int, list[str]] = defaultdict(list)
+    for code, entry in sorted(selection["languages"].items()):
+        if entry.get("train_extra_rows"):
+            larger[entry["train_extra_rows"]].append(code)
+    near_text = "" if not larger else (
+        "Languages easily confused with another one get more sentences, drawn at random from the candidates left over: "
+        + "; ".join(f"{number(n)} more for {code_list(codes)}" for n, codes in sorted(larger.items(), reverse=True))
+        + ". They are in the extra set, with `selection_pool` = `third_train_extra`, and are meant for training only.\n")
     entries = {c: e for c, e in outside_manifest["languages"].items()}
     filled = {c: e for c, e in entries.items() if e["rows"]}
     groups = {g: {c: e for c, e in entries.items() if e["group"] == g} for g in ("neighbour", "distant")}
@@ -226,6 +234,7 @@ def values(main: dict, outside: dict, releases: dict, sources: list[dict], selec
         "extra_mean": number(sum(e["extra"] for e in languages.values()) / len(languages)),
         "segment_check": segment_text,
         "whole_sentence_check": whole_text,
+        "near_languages": near_text,
         "oos_languages": str(len(entries)), "oos_rows": number(outside["rows"]),
         "oos_source_names": " and ".join(f"{s['name']} ({s['licence']})" for s, _ in outside_sources),
         "oos_min_chars": str(outside_settings["min_characters"]), "oos_max_chars": str(outside_settings["max_characters"]),

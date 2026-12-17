@@ -158,6 +158,20 @@ def test_out_of_scope_adds_other_column_masks_and_held_out_languages(tmp_path):
                 assert not any("glv_Latn" in i for i in row["source_ids"])
 
 
+def test_a_larger_other_language_does_not_weigh_more_in_the_test(tmp_path):
+    from langid32.training.training_data import load_out_of_scope
+
+    folder = _fake_out_of_scope(tmp_path)
+    splits = {"seed": "s", "validation_fraction": 0.3, "test_fraction": 0.3}
+    count = lambda rows, split: sum(r["split"] == split and r["source"] == "oos:fao_Latn" for r in rows)  # noqa: E731
+    _, free = load_out_of_scope(folder, splits, ["hr", "other"])
+    _, capped = load_out_of_scope(folder, splits, ["hr", "other"], {"fao_Latn": {"tested": 6}})
+    assert count(free, "test") > 6 and count(free, "validation") > 6
+    assert count(capped, "test") == count(capped, "validation") == 6
+    assert count(capped, "train") == count(free, "train")        # left out, never moved to training
+    assert {r["id"] for r in capped} <= {r["id"] for r in free}
+
+
 def test_masked_loss_and_metrics_ignore_minus_one():
     import numpy as np
     import torch

@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import random
+from collections import Counter
 from pathlib import Path
 
 import pyarrow as pa
@@ -52,8 +53,23 @@ def _write_parquet(path: Path, rows: list[dict]) -> None:
     pq.write_table(pa.Table.from_pylist(rows), path, compression="zstd")
 
 
-def load_out_of_scope(directory: Path, split_cfg: dict, classes: list[str]) -> tuple[dict, list[dict]]:
-    """Out-of-scope rows with their split: held-out languages go to test only."""
+def within_tested(groups: dict[str, int], limit: int) -> set[str]:
+    """Documents, in a fixed pseudo-random order, that fit in `limit` rows; the others are left out."""
+    kept, rows = set(), 0
+    for group in sorted(groups, key=lambda g: hashlib.sha256(g.encode("utf-8")).digest()):
+        if rows + groups[group] <= limit:
+            kept.add(group)
+            rows += groups[group]
+    return kept
+
+
+def load_out_of_scope(directory: Path, split_cfg: dict, classes: list[str],
+                      settings: dict | None = None) -> tuple[dict, list[dict]]:
+    """Out-of-scope rows with their split: held-out languages go to test only.
+
+    settings: the languages of config/out-of-scope.toml. One with `tested` keeps at most that many
+    rows in validation and in the test. The rest of those documents is not used at all, as for the
+    extra rows of our languages: a larger training set changes neither split's balance."""
     manifest_path = directory / "out-of-scope-manifest.json"
     if not manifest_path.is_file():
         raise ValueError("Missing out-of-scope-manifest.json in " + str(directory))
@@ -67,14 +83,21 @@ def load_out_of_scope(directory: Path, split_cfg: dict, classes: list[str]) -> t
         bad = [m for m in entry.get("mask", []) if m not in index or m == OTHER]
         if bad:
             raise ValueError(code + ": mask names unknown languages " + str(bad))
-        for row in pq.read_table(path).to_pylist():
+        table = pq.read_table(path).to_pylist()
+        splits = ["test" if row["held_out"] else
+                  split_for(row["group_id"], str(split_cfg["seed"]),
+                            float(split_cfg["validation_fraction"]), float(split_cfg["test_fraction"]))
+                  for row in table]
+        limit = (settings or {}).get(code, {}).get("tested")
+        kept = {split: within_tested(Counter(r["group_id"] for r, s in zip(table, splits) if s == split), limit)
+                for split in ("validation", "test")} if limit else {}
+        for row, split in zip(table, splits):
+            if split in kept and row["group_id"] not in kept[split]:
+                continue
             labels = [0] * len(classes)
             labels[index[OTHER]] = 1
             for masked in row["mask"]:
                 labels[index[masked]] = IGNORE
-            split = ("test" if row["held_out"] else
-                     split_for(row["group_id"], str(split_cfg["seed"]),
-                               float(split_cfg["validation_fraction"]), float(split_cfg["test_fraction"])))
             rows.append({"id": row["id"], "text": row["sentence"].strip(), "split": split,
                          "languages": [OTHER], "labels": labels, "source_ids": [row["id"]],
                          "language_count": 1,
@@ -201,11 +224,11 @@ def check_even(report: dict, lengths: dict) -> list[str]:
     return missed
 
 
-def out_of_scope_split_config(cfg: dict) -> dict:
-    """Split settings of the out-of-scope set (its own seed, so its groups split independently)."""
+def out_of_scope_config(cfg: dict) -> dict:
+    """Settings of the out-of-scope set. Its splits have their own seed, so its groups split independently."""
     from langid32.common.out_of_scope import load_config as load_oos_config
     path = cfg["training"].get("out_of_scope", {}).get("config")
-    return load_oos_config(Path(path) if path else None)["splits"]
+    return load_oos_config(Path(path) if path else None)
 
 
 def shaped(rows: list[dict], out_of_scope_dir: Path, shaping: dict, cfg: dict,
@@ -232,7 +255,7 @@ def shaped(rows: list[dict], out_of_scope_dir: Path, shaping: dict, cfg: dict,
     newer = []
     if shaping.get("train_out_of_scope"):
         folder = Path(shaping["train_out_of_scope"])
-        manifest, found = load_out_of_scope(folder, oos["splits"], classes)
+        manifest, found = load_out_of_scope(folder, oos["splits"], classes, oos["languages"])
         replaced = set(manifest["languages"]) - set(shaping.get("keep_out_of_scope", ()))
         read_origins(folder)
         newer = [dict(r, code=r["source"].partition(":")[2]) for r in found if r["split"] == "train"]
@@ -375,8 +398,9 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
 
     out_of_scope_manifest = None
     if out_of_scope_dir:
+        oos = out_of_scope_config(cfg)
         out_of_scope_manifest, oos_rows = load_out_of_scope(
-            Path(out_of_scope_dir), out_of_scope_split_config(cfg), classes)
+            Path(out_of_scope_dir), oos["splits"], classes, oos["languages"])
         for split in ("train", "validation", "test"):
             mixable[split][OTHER] = []
         for row in oos_rows:

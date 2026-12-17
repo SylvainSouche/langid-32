@@ -21,6 +21,12 @@ on:
       - config/out-of-scope.toml
       - config/frozen-rows/**
   workflow_dispatch:
+    inputs:
+      selection_run_id:
+        description: "Check the sentences this selection run chose, not only the published ones (empty = published)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   actions: read
@@ -121,8 +127,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -q -e . pyarrow huggingface_hub fasttext-wheel numpy
+      - run: python -m pip install -q -e . pyarrow huggingface_hub fasttext-wheel numpy cryptography
+      - name: Wait for the selection
+        if: inputs.selection_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.selection_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" -q .status)" = completed ]; do sleep 30; done
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" -q .conclusion)" = success ]
+      - if: inputs.selection_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: langid-32-selected-corpus-encrypted
+          path: encrypted
+          run-id: ${{ inputs.selection_run_id }}
+          github-token: ${{ github.token }}
+      - name: Check the selected sentences with four detectors
+        if: inputs.selection_run_id != ''
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python ci/checkpoint.py unpack --root selected --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_LEY
+          python corpus/check_published_sentences.py --data selected/out/languages --output sentence-check.json
       - name: Check every published sentence with four detectors
+        if: inputs.selection_run_id == ''
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -140,7 +172,7 @@ jobs:
           path: sentence-check.json
           if-no-files-found: error
       - if: always()
-        run: rm -rf published
+        run: rm -rf published encrypted selected
 
   bundle:
     needs: [long, others, check]

@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from langid32.common import near_languages
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG = REPO_ROOT / "config" / "langid32.toml"
 CONFIG_ENV = "LANGID32_CONFIG"
@@ -19,11 +21,25 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         config = tomllib.load(stream)
     if config.get("schema_version") != 1:
         raise ValueError(f"Unsupported langid-32 config schema in {config_path}")
+    apply_near_languages(config)
     validate_acquisition_policy(config)
     validate_jql_policy(config)
     validate_training_policy(config)
     validate_evaluation_policy(config)
     return config
+
+
+def apply_near_languages(config: dict[str, Any]) -> None:
+    """Sizes of config/near-languages.toml: what a language gets beyond the profile's size is extra, for training only."""
+    path = config.get("near_languages", {}).get("file")
+    if not path:
+        return
+    selection = config["candidate"]["selection"]
+    extra = selection["train_extra"]
+    if extra["languages"]:
+        raise ValueError("Extra rows are set twice: in candidate.selection.train_extra and in " + path)
+    base = int(selection["first_pool_per_language"]) + int(selection["second_pool_per_language"])
+    extra["languages"] = near_languages.extra_rows(near_languages.load_groups(path), base)
 
 
 def validate_acquisition_policy(config: dict[str, Any]) -> None:
