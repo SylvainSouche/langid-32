@@ -399,8 +399,10 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
     out_of_scope_manifest = None
     if out_of_scope_dir:
         oos = out_of_scope_config(cfg)
+        # With a newer set for training, this folder is the validation and test already in use: kept whole.
+        fixed = shaping and shaping.get("train_out_of_scope")
         out_of_scope_manifest, oos_rows = load_out_of_scope(
-            Path(out_of_scope_dir), oos["splits"], classes, oos["languages"])
+            Path(out_of_scope_dir), oos["splits"], classes, None if fixed else oos["languages"])
         for split in ("train", "validation", "test"):
             mixable[split][OTHER] = []
         for row in oos_rows:
