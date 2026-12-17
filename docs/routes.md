@@ -225,12 +225,16 @@ publication stops.
 
 - **Time on one computer.** The slowest step scores the quality of every candidate sentence, about 4
   million in the last full build. GitHub shared them between 20 machines and took about 2½ hours for this
-  step, 5½ hours in all. At the 20 sentences per second expected of one of these machines, a single processor
-  needs more than two days. A graphics card is used when there is one; its speed has not been measured.
-- **Not yet run from start to finish.** The local build has been checked step by step in its order and
-  commands, not yet by a complete run.
-- **Space and downloads.** A local build downloads the sources in full, whatever the profile: several
-  gigabytes, kept in `builds/` until you delete them.
+  step, 5½ hours in all. One processor scores 3 to 40 sentences per second: that is what two of GitHub's
+  machines did with the same sentences. The full build therefore takes from one day to two weeks on a
+  processor. A graphics card is used when there is one; its speed has not been measured.
+- **Checked at small scale only.** The `test` profile (about 500 sentences per language) was built, then
+  used to train a small A1, on a clean GitHub machine: 2 to 2½ hours to collect the sources, then 25 minutes
+  with a fast processor, or more than five hours with a slow one. The full build has not been run on one computer.
+- **Space and downloads.** A local build downloads the sources in full, whatever the profile. The `test`
+  profile took 23 GB, kept in `builds/` until you delete it; a full build needs more.
+- **A source can be down.** It is set aside and tried again after the others. If it still fails, the build
+  stops there: run the same command later, and it continues from that source.
 - **Python versions.** The scoring step needs Python 3.11 and fixed versions of its tools. The command
   makes a separate environment for it, with [`uv`](https://docs.astral.sh/uv) or an installed Python 3.11.
 - **One build at a time** on a repository: the command refuses a second one.
