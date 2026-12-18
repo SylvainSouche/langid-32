@@ -68,19 +68,38 @@ def scores(model, texts: list[str]) -> tuple[list[str], np.ndarray | None, list[
     return labels, None, classes
 
 
+def parts(obj) -> list:
+    """Objects held by a pickled function (closure, globals, partial arguments)."""
+    found = [c.cell_contents for c in (getattr(obj, "__closure__", None) or [])]
+    found += list((getattr(obj, "__globals__", {}) or {}).values())
+    found += list(getattr(obj, "keywords", {}).values()) + list(getattr(obj, "args", ()))
+    return [f for f in found if f is not None]
+
+
 def judge(name: str, path: Path, texts: list[str], info: dict) -> dict:
     obj = joblib.load(path)
-    model = obj if hasattr(obj, "predict") else find_estimator(obj)
-    info[name] = {"type": type(obj).__name__, "estimator": type(model).__name__ if model is not None else None}
-    if model is not None:
-        labels, probs, classes = scores(model, texts)
-        info[name]["classes"] = classes
-    else:                                   # a plain callable: answers only
-        labels, probs, classes = [str(obj(t)) for t in texts], None, LANGS
+    if hasattr(obj, "predict"):                       # a whole pipeline
+        labels, probs, classes = scores(obj, texts)
+        info[name] = {"type": type(obj).__name__, "classes": classes}
+    else:                                             # a function: its answer, and vectoriser + classifier for scores
+        held = parts(obj)
+        vectoriser = next((h for h in held if hasattr(h, "vocabulary_") and hasattr(h, "transform")), None)
+        classifier = next((h for h in held if hasattr(h, "predict_proba") and hasattr(h, "classes_")), None)
+        labels = [str(obj(t)) for t in texts]
+        info[name] = {"type": type(obj).__name__, "vectoriser": type(vectoriser).__name__,
+                      "classifier": type(classifier).__name__, "held": sorted({type(h).__name__ for h in held})[:30]}
+        probs, classes = None, LANGS
+        if vectoriser is not None and classifier is not None:
+            features = vectoriser.transform(texts)
+            features = features.toarray() if hasattr(features, "toarray") else features
+            probs = classifier.predict_proba(features)
+            classes = [str(c) for c in classifier.classes_]
+            same = np.mean([classes[int(k)] == l for k, l in zip(probs.argmax(1), labels)])
+            info[name].update(classes=classes, scores_agree_with_answers=round(float(same), 4))
     out = {f"{name}_label": labels}
     if probs is not None:
         for j, c in enumerate(classes):
-            out[f"{name}_{c}"] = probs[:, j].astype(np.float32)
+            out[f"{name}_{c}"] = np.asarray(probs)[:, j].astype(np.float32)
     return out
 
 
