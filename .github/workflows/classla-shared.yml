@@ -1,0 +1,126 @@
+name: Sentences shared by the Croatian, Bosnian, Serbian and Montenegrin web corpora
+
+# CLASSLA-web 2.0 (CLARIN.SI, http://hdl.handle.net/11356/2079, CC0): one web corpus per country,
+# crawled in 2024 and deduplicated on its own. A sentence found in two of them was written on
+# independent sites of both countries: a candidate sentence valid in both languages (ci/classla_shared.py).
+# The corpora (21 GB compressed) are streamed here and never stored, nor brought to the Mac.
+# Public: counts only. Sample sentences and per-row results of our test are encrypted (export key).
+# Nothing is published.
+
+on:
+  push:
+    branches: [corpus/classla-shared]
+    paths:
+      - .github/workflows/classla-shared.yml
+      - ci/classla_shared.py
+  workflow_dispatch:
+
+permissions:
+  contents: write     # read the draft release that carries our encrypted test sentences
+  actions: read
+
+env:
+  BASE: https://www.clarin.si/repository/xmlui/bitstream/handle/11356/2079
+  INPUT_RELEASE: bcms-judges-input
+
+jobs:
+  hash:
+    name: hash ${{ matrix.lang }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lang: hr, sequence: 14 }
+          - { lang: bs, sequence: 11 }
+          - { lang: sr, sequence: 23 }
+          - { lang: cnr, sequence: 5 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet numpy pandas pyarrow cryptography
+      - name: Stream, split into sentences and hash
+        env:
+          LANG_CODE: ${{ matrix.lang }}
+          SEQUENCE: ${{ matrix.sequence }}
+        run: |
+          set -uo pipefail
+          url="$BASE/CLASSLA-web.$LANG_CODE.2.0.jsonl.gz?sequence=$SEQUENCE&isAllowed=y"
+          for attempt in 1 2 3; do
+            rm -rf work
+            if curl -sSfL --retry 5 --retry-delay 30 "$url" | gunzip -c \
+                | python ci/classla_shared.py hash --lang "$LANG_CODE" --out work/hashes --private work/out --workers 4; then
+              break
+            fi
+            echo "attempt $attempt failed"; sleep 120
+          done
+          test -s "work/hashes/$LANG_CODE-hash.npy"
+      - name: Encrypt the sample sentences
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+          LANG_CODE: ${{ matrix.lang }}
+        run: |
+          python ci/checkpoint.py pack --root work --archive "encrypted/samples-$LANG_CODE.bin" --include out --key-env EXPORT_LANGID32_LEY
+          rm -rf work/out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hashes-${{ matrix.lang }}
+          path: work/hashes/
+          retention-days: 7
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples-${{ matrix.lang }}
+          path: encrypted/
+          retention-days: 14
+
+  intersect:
+    needs: hash
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet numpy pandas pyarrow cryptography
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hashes-*
+          path: hashes
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: samples-*
+          path: encrypted
+          merge-multiple: true
+      - name: Decrypt samples and our test sentences
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: |
+          set -euo pipefail
+          for f in encrypted/samples-*.bin; do python ci/checkpoint.py unpack --root samples --archive "$f" --key-env EXPORT_LANGID32_LEY; done
+          gh release download "$INPUT_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern bcms-test.bin --dir encrypted
+          python ci/checkpoint.py unpack --root . --archive encrypted/bcms-test.bin --key-env EXPORT_LANGID32_LEY
+          rm -rf encrypted
+      - name: Shared sentences, and our test sentences in each corpus
+        run: |
+          python ci/classla_shared.py intersect --corpora hr bs sr cnr --dir hashes --samples samples/out \
+            --private work/out --tests input/bcms-test.parquet --out result
+      - name: Encrypt texts and per-row results
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: |
+          python ci/checkpoint.py pack --root work --archive result/private.bin --include out --key-env EXPORT_LANGID32_LEY
+      - name: Remove the plain texts
+        if: always()
+        run: rm -rf work samples input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classla-shared
+          path: result/
+          retention-days: 30
