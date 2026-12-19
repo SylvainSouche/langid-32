@@ -1,0 +1,245 @@
+name: Material for even text lengths
+
+# Prepares what the next training set needs to have the same spread of text lengths in every
+# language (config/text-lengths.toml, docs/text-lengths.md):
+#   long     web passages for the out-of-scope languages and English, which had none;
+#   check    published rows, and sentences inside passages, that are in another language;
+#   others   the out-of-scope set with the plain-text filter, and the frozen Bosnian and Serbian
+#            test rows that the published set lacks (config/frozen-rows/);
+#   bundle   all of it, encrypted.
+# Nothing is published. The set is assembled where the models are trained:
+# training/prepare_training_dataset.py --even-lengths.
+
+on:
+  push:
+    branches: [corpus/even-lengths]
+    paths:
+      - .github/workflows/even-lengths.yml
+      - corpus/acquire_long_texts.py
+      - corpus/check_published_sentences.py
+      - corpus/collect_frozen_rows.py
+      - config/out-of-scope.toml
+      - config/frozen-rows/**
+  workflow_dispatch:
+    inputs:
+      selection_run_id:
+        description: "Check the sentences this selection run chose, not only the published ones (empty = published)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: even-lengths-${{ github.sha }}
+
+env:
+  DATASET: SylvainSouche/langid-32
+  DATASET_REVISION: 7d9b03e04dfdf1fba260682957f0271e8269bbb3
+  # A push takes the out-of-scope set of this run (2026-12-16, not published, kept until 2026-12-23)
+  # and collects only Bosnian and Serbian again. A manual run collects every language.
+  OUT_OF_SCOPE_RUN: "49747965997"
+  # A push reuses the web passages this run collected; a manual run collects them again.
+  LONG_RUN: "49816939520"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  long:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub fsspec aiohttp fasttext-wheel numpy cryptography
+      - name: Read web pages
+        env:
+          CHUNK: ${{ matrix.chunk }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python corpus/acquire_long_texts.py acquire --chunk "$CHUNK" --out out/long
+      - name: Encrypt
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python ci/checkpoint.py pack --archive chunk.bin --include out
+      - id: name
+        run: echo "suffix=$(echo '${{ matrix.chunk }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-chunk-${{ steps.name.outputs.suffix }}
+          path: chunk.bin
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        run: rm -rf out chunk.bin
+
+  others:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["1/12","2/12","3/12","4/12","5/12","6/12","7/12","8/12","9/12","10/12","11/12","12/12","frozen"]' || '["bos_Latn","srp_Latn","frozen"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub fsspec aiohttp fasttext-wheel numpy cryptography
+      - name: Collect
+        env:
+          PART: ${{ matrix.part }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          case "$PART" in
+            frozen) python corpus/collect_frozen_rows.py collect --out out/frozen --leipzig-cache "$RUNNER_TEMP/leipzig" ;;
+            */*) python corpus/acquire_out_of_scope.py acquire --chunk "$PART" --out out/oos --leipzig-cache "$RUNNER_TEMP/leipzig" ;;
+            *) python corpus/acquire_out_of_scope.py acquire --languages "$PART" --out out/oos --leipzig-cache "$RUNNER_TEMP/leipzig" ;;
+          esac
+      - name: Encrypt
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: python ci/checkpoint.py pack --archive chunk.bin --include out
+      - id: name
+        run: echo "suffix=$(echo '${{ matrix.part }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: others-${{ steps.name.outputs.suffix }}
+          path: chunk.bin
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        run: rm -rf out chunk.bin
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub fasttext-wheel numpy cryptography
+      - name: Wait for the selection
+        if: inputs.selection_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.selection_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" -q .status)" = completed ]; do sleep 30; done
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" -q .conclusion)" = success ]
+      - if: inputs.selection_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: langid-32-selected-corpus-encrypted
+          path: encrypted
+          run-id: ${{ inputs.selection_run_id }}
+          github-token: ${{ github.token }}
+      - name: Check the selected sentences with four detectors
+        if: inputs.selection_run_id != ''
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python ci/checkpoint.py unpack --root selected --archive encrypted/selected-corpus.bin --key-env EXPORT_LANGID32_LEY
+          python corpus/check_published_sentences.py --data selected/out/languages --output sentence-check.json
+      - name: Check every published sentence with four detectors
+        if: inputs.selection_run_id == ''
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(os.environ["DATASET"], repo_type="dataset", revision=os.environ["DATASET_REVISION"],
+                            allow_patterns=["data/*.parquet"], local_dir="published")
+          PY
+          python corpus/check_published_sentences.py --data published/data --output sentence-check.json
+      # Hashes of sentences and language codes only.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sentence-check
+          path: sentence-check.json
+          if-no-files-found: error
+      - if: always()
+        run: rm -rf published encrypted selected
+
+  bundle:
+    needs: [long, others, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.others.result == 'success' && needs.long.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e . pyarrow huggingface_hub cryptography
+      - name: Wait for the passages of the reused run
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LONG_RUN" -q .status)" = completed ]; do sleep 60; done
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LONG_RUN/artifacts?per_page=100" \
+            -q '[.artifacts[] | select(.name | startswith("long-chunk-"))] | length')
+          echo "$count of 12 chunks"
+          [ "$count" = 12 ]
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: long-chunk-*
+          path: encrypted/long
+          run-id: ${{ github.event_name == 'workflow_dispatch' && github.run_id || env.LONG_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: others-*
+          path: encrypted/new
+      - if: github.event_name != 'workflow_dispatch'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: out-of-scope-chunk-*
+          path: encrypted/oos
+          run-id: ${{ env.OUT_OF_SCOPE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: sentence-check
+          path: out
+      - name: Assemble
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          set -euo pipefail
+          for archive in encrypted/*/*/chunk.bin; do
+            dir="chunks/$(basename "$(dirname "$(dirname "$archive")")")/$(basename "$(dirname "$archive")")"
+            mkdir -p "$dir"
+            python ci/checkpoint.py unpack --root "$dir" --archive "$archive"
+          done
+          python corpus/acquire_long_texts.py bundle --inputs chunks/long/*/out/long --out out/long
+          # The languages collected in this run come last: they replace those of the reused run.
+          shopt -s nullglob
+          python corpus/acquire_out_of_scope.py assemble --inputs chunks/oos/*/out/oos chunks/new/*/out/oos --out out/out_of_scope
+          cp -r chunks/new/others-frozen/out/frozen out/frozen
+      - name: Encrypt for the training machines
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python ci/checkpoint.py pack --archive even-lengths.bin --key-env EXPORT_LANGID32_LEY --include out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: even-lengths-material
+          path: even-lengths.bin
+          if-no-files-found: error
+          retention-days: 30
+      - if: always()
+        run: rm -rf encrypted chunks out even-lengths.bin

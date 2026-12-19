@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from langid32.common import near_languages
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG = REPO_ROOT / "config" / "langid32.toml"
 CONFIG_ENV = "LANGID32_CONFIG"
@@ -19,11 +21,25 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         config = tomllib.load(stream)
     if config.get("schema_version") != 1:
         raise ValueError(f"Unsupported langid-32 config schema in {config_path}")
+    apply_near_languages(config)
     validate_acquisition_policy(config)
     validate_jql_policy(config)
     validate_training_policy(config)
     validate_evaluation_policy(config)
     return config
+
+
+def apply_near_languages(config: dict[str, Any]) -> None:
+    """Sizes of config/near-languages.toml: what a language gets beyond the profile's size is extra, for training only."""
+    path = config.get("near_languages", {}).get("file")
+    if not path:
+        return
+    selection = config["candidate"]["selection"]
+    extra = selection["train_extra"]
+    if extra["languages"]:
+        raise ValueError("Extra rows are set twice: in candidate.selection.train_extra and in " + path)
+    base = int(selection["first_pool_per_language"]) + int(selection["second_pool_per_language"])
+    extra["languages"] = near_languages.extra_rows(near_languages.load_groups(path), base)
 
 
 def validate_acquisition_policy(config: dict[str, Any]) -> None:
@@ -34,7 +50,7 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
         raise ValueError("Acquisition must apply quality and privacy filters before quota accounting")
     profile = config.get("profile", {})
     profile_name = profile.get("name", "release")
-    approved_profiles = {"test": 10, "debug": 200, "release": 20000, "release-40k": 30000}
+    approved_profiles = {"test": 200, "debug": 200, "release": 20000, "release-40k": 30000}
     if profile_name not in approved_profiles:
         raise ValueError(f"Unknown acquisition profile: {profile_name!r}")
     expected_target = approved_profiles[profile_name]
@@ -84,7 +100,7 @@ def validate_acquisition_policy(config: dict[str, Any]) -> None:
 def validate_jql_policy(config: dict[str, Any]) -> None:
     """Lock the accepted full-pool JQL policy and deferred final-selection boundary."""
     profile_name = config.get("profile", {}).get("name", "release")
-    expected_target = {"test": 10, "debug": 200, "release": 20000, "release-40k": 30000}[profile_name]
+    expected_target = {"test": 200, "debug": 200, "release": 20000, "release-40k": 30000}[profile_name]
     jql = config["jql"]
     expected_judges = ["gemma", "mistral", "llama"]
     if jql.get("enabled") is not True or jql.get("judges") != expected_judges:
@@ -133,7 +149,7 @@ def validate_jql_policy(config: dict[str, Any]) -> None:
         raise ValueError("The approved final-selection stage must be enabled")
     if int(selection.get("first_pool_per_language", 0)) <= 0 or int(selection.get("second_pool_per_language", 0)) <= 0:
         raise ValueError("Both final-selection pools must have positive targets")
-    expected_pools = {"test": (10, 10), "debug": (1000, 1000), "release": (15000, 15000),
+    expected_pools = {"test": (300, 300), "debug": (1000, 1000), "release": (15000, 15000),
                       "release-40k": (20000, 20000)}
     actual_pools = (
         int(selection["first_pool_per_language"]),
@@ -233,18 +249,10 @@ def validate_training_policy(config: dict[str, Any]) -> None:
         raise ValueError("training.mixing.fresh_each_epoch must be true or false")
     if not 0.0 <= float(mixing.get("epoch_share", -1)) < 1.0:
         raise ValueError("training.mixing.epoch_share must be in [0, 1)")
-    thresholds = training.get("thresholds", {})
-    lowest, highest = float(thresholds.get("minimum", 0)), float(thresholds.get("maximum", 0))
-    if not 0.0 < lowest <= highest < 1.0:
-        raise ValueError("training.thresholds minimum/maximum must satisfy 0 < minimum <= maximum < 1")
-    if not 0.0 <= float(thresholds.get("target_false_positive_rate", -1)) < 1.0:
-        raise ValueError("training.thresholds.target_false_positive_rate must be in [0, 1)")
     if int(training.get("seed", -1)) < 0:
         raise ValueError("training.seed must be non-negative")
     if training.get("device") not in {"auto", "cpu", "cuda", "mps"}:
         raise ValueError("training.device must be auto, cpu, cuda or mps")
-    if not 0.0 < float(training.get("prediction_threshold", 0)) < 1.0:
-        raise ValueError("training.prediction_threshold must be between zero and one")
     builder = training.get("multilingual_builder", {})
     for key in ("seed", "min_sentence_characters", "max_sentence_characters",
                 "max_sentence_utf8_bytes", "mixtures_per_language_per_split"):

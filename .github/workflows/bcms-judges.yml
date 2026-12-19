@@ -1,0 +1,62 @@
+name: Outside judges of Bosnian, Croatian and Serbian
+
+# Runs CLARIN.SI's two published BCMS classifiers (BENCHić-lang, github.com/clarinsi/benchich)
+# on our Croatian, Bosnian and Serbian test sentences, and looks at the VarDial 2024 multi-label
+# BCMS set (zenodo.org/records/10998042, CC BY-SA 4.0). Outside models run here, never locally.
+# The sentences arrive encrypted (export key) as an asset of a draft release; the output holds
+# ids, labels and scores only, no text. Nothing is published.
+
+on:
+  push:
+    branches: [corpus/even-lengths]
+    paths:
+      - .github/workflows/bcms-judges.yml
+      - ci/bcms_judges.py
+
+permissions:
+  contents: write     # read the draft release that carries the encrypted input
+  actions: read
+
+env:
+  INPUT_RELEASE: bcms-judges-input
+  BENCHICH_COMMIT: 7496f7830cb3c4a726d62982969f1ec1e538e9de
+  VARDIAL_URL: https://zenodo.org/records/10998042/files/VarDial2024_DSL-ML_BCMS.zip?download=1
+  VARDIAL_MD5: 75f971fcaead8b2d415fe1019807a0ff
+
+jobs:
+  judges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"   # classify.joblib holds a function compiled by Python 3.10 or earlier
+      - run: pip install --quiet cloudpickle scikit-learn==1.6.1 joblib numpy pandas pyarrow cryptography transliterate parse
+      - name: Encrypted input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: |
+          gh release download "$INPUT_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern 'bcms-test.bin' --dir encrypted
+          python ci/checkpoint.py unpack --root . --archive encrypted/bcms-test.bin --key-env EXPORT_LANGID32_LEY
+          rm -rf encrypted
+      - name: CLARIN classifiers, pinned commit
+        run: |
+          git init -q benchich && cd benchich
+          git remote add origin https://github.com/clarinsi/benchich
+          git fetch -q --depth 1 origin "$BENCHICH_COMMIT" && git checkout -q FETCH_HEAD
+      - name: VarDial 2024 multi-label BCMS set
+        run: |
+          curl -sSfL "$VARDIAL_URL" -o vardial.zip
+          echo "$VARDIAL_MD5  vardial.zip" | md5sum -c -
+      - name: Judge
+        run: python ci/bcms_judges.py --input input/bcms-test.parquet --benchich benchich --vardial vardial.zip --output out
+      - name: Remove the sentences
+        if: always()
+        run: rm -rf input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bcms-judges
+          path: out/
+          retention-days: 30

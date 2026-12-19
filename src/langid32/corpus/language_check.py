@@ -35,6 +35,7 @@ from typing import Callable
 import numpy as np
 
 from langid32.common.baselines import ISO1_EXTRA, ISO3
+from langid32.common.downloads import hub_file, require_allowed
 
 MODELS = {
     "glotlid-v4": ("cis-lmu/glotlid", "model_v4.bin", "e9592e0a9bc3b6f2a946de94faaa188d1dd6f522",
@@ -58,8 +59,6 @@ DETECTORS = ("glotlid-v4", "openlid-v3", "slide-fast")
 
 def model_path(name: str) -> Path:
     """Download (or reuse) one pinned model file and verify its SHA-256."""
-    from huggingface_hub import hf_hub_download
-
     from huggingface_hub import constants as hf_constants
 
     from langid32.common.progress import Heartbeat, folder_size, human_bytes
@@ -69,6 +68,7 @@ def model_path(name: str) -> Path:
         (url, expected), repo, filename = LID176, "fasttext", "lid.176.bin"
         path = Path(hf_constants.HF_HUB_CACHE).parent / "langid32" / filename
         if not path.is_file():
+            require_allowed(filename)
             path.parent.mkdir(parents=True, exist_ok=True)
             partial = path.with_suffix(".part")
             with Heartbeat(f"model {filename}", lambda: folder_size(path.parent)):
@@ -77,7 +77,7 @@ def model_path(name: str) -> Path:
     else:
         repo, filename, revision, expected = MODELS[name]
         with Heartbeat(f"model {repo}/{filename}", lambda: folder_size(hf_constants.HF_HUB_CACHE)):
-            path = Path(hf_hub_download(repo, filename, revision=revision))
+            path = Path(hub_file(repo, filename, revision))
     print(f"[language-check] {name}: {human_bytes(path.stat().st_size)} ready in "
           f"{time.monotonic() - started:.0f}s", flush=True)
     if os.environ.get("LANGID32_SKIP_MODEL_HASH") != "1":

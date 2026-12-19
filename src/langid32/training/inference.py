@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from langid32.common.decision import CONFIDENCE, decide
 from langid32.training import clusters as _clusters
 from langid32.training.features import byte_ids, char_ngram_ids, embedding_bag_batch, sparse_rows, word_feature_ids
 from langid32.training.models import BranchedByteTransformer, ByteTransformer, CharEmbeddingBag, SparseNgramLogReg, WordByteTransformer
@@ -105,28 +106,72 @@ def output_count(hyper: dict, classes: int) -> int:
     return classes - 1 + len(hyper.get("oos_groups", [])) + extra
 
 
-def public_scores(raw: np.ndarray, hyper: dict, gates: dict | None = None) -> np.ndarray:
+def public_scores(raw: np.ndarray, hyper: dict) -> np.ndarray:
     """Reported scores (34 languages plus "other") from the model's own outputs.
 
     single: the outputs are the reported scores. none: other = 1 - the highest in-scope score.
     groups: other = the highest out-of-scope group score; the group outputs are dropped.
     With clusters, a member's score is the cluster's presence x the member's lean (see clusters).
     """
-    raw, _ = _clusters.split(raw, hyper, gates)
+    raw, _ = _clusters.split(raw, hyper)
     mode = hyper.get("oos_output", "single")
     if mode == "single" or raw.size == 0:
         return raw
     other_index = int(hyper["other_index"])
     groups = len(hyper.get("oos_groups", []))
+    if mode == "neighbours":
+        # other = the highest neighbour, or 1 - the highest of every output when none is high.
+        in_scope, neighbours = raw[:, :-groups], raw[:, -groups:]
+        derived = 1.0 - np.maximum(in_scope.max(1), neighbours.max(1))
+        other = np.maximum(derived, neighbours.max(1))
+        return np.insert(in_scope, other_index, other, axis=1).astype(np.float32)
     in_scope = raw[:, :raw.shape[1] - groups] if groups else raw
     other = raw[:, -groups:].max(1) if groups else 1.0 - in_scope.max(1)
     return np.insert(in_scope, other_index, other, axis=1).astype(np.float32)
 
 
+def neighbour_decision(raw: np.ndarray, hyper: dict, merge: bool) -> tuple[np.ndarray, np.ndarray]:
+    """Mode neighbours: the fixed rule over our languages, the neighbours and a derived "other"
+    (1 - the highest output, which repeats them and so is no rival, as in mode none).
+
+    merge=True: the neighbours count as one language, the highest of them (a sentence that is
+    either Galician or Asturian is out of scope either way). Columns: in-scope, neighbours (or
+    their highest), derived other. Returns (scores, named).
+    """
+    raw, _ = _clusters.split(raw, hyper)
+    groups = len(hyper["oos_groups"])
+    in_scope, neighbours = raw[:, :-groups], raw[:, -groups:]
+    if merge:
+        neighbours = neighbours.max(1, keepdims=True)
+    derived = 1.0 - np.maximum(in_scope.max(1), neighbours.max(1))
+    scores = np.column_stack([in_scope, neighbours, derived]).astype(np.float32)
+    return scores, decide(scores, scores.shape[1] - 1)
+
+
+def named_from_raw(raw: np.ndarray, hyper: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Reported scores and named languages (34 + "other") from the model's own outputs.
+
+    Every mode but neighbours: public_scores and the fixed rule. Neighbours: the rule is applied
+    with the neighbours as languages that can be left out (a Spanish answer must lead Galician by
+    0.2); a named neighbour, or the derived other, is reported as "other".
+    """
+    scores = public_scores(raw, hyper)
+    if hyper.get("oos_output", "single") != "neighbours":
+        return scores, decide(scores, derived_other(hyper))
+    _, named = neighbour_decision(raw, hyper, merge=True)
+    other = named[:, -2] | named[:, -1]
+    return scores, np.insert(named[:, :-2], int(hyper["other_index"]), other, axis=1)
+
+
+def derived_other(hyper: dict) -> int | None:
+    """Column of "other" when it is 1 - the highest language score, else None (see decision.decide)."""
+    return int(hyper["other_index"]) if hyper.get("oos_output", "single") == "none" else None
+
+
 def predict_scores(model: torch.nn.Module, texts: list[str], route: str, hyper: dict,
-                   device: torch.device, batch_size: int = 512, gates: dict | None = None) -> np.ndarray:
+                   device: torch.device, batch_size: int = 512) -> np.ndarray:
     """Independent per-language presence probabilities, shape (len(texts), classes)."""
-    return public_scores(predict_outputs(model, texts, route, hyper, device, batch_size), hyper, gates)
+    return public_scores(predict_outputs(model, texts, route, hyper, device, batch_size), hyper)
 
 
 @torch.no_grad()
@@ -166,38 +211,47 @@ def release_cache(device: torch.device) -> None:
 
 
 class LanguageIdentifier:
-    """A trained checkpoint with its classes and frozen per-language thresholds."""
+    """A trained checkpoint and its classes. Languages are named by the fixed rule of
+    langid32.common.decision; cut-offs stored in checkpoints up to round 14 are ignored."""
 
     def __init__(self, path: str | Path, device: str | None = None):
         checkpoint = torch.load(Path(path), map_location="cpu", weights_only=False)
         self.route = checkpoint["route"]
         self.classes = list(checkpoint["classes"])
         self.hyper = dict(checkpoint["hyper"])
-        self.thresholds = np.asarray(checkpoint["thresholds"], dtype=np.float32)
         self.device = pick_device(device)
         self.model = build_model(self.route, self.hyper, output_count(self.hyper, len(self.classes)))
         self.model.load_state_dict(checkpoint["model_state"])
         self.model.to(self.device)
         self.epoch = checkpoint.get("epoch")
-        tuned = checkpoint.get("cluster_thresholds") or []
-        self.cluster_thresholds = np.asarray(
-            tuned if len(tuned) == len(self.clusters) else
-            [float(self.hyper.get("cluster_threshold", 0.5))] * len(self.clusters), dtype=np.float32)
-        # Lean cut-offs (see clusters.lean_cutoffs); their members' thresholds are the cut-offs.
-        self.gates = {"cluster_thresholds": self.cluster_thresholds.tolist(),
-                      "lean_cutoffs": dict(checkpoint.get("lean_cutoffs") or {})}
 
     @property
     def clusters(self) -> list[dict]:
         return list(self.hyper.get("clusters") or [])
 
     def scores(self, texts: list[str], batch_size: int = 512) -> np.ndarray:
-        return predict_scores(self.model, texts, self.route, self.hyper, self.device, batch_size, self.gates)
+        raw = predict_outputs(self.model, texts, self.route, self.hyper, self.device, batch_size)
+        return self._keep(raw)
+
+    def _keep(self, raw: np.ndarray) -> np.ndarray:
+        # Mode neighbours names languages from the raw outputs: decide() finds them by the scores.
+        scores, named = named_from_raw(raw, self.hyper)
+        self._named = (scores, named)
+        return scores
 
     def scores_and_presence(self, texts: list[str], batch_size: int = 512) -> tuple[np.ndarray, np.ndarray]:
         """Reported scores and, per cluster, its presence probability (shape texts x clusters)."""
         raw = predict_outputs(self.model, texts, self.route, self.hyper, self.device, batch_size)
-        return public_scores(raw, self.hyper, self.gates), _clusters.split(raw, self.hyper)[1]
+        return self._keep(raw), _clusters.split(raw, self.hyper)[1]
+
+    def decide(self, scores: np.ndarray) -> np.ndarray:
+        """Named languages (booleans) from this model's scores."""
+        kept = getattr(self, "_named", None)
+        if kept is not None and kept[0] is scores:
+            return kept[1]
+        if self.hyper.get("oos_output", "single") == "neighbours":
+            raise ValueError("mode neighbours: decide() needs the scores returned by scores()")
+        return decide(scores, derived_other(self.hyper))
 
     def detect(self, texts: list[str]) -> list[dict[str, float]]:
         """Detected languages with their scores, for each text.
@@ -207,10 +261,10 @@ class LanguageIdentifier:
         """
         scores, presence = self.scores_and_presence(texts)
         result = []
-        for row, present in zip(scores, presence):
-            found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(row >= self.thresholds)}
+        for row, named, present in zip(scores, self.decide(scores), presence):
+            found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(named)}
             for k, cluster in enumerate(self.clusters):
-                if present[k] >= self.cluster_thresholds[k] and not any(self.classes[i] in found for i in cluster["public"]):
+                if present[k] >= CONFIDENCE and not any(self.classes[i] in found for i in cluster["public"]):
                     found[cluster["name"]] = float(present[k])
             result.append(found)
         return result

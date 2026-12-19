@@ -140,31 +140,35 @@ def test_release_40k_profile_is_release_with_more_data():
     assert acquisition_target(big, "gaois_irish_legislation", "ga") == 30000
     selection = big["candidate"]["selection"]
     assert (selection["first_pool_per_language"], selection["second_pool_per_language"]) == (20000, 20000)
-    assert selection["train_extra"]["languages"] == {}
+    assert selection["train_extra"]["languages"]["nb"] == 20000      # config/near-languages.toml
+    assert "fr" not in selection["train_extra"]["languages"]
     # Everything else is release's.
     assert big["jql"] == release["jql"] and big["project"] == release["project"]
     assert big["candidate"]["splits"] == release["candidate"]["splits"]
     assert big["execution"] == release["execution"]
 
 
-def test_test_profile_uses_tiny_source_targets_and_debug_jql_runtime():
+def test_test_profile_uses_small_source_targets_and_debug_jql_runtime():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
     test = load_config(root / "config/langid32-test.toml")
     debug = load_config(root / "config/langid32-debug.toml")
     assert test["profile"]["name"] == "test"
-    assert test["candidate"]["selection"]["first_pool_per_language"] == 10
-    assert test["candidate"]["selection"]["second_pool_per_language"] == 10
-    assert test["acquisition"]["first_pass_target_per_source_language"] == 10
+    assert test["candidate"]["selection"]["first_pool_per_language"] == 300
+    assert test["candidate"]["selection"]["second_pool_per_language"] == 300
+    assert test["acquisition"]["first_pass_target_per_source_language"] == 200
     for source, rule in test["acquisition"]["source_rules"].items():
         if not rule.get("exclude", False):
-            assert rule.get("target", 10) == 10, source
+            assert rule.get("target", 200) == 200, source
     assert test["acquisition"]["source_rules"]["waiting_sources"]["minimum_retained_records"] == 1
     assert test["jql"] == debug["jql"]
     assert test["project"]["languages"] == debug["project"]["languages"]
-    assert acquisition_target(test, "gaois_irish_legislation", "ga") == 10
-    assert language_target(test, "is") == 20
+    assert acquisition_target(test, "gaois_irish_legislation", "ga") == 200
+    assert language_target(test, "is") == 600
+    full = load_config(root / "config/langid32-40k.toml")      # a trial runs the checks of a full build
+    for check in ("language_check", "segment_check", "whole_sentence_check"):
+        assert test["acquisition"][check] == full["acquisition"][check]
 
 
 def test_training_routes_are_centrally_configured_and_profile_consistent():
@@ -188,11 +192,10 @@ def test_training_routes_are_centrally_configured_and_profile_consistent():
             assert release["training"]["routes"][variant][key] == release["training"]["routes"]["b"][key]
     assert release["training"]["stopping"] == {"metric": "validation_loss", "patience": 3, "min_delta": 0.001, "loss_min_relative_delta": 0.002}
     assert release["training"]["mixing"] == {"fresh_each_epoch": True, "epoch_share": 0.30}
-    assert release["training"]["thresholds"]["target_false_positive_rate"] == 0.001
+    assert "thresholds" not in release["training"]     # the decision rule is fixed
     assert release["training"]["max_train_sentences_per_language"] == 0
     assert release["evaluation"]["targets"]["detection_rate_min"] == 0.99
     assert release["evaluation"]["targets"]["false_positive_rate_max"] == 0.001
-    assert release["training"]["prediction_threshold"] == 0.5
     assert release["training"]["max_bytes"] == 512
     assert release["training"]["multilingual_builder"]["max_sentence_utf8_bytes"] == 80
     assert release["training"]["multilingual_builder"]["language_count_shares"] == {

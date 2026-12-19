@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import random
+from collections import Counter
 from pathlib import Path
 
 import pyarrow as pa
@@ -13,10 +14,12 @@ import pyarrow.parquet as pq
 
 from langid32.training.mixing import is_mixable, make_mixtures, per_anchor_counts
 from langid32.common.out_of_scope import (
-    OTHER, inject_names, is_latin_with_diacritics, load_names, name_only_fragment, split_names,
+    OTHER, normalized_hash, inject_names, is_latin_with_diacritics, load_names, name_only_fragment, split_names,
     strip_diacritics,
 )
 from langid32.common.settings import load_config
+from langid32.common.text_lengths import factor, load_lengths
+from langid32.training.lengths import places_for, shape
 
 IGNORE = -1  # label value: this language column is not trained or scored for this row
 AUGMENTED_SOURCES = ("names_only", "names_injected", "diacritics_stripped")
@@ -50,8 +53,23 @@ def _write_parquet(path: Path, rows: list[dict]) -> None:
     pq.write_table(pa.Table.from_pylist(rows), path, compression="zstd")
 
 
-def load_out_of_scope(directory: Path, split_cfg: dict, classes: list[str]) -> tuple[dict, list[dict]]:
-    """Out-of-scope rows with their split: held-out languages go to test only."""
+def within_tested(groups: dict[str, int], limit: int) -> set[str]:
+    """Documents, in a fixed pseudo-random order, that fit in `limit` rows; the others are left out."""
+    kept, rows = set(), 0
+    for group in sorted(groups, key=lambda g: hashlib.sha256(g.encode("utf-8")).digest()):
+        if rows + groups[group] <= limit:
+            kept.add(group)
+            rows += groups[group]
+    return kept
+
+
+def load_out_of_scope(directory: Path, split_cfg: dict, classes: list[str],
+                      settings: dict | None = None) -> tuple[dict, list[dict]]:
+    """Out-of-scope rows with their split: held-out languages go to test only.
+
+    settings: the languages of config/out-of-scope.toml. One with `tested` keeps at most that many
+    rows in validation and in the test. The rest of those documents is not used at all, as for the
+    extra rows of our languages: a larger training set changes neither split's balance."""
     manifest_path = directory / "out-of-scope-manifest.json"
     if not manifest_path.is_file():
         raise ValueError("Missing out-of-scope-manifest.json in " + str(directory))
@@ -65,14 +83,21 @@ def load_out_of_scope(directory: Path, split_cfg: dict, classes: list[str]) -> t
         bad = [m for m in entry.get("mask", []) if m not in index or m == OTHER]
         if bad:
             raise ValueError(code + ": mask names unknown languages " + str(bad))
-        for row in pq.read_table(path).to_pylist():
+        table = pq.read_table(path).to_pylist()
+        splits = ["test" if row["held_out"] else
+                  split_for(row["group_id"], str(split_cfg["seed"]),
+                            float(split_cfg["validation_fraction"]), float(split_cfg["test_fraction"]))
+                  for row in table]
+        limit = (settings or {}).get(code, {}).get("tested")
+        kept = {split: within_tested(Counter(r["group_id"] for r, s in zip(table, splits) if s == split), limit)
+                for split in ("validation", "test")} if limit else {}
+        for row, split in zip(table, splits):
+            if split in kept and row["group_id"] not in kept[split]:
+                continue
             labels = [0] * len(classes)
             labels[index[OTHER]] = 1
             for masked in row["mask"]:
                 labels[index[masked]] = IGNORE
-            split = ("test" if row["held_out"] else
-                     split_for(row["group_id"], str(split_cfg["seed"]),
-                               float(split_cfg["validation_fraction"]), float(split_cfg["test_fraction"])))
             rows.append({"id": row["id"], "text": row["sentence"].strip(), "split": split,
                          "languages": [OTHER], "labels": labels, "source_ids": [row["id"]],
                          "language_count": 1,
@@ -111,16 +136,153 @@ def augment(monolingual_rows: list[dict], classes: list[str], augmentation: dict
     return rows, counts
 
 
-def out_of_scope_split_config(cfg: dict) -> dict:
-    """Split settings of the out-of-scope set (its own seed, so its groups split independently)."""
+def load_long_texts(directory: Path, cfg: dict, classes: list[str], oos: dict) -> list[dict]:
+    """Passages of corpus/acquire_long_texts.py with their split: by web page, as the published rows."""
+    manifest = json.loads((directory / "long-texts-manifest.json").read_text(encoding="utf-8"))
+    index = {language: i for i, language in enumerate(classes)}
+    rows = []
+    for code, entry in manifest["languages"].items():
+        path = directory / f"{code}.parquet"
+        if file_sha256(path) != entry["sha256"]:
+            raise ValueError(code + ": long texts do not match their manifest")
+        inside = code in index
+        settings = {"mask": [], "held_out": False} if inside else oos["languages"][code]
+        split_cfg = cfg["candidate"]["splits"] if inside else oos["splits"]
+        labels = [0] * len(classes)
+        labels[index[code if inside else OTHER]] = 1
+        for masked in settings["mask"]:
+            labels[index[masked]] = IGNORE
+        for row in pq.read_table(path).to_pylist():
+            split = "test" if settings["held_out"] else split_for(
+                row["group_id"], str(split_cfg["seed"]), float(split_cfg["validation_fraction"]), float(split_cfg["test_fraction"]))
+            rows.append({"id": row["id"], "text": row["sentence"], "split": split, "languages": [code if inside else OTHER],
+                         "labels": labels, "source_ids": [row["id"]], "language_count": 1, "code": code,
+                         "origin": row["source"],
+                         "source": row["source"] if inside else ("oos-heldout:" if settings["held_out"] else "oos:") + code})
+    return rows
+
+
+def even_lengths(rows: list[dict], long_rows: list[dict], bad: dict, classes: list[str], oos: dict,
+                 lengths: dict) -> tuple[list[dict], list[dict], dict]:
+    """Training rows with the same spread of lengths in every language, and the test by length.
+
+    rows: single-language rows of every split, with `code` (language) and `origin` (source).
+    bad: {language: {"rows", "sentences"}: hashes} of sentences found in another language
+    (corpus/check_published_sentences.py). Those rows leave training; the existing test and
+    validation rows are never touched. Returns (training rows, length test, report).
+    """
+    by_code: dict[str, dict[str, list[dict]]] = {}
+    for row in [*rows, *long_rows]:
+        by_code.setdefault(row["code"], {}).setdefault(row["split"], []).append(row)
+    kept_out = {normalized_hash(r["text"]) for r in rows if r["split"] != "train"}
+    seed, shares = str(lengths["shaping"]["seed"]), lengths["bands"]["shares"]
+    per_band = lengths["test"]["rows_per_band"]
+    added = {r["id"] for r in long_rows}              # extra material: a language keeps its number of rows
+    train, test, report = [], [], {}
+    parts = {}
+    for code, splits in sorted(by_code.items()):      # the test first: training must not repeat it
+        entry = oos["languages"].get(code, {"near": [], "held_out": False, "group": "in_scope"})
+        found = bad.get(code, {})
+        unit, wrong = factor(lengths, code, entry["near"]), set(found.get("rows", ())) | set(found.get("sentences", ()))
+        parts[code], report[code] = (splits, unit, wrong), {"factor": unit}
+        if splits.get("test"):
+            wanted = int(per_band["held_out" if entry["held_out"] else entry["group"]])
+            made, report[code]["test"] = shape(splits["test"], lengths, unit, [wanted] * len(shares), random.Random(f"{seed}:test:{code}"), wrong)
+            test += made
+    kept_out |= {normalized_hash(r["text"]) for r in test}
+    for code, (splits, unit, wrong) in parts.items():
+        if not splits.get("train"):
+            continue
+        part = report[code]
+        published = [r for r in splits["train"] if r["id"] not in added]
+        stock = [r for r in splits["train"] if (h := normalized_hash(r["text"])) not in wrong and h not in kept_out]
+        part["in_another_language"] = sum(normalized_hash(r["text"]) in wrong for r in splits["train"])
+        part["also_in_test"] = len(splits["train"]) - part["in_another_language"] - len(stock)
+        # A sentence cut out of a training text can be in a test too: those are not used either.
+        made, part["train"] = shape(stock, lengths, unit, places_for(len(published), shares), random.Random(f"{seed}:train:{code}"), wrong | kept_out)
+        train += [r for r in made if normalized_hash(r["text"]) not in kept_out]
+    return train, test, report
+
+
+def check_even(report: dict, lengths: dict) -> list[str]:
+    """Languages whose training rows miss a target of config/text-lengths.toml, in words."""
+    shares = lengths["bands"]["shares"]
+    allowed, largest = float(lengths["shaping"]["tolerance_points"]), float(lengths["shaping"]["max_source_share"])
+    missed = []
+    for code, part in report.items():
+        made = part.get("train")
+        if not made:
+            continue
+        for band, share in enumerate(shares):
+            gap = 100 * (made["bands"][band] / max(1, made["rows"]) - share)
+            if abs(gap) > allowed:
+                missed.append(f"{code}: band {band + 1} is {gap:+.1f} points from its target")
+            if made["sources"] >= 3 and made["largest_source"][band] > largest:
+                missed.append(f"{code}: one source fills {made['largest_source'][band]:.0%} of band {band + 1}")
+        if made["rows"] < 0.95 * made["wanted"]:
+            missed.append(f"{code}: {made['rows']} of {made['wanted']} rows")
+    return missed
+
+
+def out_of_scope_config(cfg: dict) -> dict:
+    """Settings of the out-of-scope set. Its splits have their own seed, so its groups split independently."""
     from langid32.common.out_of_scope import load_config as load_oos_config
     path = cfg["training"].get("out_of_scope", {}).get("config")
-    return load_oos_config(Path(path) if path else None)["splits"]
+    return load_oos_config(Path(path) if path else None)
+
+
+def shaped(rows: list[dict], out_of_scope_dir: Path, shaping: dict, cfg: dict,
+           classes: list[str]) -> tuple[list[dict], list[dict], dict]:
+    """The single-language rows with their training part redrawn (see even_lengths)."""
+    from langid32.common.out_of_scope import load_config as load_oos_config
+    path = cfg["training"].get("out_of_scope", {}).get("config")
+    oos = load_oos_config(Path(path) if path else None)
+    lengths = load_lengths(shaping.get("lengths"))
+    origins: dict[str, str] = {}
+
+    def described(row):
+        outside = row["source"].startswith("oos")
+        code = row["source"].partition(":")[2] if outside else row["languages"][0]
+        return dict(row, code=code, origin=origins.get(row["id"], row["source"]))
+
+    def read_origins(folder):
+        for name in Path(folder).glob("*.parquet"):
+            table = pq.read_table(name, columns=["id", "source"])
+            origins.update(zip(table.column("id").to_pylist(), table.column("source").to_pylist()))
+
+    read_origins(out_of_scope_dir)
+    replaced: set[str] = set()
+    newer = []
+    if shaping.get("train_out_of_scope"):
+        folder = Path(shaping["train_out_of_scope"])
+        manifest, found = load_out_of_scope(folder, oos["splits"], classes, oos["languages"])
+        replaced = set(manifest["languages"]) - set(shaping.get("keep_out_of_scope", ()))
+        read_origins(folder)
+        newer = [dict(r, code=r["source"].partition(":")[2]) for r in found if r["split"] == "train"]
+        newer = [r for r in newer if r["code"] in replaced]
+        for row in newer:
+            row.pop("masked")
+    rows = [described(r) for r in rows]
+    rows = [r for r in rows if not (r["split"] == "train" and r["code"] in replaced and r["source"].startswith("oos"))]
+    rows += [described(r) for r in newer]
+    long_rows = load_long_texts(Path(shaping["long_texts"]), cfg, classes, oos) if shaping.get("long_texts") else []
+    bad = json.loads(Path(shaping["sentence_check"]).read_text(encoding="utf-8")) if shaping.get("sentence_check") else {}
+    train, length_test, languages = even_lengths(rows, long_rows, bad, classes, oos, lengths)
+    frozen = [r for r in rows if r["split"] != "train"]
+    missed = check_even(languages, lengths)
+    report = {"bands": lengths["bands"], "seed": lengths["shaping"]["seed"], "missed_targets": missed,
+              "out_of_scope_rows_renewed": sorted(replaced), "languages": languages}
+    return frozen + train, length_test, report
 
 
 def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
-            out_of_scope_dir: Path | None = None) -> dict:
+            out_of_scope_dir: Path | None = None, shaping: dict | None = None) -> dict:
+    """shaping: even out text lengths in training and write length-test.parquet. Keys: long_texts
+    (folder), sentence_check (JSON), train_out_of_scope (folder: these rows replace the
+    out-of-scope training rows of the languages it has; validation and test stay), lengths."""
     cfg = load_config(config_path)
+    if shaping and not out_of_scope_dir:
+        raise ValueError("even text lengths need the out-of-scope set")
     split_cfg = cfg["candidate"]["splits"]
     builder = cfg["training"]["multilingual_builder"]
     languages = list(cfg["project"]["languages"])
@@ -174,12 +336,18 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
         entry = privacy_languages[language]
         if entry.get("file") != path.name:
             raise ValueError(language + ": privacy manifest points to a different Parquet")
-        parquet = pq.ParquetFile(path)
-        if parquet.metadata.num_rows != int(entry.get("output_rows", -1)):
+        table = pq.read_table(path)
+        extra = input_dir.parent / "extra" / path.name
+        if input_dir.name == "data" and extra.is_file():      # published in two files: main and extra set
+            table = pa.concat_tables([table, pq.read_table(extra)], promote_options="default")
+            table = table.sort_by("id")
+        if table.num_rows != int(entry.get("output_rows", -1)):
             raise ValueError(language + ": Parquet row count does not match privacy manifest")
-        if file_sha256(path) != entry.get("output_sha256"):
+        # The manifest describes the file before publication split it: then check the rows themselves.
+        if file_sha256(path) != entry.get("output_sha256") and (
+                "removed_ids" not in entry or set(entry["removed_ids"]) & set(table.column("id").to_pylist())):
             raise ValueError(language + ": Parquet checksum does not match privacy manifest")
-        names = set(parquet.schema_arrow.names)
+        names = set(table.schema.names)
         if not {"sentence", "id", "lang"} <= names:
             raise ValueError(language + ": Parquet must contain sentence, id and lang")
         group_col = next((name for name in
@@ -190,7 +358,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
         pool_col = "selection_pool" if "selection_pool" in names else None
         columns = (["sentence", "id", "lang"] + ([group_col] if group_col else [])
                    + ([source_col] if source_col else []) + ([pool_col] if pool_col else []))
-        for batch in parquet.iter_batches(columns=columns, batch_size=8192):
+        for batch in table.select(columns).to_batches(max_chunksize=8192):
             values = {name: batch.column(i).to_pylist() for i, name in enumerate(columns)}
             for i, (sentence, row_id, row_lang) in enumerate(
                     zip(values["sentence"], values["id"], values["lang"])):
@@ -230,8 +398,11 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
 
     out_of_scope_manifest = None
     if out_of_scope_dir:
+        oos = out_of_scope_config(cfg)
+        # With a newer set for training, this folder is the validation and test already in use: kept whole.
+        fixed = shaping and shaping.get("train_out_of_scope")
         out_of_scope_manifest, oos_rows = load_out_of_scope(
-            Path(out_of_scope_dir), out_of_scope_split_config(cfg), classes)
+            Path(out_of_scope_dir), oos["splits"], classes, None if fixed else oos["languages"])
         for split in ("train", "validation", "test"):
             mixable[split][OTHER] = []
         for row in oos_rows:
@@ -241,6 +412,9 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
             if not masked and is_mixable(row["text"], min_chars, max_chars, max_sentence_bytes):
                 mixable[row["split"]][OTHER].append({"text": row["text"], "language": OTHER,
                                                      "id": row["id"], "source": row["source"]})
+    shaping_report = None
+    if shaping:
+        monolingual_rows, length_test, shaping_report = shaped(monolingual_rows, out_of_scope_dir, shaping, cfg, classes)
     augmentation_counts = {}
     if cfg["training"].get("augmentation"):
         augmented, augmentation_counts = augment(monolingual_rows, classes, cfg["training"]["augmentation"])
@@ -262,10 +436,17 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
             mixture_rows[row["language_count"]].append(row)
 
     monolingual_path = output_dir / "monolingual.parquet"
+    for row in monolingual_rows:                       # working columns
+        for name in ("code", "origin", "band", "made"):
+            row.pop(name, None)
     _write_parquet(monolingual_path, monolingual_rows)
     outputs = {"monolingual.parquet": {
         "rows": len(monolingual_rows), "sha256": file_sha256(monolingual_path)
     }}
+    if shaping:
+        path = output_dir / "length-test.parquet"
+        _write_parquet(path, length_test)
+        outputs[path.name] = {"rows": len(length_test), "sha256": file_sha256(path)}
     for cardinality in (2, 3, 4, 5):
         path = output_dir / ("multilingual_" + str(cardinality) + ".parquet")
         rows = mixture_rows[cardinality]
@@ -290,6 +471,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
         },
         "augmentation": augmentation_counts,
         "privacy_manifest_sha256": file_sha256(privacy_path),
+        "even_lengths": shaping_report,
         "split_policy": {
             "seed": split_cfg["seed"], "validation_fraction": validation,
             "test_fraction": test_fraction,
@@ -331,8 +513,18 @@ def main():
     parser.add_argument("--config", type=Path)
     parser.add_argument("--out-of-scope-dir", type=Path,
                         help="Assembled out-of-scope set; adds the 'other' presence column")
+    parser.add_argument("--even-lengths", action="store_true",
+                        help="Same spread of text lengths in every language (config/text-lengths.toml); adds length-test.parquet")
+    parser.add_argument("--long-texts", type=Path, help="With --even-lengths: folder of corpus/acquire_long_texts.py")
+    parser.add_argument("--sentence-check", type=Path, help="With --even-lengths: JSON of corpus/check_published_sentences.py")
+    parser.add_argument("--train-out-of-scope-dir", type=Path,
+                        help="With --even-lengths: newer out-of-scope set, used for training rows only")
+    parser.add_argument("--keep-out-of-scope", nargs="*", default=[],
+                        help="Languages whose training rows still come from --out-of-scope-dir")
     args = parser.parse_args()
-    result = prepare(args.input_dir, args.output_dir, args.config, args.out_of_scope_dir)
+    shaping = {"long_texts": args.long_texts, "sentence_check": args.sentence_check,
+               "train_out_of_scope": args.train_out_of_scope_dir, "keep_out_of_scope": args.keep_out_of_scope} if args.even_lengths else None
+    result = prepare(args.input_dir, args.output_dir, args.config, args.out_of_scope_dir, shaping)
     print(json.dumps({name: value["rows"] for name, value in result["outputs"].items()},
                      indent=2))
 

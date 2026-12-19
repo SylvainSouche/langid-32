@@ -18,8 +18,14 @@ on:
         required: false
         type: boolean
         default: true
+      source_run_id:
+        description: "Publish the sentences this earlier run collected, instead of collecting again"
+        required: false
+        type: string
+        default: ""
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -28,6 +34,7 @@ concurrency:
 
 jobs:
   acquire:
+    if: inputs.source_run_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
@@ -66,17 +73,23 @@ jobs:
           name: out-of-scope-chunk-${{ steps.name.outputs.suffix }}
           path: chunk.bin
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30      # as long as the 34 languages: it can be published until then
       - name: Remove plaintext
         if: always()
         run: rm -rf out chunk.bin
 
   assemble-and-publish:
     needs: acquire
+    if: ${{ !cancelled() && (needs.acquire.result == 'success' || inputs.source_run_id != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # One publication at a time, the 34 languages included: each one rewrites the card.
+    concurrency:
+      group: hf-corpus-publish
+      cancel-in-progress: false
     env:
-      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || github.repository }}
+      LANGID32_CONTACT: ${{ vars.LANGID32_CONTACT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -88,6 +101,8 @@ jobs:
         with:
           pattern: out-of-scope-chunk-*
           path: encrypted
+          run-id: ${{ inputs.source_run_id || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Decrypt and assemble
         env:
           LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
@@ -129,14 +144,29 @@ jobs:
                   bad += not screen_text(text).accepted
           assert bad == 0, f"{bad} sentences fail the privacy screen"
           PY
+      # For `langid32 dataset fetch`: opened with the key kept on the owner's computer.
+      - name: Encrypt the assembled set for download
+        if: inputs.source_run_id == ''
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python ci/checkpoint.py pack --root hf-publish --archive out-of-scope-corpus.bin --key-env EXPORT_LANGID32_LEY --include out_of_scope
+      - if: inputs.source_run_id == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-of-scope-corpus-encrypted
+          path: out-of-scope-corpus.bin
+          if-no-files-found: error
+          retention-days: 30
       - name: Publish to Hugging Face under out_of_scope/
         if: ${{ inputs.publish }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          RUN_ID: ${{ github.run_id }}
+          RUN_ID: ${{ inputs.source_run_id || github.run_id }}
         run: |
           set -euo pipefail
           test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN secret"; exit 1; }
+          # The card, ATTRIBUTION.md and data/release-manifest.json, computed from these files.
+          python corpus/release_documents.py --root hf-publish --repo "$HF_DATASET_REPO" --new out_of_scope --run "$RUN_ID"
           python - <<'PY'
           import json, os
           from huggingface_hub import HfApi
@@ -144,7 +174,8 @@ jobs:
           repo = os.environ["HF_DATASET_REPO"]
           api.upload_folder(
               repo_id=repo, repo_type="dataset", folder_path="hf-publish", path_in_repo=".",
-              allow_patterns=["out_of_scope/*.parquet", "out_of_scope/out-of-scope-manifest.json"],
+              allow_patterns=["out_of_scope/*.parquet", "out_of_scope/out-of-scope-manifest.json",
+                              "README.md", "ATTRIBUTION.md", "data/release-manifest.json"],
               delete_patterns=["out_of_scope/*"],
               commit_message=f"Publish out-of-scope set from run {os.environ['RUN_ID']}",
           )
@@ -157,4 +188,4 @@ jobs:
           PY
       - name: Remove plaintext and encrypted workspaces
         if: always()
-        run: rm -rf encrypted chunks hf-publish
+        run: rm -rf encrypted chunks hf-publish out-of-scope-corpus.bin

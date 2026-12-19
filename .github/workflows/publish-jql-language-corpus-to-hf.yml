@@ -1,13 +1,10 @@
 name: Publish language corpus to Hugging Face
 
-# Final pipeline stage: takes the encrypted, privacy-treated per-language corpus
-# produced by the selection workflow and publishes it, with the dataset card,
-# to the Hugging Face dataset repository.
+# Final stage, started by hand: `langid32 dataset publish`. A build never publishes by itself.
+# Takes the encrypted, privacy-treated corpus of a selection run and publishes it, with the
+# dataset card, to the Hugging Face dataset repository.
 
 on:
-  workflow_run:
-    workflows: ["Select two-pool JQL language corpus"]
-    types: [completed]
   workflow_dispatch:
     inputs:
       selection_run_id:
@@ -19,58 +16,32 @@ permissions:
   actions: read
   contents: read
 
+# One publication at a time: each one rewrites the card from what the others published.
 concurrency:
   group: hf-corpus-publish
   cancel-in-progress: false
 
 jobs:
-  # Automatic publishing follows the release profile only. A corpus built under another profile
-  # (release-40k) stays as encrypted artifacts until it is reviewed and published by hand
-  # (workflow_dispatch with its selection run id).
-  gate:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
-    runs-on: ubuntu-latest
-    outputs:
-      publish: ${{ steps.profile.outputs.publish }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
-      - id: profile
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          config="$(jq -r '.config_path' pipeline-trigger.json)"
-          if [[ "$config" == config/langid32.toml ]]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Selection built under $config: not published automatically; review it, then run this workflow by hand with its selection run id."
-          fi
   publish:
-    needs: gate
-    if: needs.gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || github.repository }}
+      LANGID32_CONTACT: ${{ vars.LANGID32_CONTACT }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install publishing dependencies
-        run: python -m pip install --upgrade pip pyarrow cryptography huggingface_hub
+        run: python -m pip install --upgrade pip -e . pyarrow cryptography huggingface_hub
       - name: Validate the source selection run
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.selection_run_id || github.event.workflow_run.id }}
+          RUN_ID: ${{ inputs.selection_run_id }}
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
@@ -80,6 +51,7 @@ jobs:
           [[ "$(jq -r '.name' <<< "$run")" == "Select two-pool JQL language corpus" ]]
           [[ "$(jq -r '.head_branch' <<< "$run")" == main ]]
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$(jq -r '.head_sha' <<< "$run")" >> "$GITHUB_OUTPUT"
       - name: Download encrypted selected corpus
         uses: actions/download-artifact@v4
         with:
@@ -119,27 +91,20 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+          SELECTION_SHA: ${{ steps.source.outputs.head_sha }}
         run: |
           set -euo pipefail
           test -n "$HF_TOKEN" || { echo "::error::Missing HF_TOKEN secret"; exit 1; }
-          mkdir -p hf-publish/data hf-publish/extra
-          cp stage/out/languages/*-manifest.json hf-publish/data/
-          cp huggingface/README.md huggingface/ATTRIBUTION.md huggingface/CITATION.cff hf-publish/
           # Rows marked release_set = extra go to extra/<language>.parquet, the rest to data/.
-          python - <<'PY'
-          from pathlib import Path
-          import pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
-          for path in sorted(Path("stage/out/languages").glob("*.parquet")):
-              table = pq.read_table(path)
-              if "release_set" not in table.column_names:
-                  pq.write_table(table, Path("hf-publish/data") / path.name, compression="zstd")
-                  continue
-              for name, folder in (("main", "data"), ("extra", "extra")):
-                  part = table.filter(pc.equal(table["release_set"], name))
-                  if part.num_rows:
-                      pq.write_table(part, Path("hf-publish") / folder / path.name, compression="zstd")
-              assert pc.sum(pc.is_in(table["release_set"], value_set=pa.array(["main", "extra"]))).as_py() == table.num_rows, path.name
-          PY
+          python corpus/split_release_sets.py --selected stage/out/languages --out hf-publish
+          cp huggingface/CITATION.cff hf-publish/
+          # The card, ATTRIBUTION.md and data/release-manifest.json, computed from these files.
+          # The card gives the settings of the selection, even if config/ has changed since.
+          mkdir selection-config
+          git fetch -q --depth 1 origin "$SELECTION_SHA"
+          git archive "$SELECTION_SHA" config | tar -x -C selection-config
+          python corpus/release_documents.py --root hf-publish --repo "$HF_DATASET_REPO" --new main --run "$SOURCE_RUN_ID" \
+            --config-dir selection-config/config
           python - <<'PY'
           import os
           from pathlib import Path
@@ -158,7 +123,7 @@ jobs:
           extras = [f for f in files if f.startswith("extra/") and f.endswith(".parquet")]
           local_extras = list(Path("hf-publish/extra").glob("*.parquet"))
           assert len(extras) == len(local_extras), (len(extras), len(local_extras))
-          for name in ("data/post-treatment-manifest.json", "data/selection-manifest.json", "README.md", "ATTRIBUTION.md", "CITATION.cff"):
+          for name in ("data/post-treatment-manifest.json", "data/selection-manifest.json", "data/release-manifest.json", "README.md", "ATTRIBUTION.md", "CITATION.cff"):
               assert name in files, f"Missing {name}"
           print(f"Published {len(parquets)} main and {len(extras)} extra Parquets to {repo}")
           PY

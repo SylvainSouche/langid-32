@@ -9,7 +9,8 @@ in [objectives](objectives.md).
 - **Test set.** Every model is scored on the round-4 test split: 187,785 rows, of which 88,254
   single-language rows frozen since round 2, plus out-of-scope rows and mixes. The tools are
   scored on the same rows.
-- **Scoring rule, the same for every model.** Per-language thresholds tuned on validation for
+- **Scoring rule, the same for every model.** The figures on this page predate the fixed decision
+  rule of 2026-12-16 ([policy](../evaluation-policy.md), section 4). They use per-language thresholds tuned on validation for
   at most 0.1% false positives. nb|nn and hr|bs|sr are clusters: within a present cluster the
   stronger member is named, and hr is named only if at most 5% of Bosnian/Serbian validation
   rows would be ("lean5"). The criteria were never changed to suit a model.
@@ -152,7 +153,7 @@ B2 at reduced precision, round-10 model on the round-4 test split (scales per ro
 ONNX: the FP32 graph gives the same decisions as PyTorch. ONNX Runtime's own int8
 (`quantize_dynamic`, which also rounds activations) changed about 3 decisions in 1,000 and is
 about twice as fast as PyTorch on an Intel CPU (120 texts/s on one thread, 255 on eight, i7-11800H)
-but not on Apple silicon; a published ONNX int8 file needs its own thresholds and test scores.
+but not on Apple silicon; a published ONNX int8 file needs its own test scores.
 
 Not proposed, with the reason:
 - **A2 256k, hidden 128 (r7):** +0.16 macro-F1 over A2 128k for twice the size, and weaker on
@@ -168,5 +169,4 @@ Before publishing:
   (`.pt` files execute code when loaded). int8 and 3-bit weights are stored as integers with
   per-row scales, so the files have the sizes in the table above;
 - each model card names the dataset revision it was trained on (the 2026-12-09/10 release
-  with Bosnian and Serbian), the test split, the scoring rule, and the failed checks;
-- int8 and 3-bit thresholds are the ones re-tuned on validation, stored with each file.
+  with Bosnian and Serbian), the test split, the scoring rule, and the failed checks.

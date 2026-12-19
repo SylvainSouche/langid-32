@@ -1,11 +1,25 @@
 # Corpus creation
 
-From public sources to the published dataset. On GitHub Actions the workflows run in this order:
+<!-- objective: copy of docs/objective.md -->
+**Objective.** Produce language identification models with a reproducible, automatic process. The
+[GitHub project](https://github.com/SylvainSouche/langid-32) provides the tools, the platform that
+curates the text, and the definitions of the sources and of the pipeline. From these it produces both
+the [datasets](https://huggingface.co/datasets/SylvainSouche/langid-32) and the
+[models](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/README.md).
+
+You can use it in three ways:
+- **the GitHub project**, to produce your own datasets and models;
+- **the datasets**, for any use you see fit;
+- **the models**, to identify languages.
+<!-- /objective -->
+
+From public sources to the published dataset. `langid32 dataset build` starts it, on GitHub or on this
+computer ([guide](../docs/routes.md)). On GitHub Actions the workflows run in this order:
 
 1. `langid32-pipeline.yml`: acquisition, candidate pool and scoring input (`stages/`).
 2. `score-jql-assessment.yml`: quality scores for every candidate.
 3. `select-jql-language-corpus.yml`: selection per language, then privacy treatment.
-4. `publish-jql-language-corpus-to-hf.yml`: upload to Hugging Face.
+4. `publish-jql-language-corpus-to-hf.yml`: upload to Hugging Face, only when asked: `langid32 dataset publish`.
 5. `pii-scan.yml`: scan of the published files.
 
 `out-of-scope-corpus.yml` builds the `other` set separately. The rules are in the

@@ -13,6 +13,6 @@ def load_identifier(spec: str | Path, classes: list[str] | None = None, device: 
         parts = spec.split(":")
         if classes is None:
             raise ValueError("Baselines need the class list of the data they are scored on")
-        return BaselineIdentifier(parts[1], classes, parts[2] if len(parts) > 2 else "tuned")
+        return BaselineIdentifier(parts[1], classes, parts[2] if len(parts) > 2 else "fixed")
     from langid32.training.inference import LanguageIdentifier
     return LanguageIdentifier(spec, device=device)

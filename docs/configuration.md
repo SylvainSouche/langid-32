@@ -11,6 +11,8 @@ acquisition, corpus-size, source-balance, split, or JQL policy values.
 2. Source-specific default in `[acquisition.source_rules]`.
 3. Global first-pass acquisition target.
 
+Sizes of near languages, in and out of the 34: [`config/near-languages.toml`](near-languages.md).
+
 Final target overrides use `[candidate.language_target_overrides]`; otherwise
 all languages inherit the exact final target.
 

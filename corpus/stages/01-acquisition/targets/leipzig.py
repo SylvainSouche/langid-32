@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Freshly acquire the Leipzig News and Wikipedia corpora for all configured languages."""
 from __future__ import annotations
-import argparse, json, subprocess, sys
+import argparse, json, os, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -15,7 +15,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     subprocess.run([
         sys.executable, "corpus/acquire_leipzig_balanced.py",
-        "--out", str(out), "--config", str(ROOT / "config/langid32.toml"),
+        "--out", str(out), "--config", os.environ.get("LANGID32_CONFIG", str(ROOT / "config/langid32.toml")),
     ], cwd=ROOT, check=True)
     manifest_path = out / "manifest.json"
     if not manifest_path.is_file():

@@ -44,7 +44,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoints", nargs="+", required=True,
                         help="Checkpoint paths and/or baseline:<name>[:top1] (langid32.common.baselines)")
-    parser.add_argument("--corpus-dir", type=Path, required=True)
+    parser.add_argument("--corpus-dir", type=Path, nargs="+", required=True)
     parser.add_argument("--output", type=Path, required=True, help="Output path without extension")
     parser.add_argument("--config")
     args = parser.parse_args()
@@ -60,7 +60,7 @@ def main():
     for path in args.checkpoints:
         model = load_identifier(path, list(config["project"]["languages"]))
         models[model.route] = model
-    known = corpus_hashes(args.corpus_dir)
+    known = set().union(*map(corpus_hashes, args.corpus_dir))
 
     report = {"dataset": settings["flores_dataset"], "split": settings["flores_split"],
               "models": list(models), "languages": {}}
@@ -76,7 +76,7 @@ def main():
         item = {"scope": "in" if expected else "out", "codes": FLORES_CODES[language],
                 "sentence_count": len(kept), "removed_as_in_corpus": len(texts) - len(kept), "sentences": {}}
         for route, model in models.items():
-            item["sentences"][route] = summarize(model.scores(kept), model.thresholds, model.classes, expected)
+            item["sentences"][route] = summarize(model.decide(model.scores(kept)), model.classes, expected)
         report["languages"][language] = item
         print(language, len(kept), flush=True)
 

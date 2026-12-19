@@ -1,12 +1,33 @@
 # langid-32
 
-A small, reproducible language identifier for 34 languages, with the corpus it is trained on
-and the tests it is judged by.
+<!-- objective: copy of docs/objective.md -->
+**Objective.** Produce language identification models with a reproducible, automatic process. The
+[GitHub project](https://github.com/SylvainSouche/langid-32) provides the tools, the platform that
+curates the text, and the definitions of the sources and of the pipeline. From these it produces both
+the [datasets](https://huggingface.co/datasets/SylvainSouche/langid-32) and the
+[models](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/README.md).
+
+You can use it in three ways:
+- **the GitHub project**, to produce your own datasets and models;
+- **the datasets**, for any use you see fit;
+- **the models**, to identify languages.
+<!-- /objective -->
 
 - **Dataset:** [SylvainSouche/langid-32](https://huggingface.co/datasets/SylvainSouche/langid-32) on Hugging Face.
 - **Languages:** the 24 official EU languages, plus Arabic, Catalan, Chinese, Icelandic, Japanese,
   Korean, Norwegian Bokmål, Norwegian Nynorsk, Russian and Turkish. Anything else is `other`.
 - **Output:** one independent score per language, so a text that mixes languages can get several.
+
+## Start
+
+```sh
+pip install -e ".[train]"
+langid32 dataset download
+langid32 train
+```
+
+[Three ways to work with the project](docs/routes.md): with your own GitHub repository, with a clone
+only, or with a fork.
 
 ## Where things are
 

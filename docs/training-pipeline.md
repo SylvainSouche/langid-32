@@ -9,7 +9,7 @@ Input: the 34 per-language Parquets and `post-treatment-manifest.json` published
 refuses an unfiltered directory.
 
     python -m pip install -e ".[train]"
-    hf download SylvainSouche/langid-32 --repo-type dataset --include "data/*" --local-dir hf-dataset
+    hf download SylvainSouche/langid-32 --repo-type dataset --include "data/*" --include "extra/*" --local-dir hf-dataset
     python training/prepare_training_dataset.py --input-dir hf-dataset/data --output-dir runs/training-data
 
 The builder assigns source-document groups to train, validation or test (80/10/10), then
@@ -80,9 +80,9 @@ Each record has a `labels` vector in the manifest's `language_order` (34 languag
 | B | Byte-level Transformer | UTF-8 bytes, CLS token, four encoder blocks |
 
 Training follows [the evaluation policy](evaluation-policy.md): training mixes are
-regenerated every epoch (30% of each epoch), per-language thresholds are re-tuned on
-validation after every epoch, and training stops when validation macro-F1 has not improved
-by 0.001 for three epochs. `best.pt` holds the best epoch with its thresholds;
+regenerated every epoch (30% of each epoch), validation is read by the fixed decision rule
+after every epoch, and training stops when validation macro-F1 has not improved
+by 0.001 for three epochs. `best.pt` holds the best epoch;
 `training-report.json` holds the history and the validation report.
 `--train-fraction 0.25` (or 0.5) trains on a share of the sentences for learning curves.
 

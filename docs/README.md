@@ -1,5 +1,21 @@
 # Documentation index
 
+<!-- objective: copy of docs/objective.md -->
+**Objective.** Produce language identification models with a reproducible, automatic process. The
+[GitHub project](https://github.com/SylvainSouche/langid-32) provides the tools, the platform that
+curates the text, and the definitions of the sources and of the pipeline. From these it produces both
+the [datasets](https://huggingface.co/datasets/SylvainSouche/langid-32) and the
+[models](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/README.md).
+
+You can use it in three ways:
+- **the GitHub project**, to produce your own datasets and models;
+- **the datasets**, for any use you see fit;
+- **the models**, to identify languages.
+<!-- /objective -->
+
+- [Three ways to work with the project](routes.md): the `langid32` command
+- [What changes from one run to the next](reproducibility.md)
+
 ## Corpus creation
 - [Pipeline contract](pipeline-contract.md): stage order and acceptance rules
 - [Source register](source-register.md), [attribution](source-attribution-register.md), [exclusions](source-exclusion-registry.md), [catalogue](source-catalogue-matrix.md), [corpus inventory](corpus-inventory.md), [FineWeb2](fineweb2-inventory.md), [source inventory files](source-inventory/README.md)
@@ -14,6 +30,7 @@
 ## Evaluation
 - [Evaluation policy](evaluation-policy.md)
 - [Objectives](models/objectives.md), [results](models/results.md), [comparison with other tools](models/landscape.md), [synthesis](models/synthesis.md)
+- [Benchmark report](https://github.com/SylvainSouche/langid-32/tree/benchmark-results): all models on all tests, with a page per model ([how to rebuild it](../evaluation/README.md#benchmark-report))
 - [First-round result files](results/)
 
 ## Shared and CI

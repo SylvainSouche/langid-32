@@ -887,12 +887,13 @@ def main():
             source = "fineweb2:" + config
             bucket_key = (language, source_bucket(source))
             api = HfApi()
+            # Only this folder: listing all 9,600 files for each language gets "too many requests".
             files = sorted(
-                name for name in api.list_repo_files(
-                    "HuggingFaceFW/fineweb-2", repo_type="dataset",
+                entry.path for entry in api.list_repo_tree(
+                    "HuggingFaceFW/fineweb-2", f"data/{config}/train", repo_type="dataset",
                     revision=revisions["fineweb2"]
                 )
-                if name.startswith(f"data/{config}/train/") and name.endswith(".parquet")
+                if entry.path.endswith(".parquet")
             )
             if not files:
                 raise RuntimeError(f"No FineWeb-2 train Parquet shards found for {config} at pinned revision")

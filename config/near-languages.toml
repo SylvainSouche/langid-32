@@ -1,0 +1,205 @@
+# Languages that are easily taken for one another, in groups, and how many sentences each one gets.
+# This is the only place where these sizes are set (docs/near-languages.md).
+#
+# ours      languages of the 34. The size counts sentences at final selection. It cannot be under the
+#           profile's own size (40,000 in langid32-40k.toml): the first 40,000 are drawn as for every
+#           language, the rest comes from the candidates left over and only trains, never tests.
+# outside   languages that must be answered "other". The size counts sentences that passed every check.
+#           A number alone is the size. The long form can also say:
+#             every_epoch = true   all its training sentences are used at each pass over the data, as for
+#                                  our languages. Without it, they share the "other" sample
+#                                  (training.out_of_scope.max_rows_per_epoch) with everyone else.
+#             tested = 400         at most this many sentences in validation, and as many in the test, so
+#                                  that a larger language does not weigh more in the results.
+#
+# How a language is collected (sources, filters, script) stays in config/out-of-scope.toml.
+# Sizes marked "more" were raised on 2026-12-17: these pairs are the ones round 15 still confuses.
+
+[group.scandinavian]
+about = "Norwegian Bokmål and Nynorsk, Danish, Swedish, Icelandic, Faroese, southern Sámi languages"
+[group.scandinavian.ours]
+nb = 60000                # more
+nn = 60000                # more
+da = 60000                # more
+sv = 60000                # more
+is = 40000
+[group.scandinavian.outside]
+fao_Latn = { sentences = 45000, every_epoch = true, tested = 800 }      # more
+sma_Latn = 4000
+smj_Latn = 4000
+
+[group.south_slavic_latin]
+about = "Croatian, Slovenian, Bosnian, Serbian in Latin script"
+[group.south_slavic_latin.ours]
+hr = 60000                # more
+sl = 60000                # more
+[group.south_slavic_latin.outside]
+bos_Latn = { sentences = 45000, every_epoch = true }
+srp_Latn = { sentences = 45000, every_epoch = true }
+
+[group.west_slavic]
+about = "Czech, Slovak, Polish, Sorbian, Kashubian, Silesian"
+[group.west_slavic.ours]
+cs = 60000                # more
+sk = 60000                # more
+pl = 40000
+[group.west_slavic.outside]
+hsb_Latn = 8000
+dsb_Latn = 4000
+csb_Latn = 8000
+szl_Latn = { sentences = 10000, tested = 400 }      # more
+
+[group.cyrillic_slavic]
+about = "Bulgarian, Russian, Macedonian, Serbian in Cyrillic, Ukrainian, Belarusian, Rusyn"
+[group.cyrillic_slavic.ours]
+bg = 40000
+ru = 40000
+[group.cyrillic_slavic.outside]
+mkd_Cyrl = 10000
+srp_Cyrl = 10000
+ukr_Cyrl = { sentences = 10000, tested = 400 }      # more
+bel_Cyrl = { sentences = 10000, tested = 400 }      # more
+rue_Cyrl = 4000
+
+[group.iberian]
+about = "Spanish, Catalan, Portuguese, Galician, Asturian, Aragonese, Occitan and their relatives"
+[group.iberian.ours]
+es = 60000                # more
+ca = 60000                # more
+pt = 60000                # more
+[group.iberian.outside]
+glg_Latn = { sentences = 45000, every_epoch = true, tested = 400 }      # more
+oci_Latn = { sentences = 45000, every_epoch = true, tested = 400 }      # more
+ast_Latn = { sentences = 45000, every_epoch = true, tested = 800 }      # more
+arg_Latn = { sentences = 45000, every_epoch = true, tested = 400 }      # more
+ext_Latn = 4000
+mwl_Latn = 4000
+lad_Latn = { sentences = 10000, tested = 400 }      # more
+cbk_Latn = 4000
+
+[group.chinese_japanese]
+about = "Chinese, Japanese, Cantonese, Wu"
+[group.chinese_japanese.ours]
+zh = 60000                # more
+ja = 60000                # more
+[group.chinese_japanese.outside]
+yue_Hani = { sentences = 45000, every_epoch = true, tested = 1000 }     # more
+wuu_Hani = 8000           # FineWeb-2 only has about 1,700
+
+[group.german_dutch]
+about = "German, Dutch and the regional languages around them, Luxembourgish, Afrikaans, Frisian"
+[group.german_dutch.ours]
+de = 40000
+nl = 40000
+[group.german_dutch.outside]
+gsw_Latn = { sentences = 10000, tested = 400 }      # more
+bar_Latn = { sentences = 10000, tested = 400 }      # more
+afr_Latn = { sentences = 10000, tested = 400 }      # more
+ltz_Latn = 4000
+nds_Latn = 4000
+ksh_Latn = 4000
+pdc_Latn = 4000
+lim_Latn = 4000
+vls_Latn = 4000
+zea_Latn = 4000
+fry_Latn = 4000
+stq_Latn = 4000
+frr_Latn = 4000
+
+[group.french]
+about = "French, Francoprovençal, Picard, Norman"
+[group.french.ours]
+fr = 40000
+[group.french.outside]
+frp_Latn = { sentences = 10000, tested = 400 }      # more
+pcd_Latn = 4000
+nrf_Latn = 4000
+
+[group.italian]
+about = "Italian and the regional languages of Italy"
+[group.italian.ours]
+it = 40000
+[group.italian.outside]
+nap_Latn = { sentences = 10000, tested = 400 }      # more
+pms_Latn = 4000
+lij_Latn = 4000
+eml_Latn = 4000
+lld_Latn = 4000
+
+[group.romanian]
+about = "Romanian, Aromanian"
+[group.romanian.ours]
+ro = 40000
+[group.romanian.outside]
+rup_Latn = 4000
+
+[group.finnic]
+about = "Finnish, Estonian, their relatives, northern Sámi languages"
+[group.finnic.ours]
+fi = 40000
+et = 40000
+[group.finnic.outside]
+fit_Latn = { sentences = 10000, tested = 400 }      # more
+krl_Latn = 4000
+olo_Latn = 4000
+vep_Latn = 4000
+vro_Latn = 8000
+liv_Latn = 4000
+vot_Latn = 4000
+sme_Latn = 8000
+smn_Latn = 4000
+sms_Latn = 4000
+
+[group.baltic]
+about = "Latvian, Lithuanian, Latgalian, Samogitian"
+[group.baltic.ours]
+lv = 40000
+lt = 40000
+[group.baltic.outside]
+ltg_Latn = 4000
+sgs_Latn = { sentences = 10000, tested = 400 }      # more
+
+[group.turkic]
+about = "Turkish, Azerbaijani, Turkmen, Crimean Tatar, Karakalpak, Gagauz"
+[group.turkic.ours]
+tr = 40000
+[group.turkic.outside]
+azj_Latn = 8000
+tuk_Latn = 8000
+crh_Latn = 8000
+kaa_Latn = 4000
+gag_Latn = { sentences = 10000, tested = 400 }      # more
+
+[group.arabic_script]
+about = "Arabic, and languages written in its script"
+[group.arabic_script.ours]
+ar = 40000
+[group.arabic_script.outside]
+fas_Arab = 4000
+urd_Arab = 4000
+pbt_Arab = 4000
+ckb_Arab = 4000
+
+[group.gaelic]
+about = "Irish, Scottish Gaelic, Manx"
+[group.gaelic.ours]
+ga = 40000
+[group.gaelic.outside]
+gla_Latn = { sentences = 10000, tested = 400 }      # more
+glv_Latn = 4000
+
+[group.greek]
+about = "Greek, Pontic"
+[group.greek.ours]
+el = 40000
+[group.greek.outside]
+pnt_Grek = 4000
+
+[group.english]
+about = "English, Scots, and Hindi and Urdu in Latin script, which mix English in"
+[group.english.ours]
+en = 40000
+[group.english.outside]
+sco_Latn = 4000
+hin_Latn = 4000
+urd_Latn = 4000

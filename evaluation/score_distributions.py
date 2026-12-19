@@ -2,8 +2,8 @@
 
 One figure per model: one panel per class (in-scope languages and `other`), showing how
 the scores for that class are spread over the test sentences labelled with it, with the
-class's detection threshold as a red vertical line. Scores sit on a log count axis so the
-tail below the threshold stays visible next to the spike near 1.
+lowest score at which a language can be named (0.5) as a red vertical line. Scores sit on a log count axis so the
+tail below it stays visible next to the spike near 1.
 
 Reads a parquet of single-language sentences with `text` and `language` columns: by default
 the test sentences of failure_overlap.py; flores_sentences.py writes the FLORES+ ones.
@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pyarrow.parquet as pq
 
+from langid32.common.decision import CONFIDENCE
 from langid32.training.inference import LanguageIdentifier
 
 BAR = "#257de0"
@@ -42,9 +43,9 @@ def plot_model(name: str, checkpoint: Path, table, output: Path, label: str = "t
     for ax, lang in zip(axes.flat, present):
         i = classes.index(lang)
         own = scores[labels == lang, i]
-        thr = float(model.thresholds[i])
+        thr = CONFIDENCE
         above = float((own >= thr).mean())
-        summary[lang] = {"n": int(own.size), "threshold": thr, "detected": above,
+        summary[lang] = {"n": int(own.size), "minimum_score": thr, "detected": above,
                          "median_score": float(np.median(own))}
         ax.hist(own, bins=bins, color=BAR, edgecolor="white", linewidth=0.5)
         ax.axvline(thr, color=THRESHOLD, linewidth=1.5)
@@ -60,7 +61,7 @@ def plot_model(name: str, checkpoint: Path, table, output: Path, label: str = "t
     for ax in list(axes.flat)[len(present):]:
         ax.axis("off")
     fig.suptitle(f"{name}: score given to the sentence's own language ({label}, single-language sentences; "
-                 f"log count; red = detection threshold)", fontsize=12, color=TEXT, x=0.01, ha="left")
+                 f"log count; red = lowest score that can be named)", fontsize=12, color=TEXT, x=0.01, ha="left")
     fig.supxlabel("score for the labelled language", fontsize=9, color=MUTED)
     fig.supylabel("sentences (log scale)", fontsize=9, color=MUTED)
     fig.tight_layout(rect=(0, 0, 1, 0.97))

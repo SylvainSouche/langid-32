@@ -5,6 +5,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from langid32.common.settings import load_config
 from langid32.training.training_data import prepare, split_for
 
 
@@ -157,10 +158,24 @@ def test_out_of_scope_adds_other_column_masks_and_held_out_languages(tmp_path):
                 assert not any("glv_Latn" in i for i in row["source_ids"])
 
 
+def test_a_larger_other_language_does_not_weigh_more_in_the_test(tmp_path):
+    from langid32.training.training_data import load_out_of_scope
+
+    folder = _fake_out_of_scope(tmp_path)
+    splits = {"seed": "s", "validation_fraction": 0.3, "test_fraction": 0.3}
+    count = lambda rows, split: sum(r["split"] == split and r["source"] == "oos:fao_Latn" for r in rows)  # noqa: E731
+    _, free = load_out_of_scope(folder, splits, ["hr", "other"])
+    _, capped = load_out_of_scope(folder, splits, ["hr", "other"], {"fao_Latn": {"tested": 6}})
+    assert count(free, "test") > 6 and count(free, "validation") > 6
+    assert count(capped, "test") == count(capped, "validation") == 6
+    assert count(capped, "train") == count(free, "train")        # left out, never moved to training
+    assert {r["id"] for r in capped} <= {r["id"] for r in free}
+
+
 def test_masked_loss_and_metrics_ignore_minus_one():
     import numpy as np
     import torch
-    from langid32.common.metrics import macro_f1, report, tune_thresholds
+    from langid32.common.metrics import macro_f1, report
     from langid32.training.train import masked_bce
 
     logits = torch.tensor([[5.0, -5.0], [5.0, 5.0]])
@@ -169,10 +184,9 @@ def test_masked_loss_and_metrics_ignore_minus_one():
     assert masked_bce(logits, target) < 0.01 and masked_bce(logits, target) >= clean / 2
     scores = np.array([[0.9, 0.95], [0.9, 0.1], [0.1, 0.9]], dtype=np.float32)
     labels = np.array([[1, -1], [1, 0], [0, 1]], dtype=np.int8)
-    thresholds = tune_thresholds(scores, labels, 0.0, 0.05, 0.95)
-    assert thresholds[1] < 0.9          # the masked 0.95 is not a negative example
-    assert macro_f1(scores, labels, thresholds) == 1.0
-    result = report(scores, labels, thresholds, ["a", "b"], np.array([60, 60, 60]),
+    named = scores >= 0.5                # the masked 0.95 is not a false alarm
+    assert macro_f1(named, labels) == 1.0
+    result = report(scores, labels, named, ["a", "b"], np.array([60, 60, 60]),
                     ["s", "s", "s"], {"targets": {}})
     assert result["per_language"]["b"]["false_positive_rate"] == 0.0
     assert result["single_language_exact_match"] == 1.0
@@ -211,3 +225,27 @@ def test_train_only_pool_never_enters_validation_or_test(tmp_path, pool):
     policy = result["split_policy"]["train_only_pool"]
     assert policy["kept_by_language"][nl] == expected_kept
     assert policy["left_out_by_language"][nl] == 40 - expected_kept
+
+
+def test_reads_a_dataset_as_published_in_two_files(tmp_path):
+    """data/ and extra/ together are the file the privacy manifest describes."""
+    languages = load_config()["project"]["languages"]
+    (tmp_path / "data").mkdir()
+    (tmp_path / "extra").mkdir()
+    entries = {}
+    for language in languages:
+        rows = [{"id": f"{language}-{i}", "lang": language, "sentence": f"Sentence number {i} in {language}", "source": "s",
+                 "selection_pool": "extra" if i % 4 == 0 else "first"} for i in range(200)]
+        for folder, extra in (("data", False), ("extra", True)):
+            pq.write_table(pa.Table.from_pylist([r for r in rows if (r["selection_pool"] == "extra") == extra]), tmp_path / folder / f"{language}.parquet")
+        entries[language] = {"file": f"{language}.parquet", "output_rows": 200, "output_sha256": "of the file before it was split", "removed_ids": ["gone"]}
+    manifest = {"language_count": len(languages), "policy": {"action": "remove"}, "languages": entries}
+    path = tmp_path / "data/post-treatment-manifest.json"
+    path.write_text(json.dumps(manifest))
+    prepare(tmp_path / "data", tmp_path / "out")
+    texts = pq.read_table(tmp_path / "out/monolingual.parquet").column("text").to_pylist()
+    assert "Sentence number 1 in fr" in texts
+    entries["fr"]["removed_ids"] = ["fr-3"]                # a row the privacy filter removed is back
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="fr: Parquet checksum"):
+        prepare(tmp_path / "data", tmp_path / "again")

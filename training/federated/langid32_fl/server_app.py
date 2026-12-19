@@ -2,7 +2,7 @@
 
 Strategy from the run config (fedavg, fedavgm, fedadam); after every round, validation scored on
 the server's own data (a fixed sample of the validation split, macro-F1 at 0.5). At the end, the
-global model is saved as a regular checkpoint (thresholds tuned on validation as in central
+global model is saved as a regular checkpoint (read by the fixed decision rule, as in central
 training) so evaluation/evaluate_model.py can score it with the unchanged criteria.
 """
 from __future__ import annotations
@@ -16,7 +16,8 @@ from flwr.app import ArrayRecord, ConfigRecord, Context, MetricRecord
 from flwr.serverapp import Grid, ServerApp
 from flwr.serverapp.strategy import FedAdam, FedAvg, FedAvgM
 
-from langid32.common.metrics import macro_f1, tune_thresholds
+from langid32.common.decision import decide
+from langid32.common.metrics import macro_f1
 from langid32.training.inference import predict_outputs
 from langid32.common.prepared import load_prepared
 from langid32_fl.task import ROUTE, hyper_from, new_model
@@ -61,10 +62,8 @@ def main(grid: Grid, context: Context) -> None:
                             evaluate_fn=evaluate)
     model.load_state_dict(result.arrays.to_torch_state_dict())
     scores = predict_outputs(model, valid.texts, ROUTE, hyper, torch.device("cpu"), 256)
-    thresholds = tune_thresholds(scores, valid.labels, 0.001, 0.05, 0.95)
-    torch.save({"route": ROUTE, "classes": classes, "hyper": hyper, "thresholds": thresholds.tolist(),
-                "cluster_thresholds": [], "lean_cutoffs": {}, "epoch": int(rc["num-rounds"]),
-                "validation_macro_f1": macro_f1(scores, valid.labels, thresholds),
+    torch.save({"route": ROUTE, "classes": classes, "hyper": hyper, "epoch": int(rc["num-rounds"]),
+                "validation_macro_f1": macro_f1(decide(scores), valid.labels),
                 "target_type": "multi_label_language_presence", "model_state": model.state_dict(),
                 "federated": {"strategy": name, "rounds": int(rc["num-rounds"])}},
                log_path / "global.pt")

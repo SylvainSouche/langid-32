@@ -236,6 +236,10 @@ final_selection_status = "approved_two_pool_random_selection"
 [candidate.language_target_overrides]
 # All configured languages share the configured target; no per-language overrides are approved.
 
+[near_languages]
+# Groups of near languages and the size of each one, in and out of the 34.
+file = "config/near-languages.toml"
+
 [candidate.selection]
 enabled = true
 first_pool_per_language = 20000
@@ -260,8 +264,9 @@ second_pool_per_language = 15000
 # document falls in validation or test are left out, so both frozen splits stay unchanged.
 # 15,000 drawn gives about 10,000 training rows after the split filter and privacy treatment.
 seed = "langid-32-train-extra-v1"
-# release-40k: no extra pool. 40,000 per language replaces it; the languages with the fewest
-# candidates could not also supply 15,000 unused rows.
+# release-40k: the languages and their rows come from config/near-languages.toml ([near_languages]).
+# When fewer candidates are left than asked, all of them are taken and the manifest says so.
+allow_short = true
 languages = {}
 
 [candidate.source_balance]
@@ -410,14 +415,12 @@ torch_version = "2.6.0"
 seed = 42
 max_bytes = 512
 device = "auto"
-# Threshold used before per-language thresholds are tuned on validation.
-prediction_threshold = 0.5
 # 0 keeps every training sentence; a positive value caps training sentences per language
 # (debug runs and learning curves). Validation and test are never capped.
 max_train_sentences_per_language = 0
 
 [training.stopping]
-# Stop when validation macro-F1 (at tuned thresholds) has not improved by min_delta
+# Stop when validation macro-F1 has not improved by min_delta
 # for `patience` epochs, or at the route's max_epochs. The best checkpoint is kept.
 patience = 3
 min_delta = 0.001
@@ -436,12 +439,6 @@ routes = ["a1", "a2"]
 epoch_share = 0.25
 min_characters = 10
 max_characters = 60
-
-[training.thresholds]
-# Per-language threshold: lowest score whose validation false positive rate is within target.
-target_false_positive_rate = 0.001
-minimum = 0.05
-maximum = 0.95
 
 [training.multilingual_builder]
 seed = 20261204

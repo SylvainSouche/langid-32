@@ -2,7 +2,7 @@
 """Fast screening of every saved checkpoint against the acceptance criteria.
 
 Scores a fixed, seeded sample of the VALIDATION split (the test split stays untouched for the
-final evaluation) with each checkpoint's own thresholds, runs the acceptance checks and condenses
+final evaluation) with the fixed decision rule, runs the acceptance checks and condenses
 them into one readiness score (0-100, 100 = every blocking criterion met; see
 langid32.common.metrics.readiness). Results are cached by checkpoint path and modification time, so a
 rerun only scores new or changed checkpoints.
@@ -64,7 +64,7 @@ def screen(path: Path, rows: Rows, classes: list[str], evaluation_cfg: dict, dev
     if model.classes != classes:
         raise ValueError("language order differs from the prepared data")
     scores = model.scores(rows.texts)
-    full = report(scores, rows.labels, model.thresholds, classes, rows.lengths, rows.sources, evaluation_cfg)
+    full = report(scores, rows.labels, model.decide(scores), classes, rows.lengths, rows.sources, evaluation_cfg)
     checks = check_targets(full, evaluation_cfg["targets"])
     per = full["per_language"]
     worst_detection = min((v["detection_rate"], k) for k, v in per.items() if v["detection_rate"] is not None)
@@ -91,7 +91,7 @@ def pct(value, digits=1):
 
 def markdown(results: dict, runs: Path, rows: int) -> str:
     lines = ["# Checkpoint screening", "",
-             f"Validation sample: {rows:,} rows (seeded), thresholds from each checkpoint. "
+             f"Validation sample: {rows:,} rows (seeded), fixed decision rule. "
              "Readiness 100 = every blocking acceptance criterion met; each group below is 0–100.", "",
              "| Checkpoint | Epoch | Readiness | Passed | " + " | ".join(GROUP_LABELS.values())
              + " | Macro-F1 | Exact % | Worst detect % | Worst FPR % | Mix 2/3/4/5 % | Short % | s |",

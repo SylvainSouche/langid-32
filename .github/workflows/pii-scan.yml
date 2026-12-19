@@ -19,7 +19,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     env:
-      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || 'SylvainSouche/langid-32' }}
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO || github.repository }}
     timeout-minutes: 90
     steps:
       - name: Checkout scanner

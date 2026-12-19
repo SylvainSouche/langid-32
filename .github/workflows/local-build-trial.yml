@@ -1,0 +1,133 @@
+name: Trial of the local build
+
+# Runs what docs/routes.md gives to someone without a GitHub account, on a clean machine and with no
+# account: install, build the small "test" dataset, build again (nothing left to do), train a toy model.
+# A GitHub job lasts six hours at most: after five hours the build is stopped and its work saved, and the
+# second part continues it on another machine, as a person would after a stop. The saved work is encrypted
+# and kept 3 days; it is also saved when the trial fails, and the next trial can start from it (RESUME_RUN).
+
+on:
+  push:
+    branches: [corpus/even-lengths]
+    paths:
+      - .github/workflows/local-build-trial.yml
+      - corpus/build_local.py
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: local-build-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Number of a failed trial to continue, or empty to start from nothing.
+  RESUME_RUN: ""
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  # The card of a fork needs a contact; this one is never published.
+  LANGID32_CONTACT: ${{ vars.LANGID32_CONTACT || 'trial@example.org' }}
+
+defaults:
+  run:
+    shell: bash      # stops when the first command of a pipe fails
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      max-parallel: 1        # one after the other; a failure stops the second
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"      # for the scoring step, found as python3.11
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make room for the sources
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h .
+      - name: Install as the guide says
+        run: python -m pip install -q -e ".[train,build]"
+      - name: Continue saved work
+        id: saved
+        if: env.RESUME_RUN != '' || matrix.part == 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ matrix.part }}
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          from="$RESUME_RUN"
+          if [ "$PART" = 2 ]; then
+            from="$GITHUB_RUN_ID"
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$from/artifacts" --jq '[.artifacts[] | select(.name == "local-build-trial-encrypted")] | length')
+            if [ "$count" = 0 ]; then
+              echo "The first part finished the build: nothing to continue."
+              echo "needed=no" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          gh run download "$from" --name local-build-trial-encrypted --dir saved
+          mkdir -p builds/test
+          python ci/checkpoint.py unpack --root builds/test --archive saved/trial.bin
+          rm -r saved
+      - name: Build the dataset
+        id: build
+        if: steps.saved.outputs.needed != 'no'
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          code=0
+          timeout --kill-after=60 300m langid32 dataset build --where local --profile test || code=$?
+          if [ "$code" = 124 ] && [ "$PART" = 1 ]; then
+            echo "Stopped after five hours: the second part continues."
+            echo "finished=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          echo "finished=yes" >> "$GITHUB_OUTPUT"
+      - name: The same command again has nothing left to do
+        if: steps.build.outputs.finished == 'yes'
+        run: |
+          langid32 dataset build --where local --profile test | tee again.txt
+          if grep '^= ' again.txt | grep -v 'done before'; then exit 1; fi
+      - name: What was made
+        if: always()
+        run: |
+          df -h .
+          du -sh builds/* datasets/* 2>/dev/null || true
+          python - <<'PY'
+          from pathlib import Path
+          import pyarrow.parquet as pq
+          for folder in ("data", "extra", "out_of_scope"):
+              counts = {p.stem: pq.ParquetFile(p).metadata.num_rows for p in sorted(Path("datasets/local-test", folder).glob("*.parquet"))}
+              print(folder, len(counts), "files", sum(counts.values()), "rows", counts)
+          PY
+      - name: Keep the collected work
+        id: keep
+        if: ${{ !cancelled() && (steps.build.outputs.finished == 'no' || steps.build.outcome == 'failure') }}
+        env:
+          LANGID32_CHECKPOINT_KEY: ${{ secrets.LANGID32_CHECKPOINT_KEY }}
+        run: |
+          du -h -d 3 builds/test | sort -h | tail -25
+          python ci/checkpoint.py pack --root builds/test --archive trial.bin --include input out "done"
+          ls -l trial.bin
+      - if: ${{ !cancelled() && steps.keep.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-trial-encrypted
+          path: trial.bin
+          retention-days: 3
+          compression-level: 0
+          overwrite: true
+      - name: Train a toy model on it
+        if: steps.build.outputs.finished == 'yes'
+        run: langid32 train a1 --data datasets/local-test --set max-epochs=2 --name trial

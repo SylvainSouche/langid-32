@@ -8,7 +8,7 @@ This file is self-contained: it can be copied next to a model file and used on i
     model.scores(texts)          # (texts, 35) presence scores, columns = model.classes
 
 A model file is a safetensors file. Its header metadata (key "langid32") holds the route, the
-classes, the shape settings, the decision thresholds and, for quantised tensors, their bit width.
+classes, the shape settings and, for quantised tensors, their bit width.
 A quantised weight matrix is stored as integers ("<name>.q", int8, or uint8 bit-packed below
 8 bits) with one FP16 scale per row ("<name>.scale"); it is expanded to float32 at load time.
 
@@ -17,10 +17,11 @@ Routes:
   A2  hashed character n-grams -> averaged embeddings -> ReLU hidden layer(s) -> linear head
   B   byte Transformer (B and B2 shapes), first max_bytes UTF-8 bytes
 
-Scores are independent presence probabilities, one per language plus "other". A language is
-detected when its score reaches its threshold. Clusters (nb|nn, hr|bos_Latn|srp_Latn) have a
-presence output; a member's score is presence x lean, and hr is gated by a lean cut-off. A
-cluster that is present while none of its members is detected is reported by its name.
+Scores are independent presence probabilities, one per language plus "other". One fixed rule names
+languages, the same for every model: a score of at least 0.5, and at least 0.2 above every language
+left out (see `decide`). Clusters (nb|nn, hr|bos_Latn|srp_Latn) have a presence output; a member's
+score is presence x lean. A cluster that is present while none of its members is detected is
+reported by its name.
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ FORMAT = "langid32-safetensors-1"
 _DTYPES = {"F32": np.float32, "F16": np.float16, "I8": np.int8, "U8": np.uint8, "I64": np.int64}
 _NAMES = {np.dtype(v): k for k, v in _DTYPES.items()}
 BYTE_CLS, BYTE_OFFSET = 1, 3
+CONFIDENCE, LEAD = 0.5, 0.2          # the decision rule; fixed, never tuned
 
 
 # Files ----------------------------------------------------------------------------------------
@@ -250,7 +252,24 @@ _ROUTES = {"a1": _A1, "a2": _A2, "b": _B, "b2": _B}
 
 # Decisions ------------------------------------------------------------------------------------
 
-def split_clusters(raw: np.ndarray, hyper: dict, cluster_thresholds, lean_cutoffs: dict):
+def decide(scores: np.ndarray, derived: int | None = None) -> np.ndarray:
+    """Named languages (booleans). See langid32.common.decision, of which this is a copy."""
+    scores = np.asarray(scores, dtype=np.float32)
+    if scores.size == 0:
+        return np.zeros(scores.shape, dtype=bool)
+    confident = scores >= CONFIDENCE
+    rivals = np.where(confident, -1.0, scores)
+    if derived is not None:
+        rivals[:, derived] = -1.0
+    return confident & (scores - rivals.max(1, keepdims=True) >= LEAD)
+
+
+def derived_other(hyper: dict) -> int | None:
+    """Column of "other" when it is 1 - the highest language score, else None."""
+    return int(hyper["other_index"]) if hyper.get("oos_output", "single") == "none" else None
+
+
+def split_clusters(raw: np.ndarray, hyper: dict) -> tuple[np.ndarray, np.ndarray]:
     """Outputs -> (outputs with member scores, cluster presence). See langid32.training.clusters.split."""
     clusters = hyper.get("clusters") or []
     if not clusters:
@@ -258,12 +277,7 @@ def split_clusters(raw: np.ndarray, hyper: dict, cluster_thresholds, lean_cutoff
     presence = raw[:, -len(clusters):]
     out = raw[:, :-len(clusters)].copy()
     for k, cluster in enumerate(clusters):
-        for public, internal in zip(cluster["public"], cluster["internal"]):
-            cut = lean_cutoffs.get(str(public))
-            if cut is None:
-                out[:, internal] *= presence[:, k]
-            else:
-                out[:, internal] = np.minimum(out[:, internal], presence[:, k] * (cut / float(cluster_thresholds[k])))
+        out[:, cluster["internal"]] *= presence[:, k:k + 1]
     return out, presence.astype(np.float32)
 
 
@@ -279,7 +293,7 @@ def public_scores(out: np.ndarray, hyper: dict) -> np.ndarray:
 
 
 class LanguageIdentifier:
-    """A loaded model: scores(texts) and detect(texts)."""
+    """A loaded model: scores(texts) and detect(texts). Cut-offs stored in older files are ignored."""
 
     def __init__(self, path: str | Path):
         tensors, metadata = read_safetensors(path)
@@ -291,11 +305,10 @@ class LanguageIdentifier:
             raise ValueError(f"route {self.route!r} has no PyTorch-free runtime")
         self.classes = list(meta["classes"])
         self.hyper = meta["hyper"]
-        self.thresholds = np.asarray(meta["thresholds"], dtype=np.float32)
         self.clusters = list(self.hyper.get("clusters") or [])
-        self.cluster_thresholds = np.asarray(meta.get("cluster_thresholds") or [], dtype=np.float32)
-        self.lean_cutoffs = dict(meta.get("lean_cutoffs") or {})
-        self.info = {k: v for k, v in meta.items() if k not in ("hyper", "thresholds", "classes")}
+        self.derived_other = derived_other(self.hyper)
+        self.info = {k: v for k, v in meta.items()
+                     if k not in ("hyper", "classes", "thresholds", "cluster_thresholds", "lean_cutoffs")}
         self.network = _ROUTES[self.route](expand(tensors, meta.get("quantized") or {}), self.hyper)
 
     def outputs(self, texts: list[str]) -> np.ndarray:
@@ -305,7 +318,7 @@ class LanguageIdentifier:
         return _sigmoid(np.stack([self.network.logits(text) for text in texts]))
 
     def scores_and_presence(self, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
-        out, presence = split_clusters(self.outputs(texts), self.hyper, self.cluster_thresholds, self.lean_cutoffs)
+        out, presence = split_clusters(self.outputs(texts), self.hyper)
         return public_scores(out, self.hyper), presence
 
     def scores(self, texts: list[str]) -> np.ndarray:
@@ -317,10 +330,10 @@ class LanguageIdentifier:
         members detected is reported by its name (for example "nb|nn")."""
         scores, presence = self.scores_and_presence(texts)
         result = []
-        for row, present in zip(scores, presence):
-            found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(row >= self.thresholds)}
+        for row, named, present in zip(scores, decide(scores, self.derived_other), presence):
+            found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(named)}
             for k, cluster in enumerate(self.clusters):
-                if present[k] >= self.cluster_thresholds[k] and not any(self.classes[i] in found for i in cluster["public"]):
+                if present[k] >= CONFIDENCE and not any(self.classes[i] in found for i in cluster["public"]):
                     found[cluster["name"]] = float(present[k])
             result.append(found)
         return result

@@ -35,8 +35,7 @@ def predictions(spec: str, classes: list[str], texts: list[str]) -> np.ndarray:
     model = load_identifier(spec, classes)
     if list(model.classes) != classes:
         raise ValueError(f"{spec}: class order differs from the data")
-    scores = model.scores(texts)
-    return scores >= np.asarray(model.thresholds, dtype=np.float32)[None, :]
+    return model.decide(model.scores(texts))
 
 
 def main():

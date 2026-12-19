@@ -9,7 +9,7 @@ every measure, the target is
     false positive rate:       max(budget,   best tool + noise)
 
 where "best tool" is the best value any scored tool reaches on that cell (each tool with its
-thresholds tuned on our validation split, the same rule as our models), and "noise" is the
+cut-offs tuned on our validation split, as our models were until round 14), and "noise" is the
 95% half-width of that measurement (1.96 x sqrt(p(1-p)/n)), so a model is not failed by
 sampling noise alone. Ambitions are the absolute targets of [evaluation.targets]. Measures
 the tools are not built for (mixed-language text, names, "other") keep their absolute targets.

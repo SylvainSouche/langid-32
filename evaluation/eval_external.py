@@ -15,7 +15,7 @@ Local copies live in eval-data/external/<set>/ (test data only, never published)
 Gold labels map to our classes. Bosnian, Serbian, Montenegrin, Faroese and every language outside
 our classes count as "other". Texts already in our corpus (normalized hash) are dropped.
 
-Our models: a label is detected at the checkpoint's threshold; checkpoints with clusters also give
+Our models: languages are named by the fixed rule (langid32.common.decision); checkpoints with clusters also give
 cluster answers (e.g. nb|nn: one of these); nothing detected counts as "other". Tools: their top label, as in OpenLID-v3 and CommonLID.
 
 Metrics per set: per gold language, recall (and recall counting a cluster answer that contains

@@ -6,7 +6,7 @@ schema_version = 1
 
 [profile]
 name = "test"
-first_pass_target_per_source_language = 10
+first_pass_target_per_source_language = 200
 
 [project]
 languages = ["bg","hr","cs","da","nl","en","et","fi","fr","de","el","hu","ga","it","lv","lt","mt","pl","pt","ro","sk","sl","es","sv","nb","nn","ru","ja","zh","ko","ar","tr","ca","is"]
@@ -14,33 +14,77 @@ languages = ["bg","hr","cs","da","nl","en","et","fi","fr","de","el","hu","ga","i
 [acquisition]
 # First pass: stream up to this many eligible, unique records from EACH
 # individual source for EACH language. This is not a family-wide/candidate cap.
-first_pass_target_per_source_language = 10
+first_pass_target_per_source_language = 200
 # Retain eligible unique sentences up to this cap per original source/language.
 # Source/language restrictions are not configured here; upstream availability determines each cell. Replenish from additional eligible material when needed.
 filter_before_quota = true
 privacy_filter_before_quota = true
 reject_unregistered_sources = true
 seed = "langid-32-fineweb2-v1"
+# The language checks of the full builds, so that a trial runs them too.
+[acquisition.language_check]
+# Close-language agreement check in the candidate stage (src/langid32/language_check.py):
+# a sentence labelled with one of these languages is dropped when every detector names the
+# same *other* language of the group (Bokmål filed as Nynorsk and the reverse).
+# Only nb/nn: on Danish and Swedish the three detectors mostly flag correct sentences
+# (Danish read as Bokmål), so da and sv are left out (review of 2026-12-07).
+# Applied after the privacy screen and before source quotas. Models (about 3.7 GB) are
+# downloaded at pinned revisions and checked by SHA-256. Off in the debug profile.
+enabled = true
+languages = ["nb", "nn"]
+detectors = ["glotlid-v4", "openlid-v3", "slide-fast"]
+
+[acquisition.segment_check]
+# Mixed-language rows in the candidate stage (src/langid32/language_check.py, SegmentCheck):
+# a row is dropped when both detectors name the same other in-scope language, each with
+# probability >= min_probability, for one of its segments of min_words words or more
+# (segments: sentence punctuation, " - " breaks, and the two halves of a longer row).
+# Measured on the release-40k selection of 2026-12-13: about 5,000 of 1.17 M rows (0.4%),
+# mostly web pages with an English sentence (cookie notices, side-by-side translations).
+# Close pairs are left to the close-language check; zh and ja (no spaces) are not checked.
+# Runs in the same pre-pass as [acquisition.language_check] and shares its models.
+enabled = true
+detectors = ["glotlid-v4", "openlid-v3"]
+min_words = 5
+min_probability = 0.9
+skip_languages = ["zh", "ja"]
+close_pairs = [["nb", "nn"], ["nb", "da"], ["nn", "da"], ["nb", "sv"], ["nn", "sv"], ["da", "sv"],
+               ["cs", "sk"], ["hr", "sl"], ["es", "ca"], ["es", "pt"], ["ca", "pt"], ["bg", "ru"]]
+
+[acquisition.whole_sentence_check]
+# Sentences entirely in another in-scope language (src/langid32/corpus/language_check.py,
+# WholeSentenceCheck): an English title in a Korean article, a German place description left
+# in the Danish version of an EU text. Dropped when all four detectors name the same other
+# language, each with probability >= min_probability. Rows of any length are read; the segment
+# check skips most rows under ten words. Measured on the published single-language rows
+# (2026-12-15): about 260 of 1.11 M; of 60 read by hand, two were wrongly flagged.
+enabled = true
+detectors = ["glotlid-v3", "openlid-v3", "nllb-lid218", "lid176"]
+min_probability = 0.5
+close_pairs = [["nb", "nn"], ["nb", "da"], ["nn", "da"], ["nb", "sv"], ["nn", "sv"], ["da", "sv"],
+               ["cs", "sk"], ["hr", "sl"], ["es", "ca"], ["es", "pt"], ["ca", "pt"], ["bg", "ru"],
+               ["zh", "ja"]]
+
 # No override currently approved. Keys are source identifiers, then language.
 [acquisition.source_language_overrides]
 # Example: "leipzig_news.hr" = 15000
 # Example: "common_voice_v22.is" = 18000
 
 [acquisition.source_rules.leipzig_news]
-target = 10
+target = 200
 exclude_unicode_decimal_digits = true
 
 [acquisition.source_rules.leipzig_wikipedia]
-target = 10
+target = 200
 exclude_unicode_decimal_digits = false
 
 [acquisition.source_rules.dgt_tm_2021]
-target = 10
+target = 200
 max_segments_per_tmx_document_language = 20
 clear_body_every_translation_units = 1000
 
 [acquisition.source_rules.common_voice_v22]
-target = 10
+target = 200
 
 [acquisition.source_rules.common_voice_v22.text]
 min_characters = 12
@@ -62,19 +106,19 @@ minimum_ratio = 0.70
 by_language = { bg = "CYRILLIC", is = "LATIN", ca = "LATIN", cs = "LATIN", da = "LATIN", nl = "LATIN", en = "LATIN", et = "LATIN", fi = "LATIN", fr = "LATIN", de = "LATIN", el = "GREEK", hu = "LATIN", ga = "LATIN", it = "LATIN", lv = "LATIN", lt = "LATIN", mt = "LATIN", pl = "LATIN", pt = "LATIN", ro = "LATIN", sk = "LATIN", sl = "LATIN", es = "LATIN", sv = "LATIN", nb = "LATIN", nn = "LATIN", ru = "CYRILLIC", ja = "JAPANESE", zh = "HAN", ko = "HANGUL", ar = "ARABIC", tr = "LATIN" }
 
 [acquisition.source_rules.fineweb2]
-target = 10
+target = 200
 status = "include_odc_by_1_0_attribution_and_source_provenance"
 
 [acquisition.source_rules.tatoeba_cc0]
-target = 10
+target = 200
 
 [acquisition.source_rules.igc]
-target = 10
+target = 200
 status = "include_attribution_and_source_provenance"
 
 [acquisition.source_rules.gaois_irish_legislation]
-# Test profile applies a deliberately low 10-row per-source/language target; it exercises sparse and quota-not-reached source tasks. Debug remains at 200; release at 20,000.
-target = 10
+# The test profile keeps a low target per source and language: enough to train a toy model, small enough for one machine.
+target = 200
 status = "include_cc_by_4_0_derivative_original_legislation_rights_review"
 
 [acquisition.source_rules.gaois_irish_legislation.text]
@@ -88,39 +132,39 @@ exclude_long_numeric = true
 exclude_ipv4 = true
 
 [acquisition.source_rules.bsc_legal]
-target = 10
+target = 200
 status = "include_cc_by_4_0_attribution_and_source_provenance"
 
 [acquisition.source_rules.korean_wikipedia_20231101]
-target = 10
+target = 200
 status = "include_cc_by_sa_and_gfdl_attribution"
 
 [acquisition.source_rules.maalfrid2026]
-target = 10
+target = 200
 status = "include_nlod_2_0_attribution_and_provenance"
 
 [acquisition.source_rules.temu_cc0]
-target = 10
+target = 200
 status = "include_publisher_declared_cc0_components_and_attribution"
 
 [acquisition.source_rules.un_arabic_english_filtered]
-target = 10
+target = 200
 status = "include_cc_by_4_0_attribution_and_provenance"
 
 [acquisition.source_rules.macocu]
-target = 10
+target = 200
 
 [acquisition.source_rules.parlamint]
-target = 10
+target = 200
 
 [acquisition.source_rules.greynir_copper]
-target = 10
+target = 200
 
 [acquisition.source_rules.greynir_silver]
-target = 10
+target = 200
 
 [acquisition.source_rules.fineweb]
-target = 10
+target = 200
 status = "include_odc_by_1_0_attribution_and_source_provenance"
 
 [acquisition.source_rules.catalan_dpo_v2]
@@ -140,7 +184,7 @@ exclude = true
 status = "exclude_development_test_partition"
 
 [acquisition.source_rules.waiting_sources]
-target = 10
+target = 200
 min_characters = 40
 max_characters = 12000
 min_letters = 25
@@ -181,8 +225,8 @@ final_selection_status = "approved_two_pool_random_selection"
 
 [candidate.selection]
 enabled = true
-first_pool_per_language = 10
-second_pool_per_language = 10
+first_pool_per_language = 300
+second_pool_per_language = 300
 family_column = "source"
 variant_column = "source-variant"
 first_pool_allocation = "equal_source_family_then_equal_variant"
@@ -332,14 +376,12 @@ torch_version = "2.6.0"
 seed = 42
 max_bytes = 512
 device = "auto"
-# Threshold used before per-language thresholds are tuned on validation.
-prediction_threshold = 0.5
 # 0 keeps every training sentence; a positive value caps training sentences per language
 # (debug runs and learning curves). Validation and test are never capped.
 max_train_sentences_per_language = 0
 
 [training.stopping]
-# Stop when validation macro-F1 (at tuned thresholds) has not improved by min_delta
+# Stop when validation macro-F1 has not improved by min_delta
 # for `patience` epochs, or at the route's max_epochs. The best checkpoint is kept.
 patience = 3
 min_delta = 0.001
@@ -349,12 +391,6 @@ min_delta = 0.001
 fresh_each_epoch = true
 # Share of each training epoch made of mixed-language excerpts.
 epoch_share = 0.30
-
-[training.thresholds]
-# Per-language threshold: lowest score whose validation false positive rate is within target.
-target_false_positive_rate = 0.001
-minimum = 0.05
-maximum = 0.95
 
 [training.multilingual_builder]
 seed = 20261204

@@ -91,12 +91,12 @@ class State:
         # Other language-ID tools, mapped onto our columns (langid32.common.baselines).
         for name, spec in BASELINES.items():
             found["baseline-" + name] = {"name": "Baseline · " + name,
-                                         "checkpoints": [{"file": "tuned", "label": "our thresholds"},
+                                         "checkpoints": [{"file": "fixed", "label": "fixed rule"},
                                                          {"file": "top1", "label": "top-1 label only"}]}
         return found
 
     def load(self, route: str, file: str):
-        if route.startswith("baseline-") and route[9:] in BASELINES and file in ("tuned", "top1"):
+        if route.startswith("baseline-") and route[9:] in BASELINES and file in ("fixed", "top1"):
             key = (route, file, 0)
             if key != self.model_key:
                 self.model = self.model_key = None
@@ -143,7 +143,7 @@ class State:
                         else f" {h['ngram_buckets']} buckets")
             return {
                 "classes": model.classes, "scores": [float(s) for s in scores],
-                "thresholds": [float(t) for t in model.thresholds],
+                "named": [bool(n) for n in model.decide(np.asarray(scores)[None, :])[0]],
                 "route": route, "route_name": route_name, "size": size, "file": file,
                 "epoch": model.epoch, "hyper": model.hyper,
                 "seconds": seconds, "load_seconds": self.load_seconds,
@@ -285,7 +285,7 @@ table.m td.hit { border-color:#111827; font-weight:700; }
   <div class="selectors">
     <label>Model <select id="route"></select></label>
     <label>Epoch <select id="epoch"></select></label>
-    <div class="meta">Outlined cells: score at or above that language's threshold.</div>
+    <div class="meta">Outlined cells: named languages (score at least 50%, and 20 points above every language left out).</div>
   </div>
   <div class="matrix"><table class="m" id="matrix"></table><div class="detected" id="detected"></div></div>
 </div>
@@ -316,7 +316,7 @@ function color(p) {           // white → blue with the score
 }
 function mb(bytes) { return (bytes / 1048576).toFixed(1) + " MB"; }
 
-function drawMatrix(scores, thresholds) {
+function drawMatrix(scores, named) {
   const table = $("matrix"); table.innerHTML = "";
   for (let start = 0; start < CLASSES.length; start += PER_ROW) {
     const codes = CLASSES.slice(start, start + PER_ROW);
@@ -330,8 +330,8 @@ function drawMatrix(scores, thresholds) {
         const p = scores[i];
         td.textContent = Math.round(p * 100) + "%";
         td.style.background = color(p); td.style.color = p > 0.55 ? "#fff" : "#1d2330";
-        td.className = "bubble" + (p >= thresholds[i] ? " hit" : "");
-        td.dataset.tip = `${NAMES[code]}: ${(p * 100).toFixed(1)}% · threshold ${Math.round(thresholds[i] * 100)}%`;
+        td.className = "bubble" + (named[i] ? " hit" : "");
+        td.dataset.tip = `${NAMES[code]}: ${(p * 100).toFixed(1)}%`;
       } else { td.textContent = "–"; }
     });
   }
@@ -358,12 +358,12 @@ async function score() {
     // Models trained with the out-of-scope set have a 35th column, "other".
     if (r.classes.join() !== CLASSES.join()) { CLASSES = r.classes; }
     PER_ROW = Math.ceil(CLASSES.length / 2);
-    drawMatrix(text.trim() ? r.scores : null, r.thresholds);
-    const hits = r.classes.map((c, i) => [c, r.scores[i], r.thresholds[i]]).filter(x => text.trim() && x[1] >= x[2])
+    drawMatrix(text.trim() ? r.scores : null, r.named);
+    const hits = r.classes.map((c, i) => [c, r.scores[i], r.named[i]]).filter(x => text.trim() && x[2])
       .sort((a, b) => b[1] - a[1]);
     $("detected").innerHTML = text.trim()
       ? (hits.length ? "Detected: " + hits.map(([c, p]) => `<b>${c}</b> ${NAMES[c]} ${Math.round(p * 100)}%`).join(" · ")
-                     : "Detected: none (no score reaches its threshold)") : "";
+                     : "Detected: none (no score is high enough, or two are too close)") : "";
     const size = r.size;
     $("status").className = "panel status";
     $("status").textContent =

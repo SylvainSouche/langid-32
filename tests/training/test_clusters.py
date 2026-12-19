@@ -100,14 +100,12 @@ def test_cluster_training_and_fine_tune_growth(tmp_path, route):
                          output=str(output), **extra)
 
     train(args(tmp_path / "plain"))
-    assert "lean_cutoffs" not in json.dumps(json.loads((tmp_path / "plain" / "training-report.json").read_text())["history"])
     result = train(args(tmp_path / "clustered", clusters=["nb,nn"], init_from=str(tmp_path / "plain" / "best.pt")))
     assert result["clusters"] == ["nb|nn"]
     model = LanguageIdentifier(tmp_path / "clustered" / "best.pt", device="cpu")
     scores, presence = model.scores_and_presence(["Example sentence for nb"])
     assert scores.shape == (1, len(languages)) and presence.shape == (1, 1)
     assert isinstance(model.detect(["Example sentence for nb"])[0], dict)
-    assert model.cluster_thresholds.shape == (1,)
 
 
 def test_presence_labels_use_sources_for_out_of_scope_rows():
@@ -117,27 +115,12 @@ def test_presence_labels_use_sources_for_out_of_scope_rows():
     assert clusters.presence_labels(labels, sources, found, 4).tolist() == [[1, 0], [0, 1], [0, -1], [-1, -1]]
 
 
-def test_gated_member_is_detected_exactly_when_present_and_leaning():
+def test_a_member_scores_presence_times_lean():
     found = clusters.resolve(["hr,bos_Latn"], CLASSES, "none", 4)
-    hyper = {"oos_output": "none", "other_index": 4, "oos_groups": [], "clusters": found}
-    gates = {"cluster_thresholds": [0.6], "lean_cutoffs": {"1": 0.3}}
-    presence = np.array([0.9, 0.9, 0.5, 0.59, 0.61])
-    lean = np.array([0.31, 0.29, 0.99, 0.99, 0.30])
-    raw = np.zeros((5, 5), dtype=np.float32)
-    raw[:, 1], raw[:, 4] = lean, presence
-    scores, _ = clusters.split(raw, hyper, gates)
-    assert ((scores[:, 1] >= 0.3) == ((presence >= 0.6) & (lean >= 0.3))).all()
-
-
-def test_lean_cutoffs_allow_the_given_share_of_out_of_scope_texts():
-    found = clusters.resolve(["hr,bos_Latn"], CLASSES, "none", 4)
-    hyper = {"clusters": found}
-    leans = np.linspace(0.0, 0.99, 100)
-    raw = np.zeros((100, 5), dtype=np.float32)
-    raw[:, 1], raw[:, 4] = leans, 0.9
-    cuts = clusters.lean_cutoffs(raw, hyper, ["oos:bos_Latn"] * 100, [0.5], 0.05)
-    assert set(cuts) == {"1"} and (leans >= cuts["1"]).sum() == 5
-    assert clusters.lean_cutoffs(raw, hyper, ["oos:bos_Latn"] * 100, [0.5], 0.0) == {}
+    raw = np.zeros((2, 5), dtype=np.float32)
+    raw[:, 1], raw[:, 4] = [0.5, 0.9], [0.8, 0.1]
+    scores, presence = clusters.split(raw, {"clusters": found})
+    assert np.allclose(scores[:, 1], [0.4, 0.09]) and np.allclose(presence[:, 0], [0.8, 0.1])
 
 
 def test_plateau_alternates_averaging_and_halving(tmp_path, monkeypatch):
@@ -264,4 +247,20 @@ def test_member_f1_counts_only_rows_where_the_cluster_is_present():
     presence = np.array([[1], [1], [0]], dtype=np.float32)
     scores = np.array([[0.9, 0.1, 0], [0.8, 0.3, 0], [0.9, 0, 1]], dtype=np.float32)   # nn row called nb
     # nb: tp 1, fp 1 -> 2/3; nn: tp 0, fn 1 -> 0. Row 3 (cluster absent) is not counted.
-    assert abs(member_f1(scores, labels, [0.5, 0.5, 0.5], presence, clusters) - 1 / 3) < 1e-6
+    assert abs(member_f1(scores >= 0.5, labels, presence, clusters) - 1 / 3) < 1e-6
+
+
+def test_shared_leans_train_every_valid_member():
+    found = clusters.resolve(["nb,nn", "hr,bos_Latn,srp_Latn"], CLASSES, "none", 4)
+    labels = np.array([[0, 0, 1, 1, 0],      # valid in Bokmål and Nynorsk
+                       [0, 1, 0, 0, 1],      # Croatian and Bosnian
+                       [0, 0, 0, 0, 1]],     # Bosnian and Serbian, not Croatian
+                      dtype=np.int8)
+    codes = clusters.row_oos_codes(["nb-nn", "oos:bos_Latn:x", "oos:bos_Latn+srp_Latn:y"])
+    assert codes[2] == "bos_Latn+srp_Latn"
+    base = np.delete(labels, 4, axis=1)
+    off = clusters.targets(base, labels, codes, found, 4)
+    on = clusters.targets(base, labels, codes, found, 4, shared=True)
+    # columns: en, hr, nb, nn, presence nb|nn, presence hr|bs|sr
+    assert off[:, [1, 2, 3, 4, 5]].tolist() == [[-1, -1, -1, 1, 0], [-1, -1, -1, 0, 1], [-1, -1, -1, 0, 1]]
+    assert on[:, [1, 2, 3, 4, 5]].tolist() == [[-1, 1, 1, 1, 0], [1, -1, -1, 0, 1], [0, -1, -1, 0, 1]]

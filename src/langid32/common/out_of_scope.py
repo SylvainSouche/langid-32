@@ -15,7 +15,10 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
+from langid32.common import near_languages
+
 OTHER = "other"
+
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG = ROOT / "config" / "out-of-scope.toml"
 DEFAULT_NAMES = ROOT / "config" / "name-fragments.txt"
@@ -45,6 +48,20 @@ def load_config(path: Path | None = None) -> dict:
         entry.setdefault("near", [])
         entry.setdefault("held_out", False)
         entry.setdefault("require_any", "")
+    sizes = near_languages.outside(near_languages.load_groups(config["near_languages"])) if config.get("near_languages") else {}
+    if unknown := set(sizes) - set(config["languages"]):
+        raise ValueError(f"near-languages: not in the out-of-scope set: {sorted(unknown)}")
+    for code, entry in config["languages"].items():
+        if code in sizes:
+            if entry["group"] != "neighbour" or "target" in entry:
+                raise ValueError(f"{code}: a near language is a neighbour, with its size in near-languages only")
+            entry["target"] = sizes[code]["sentences"]
+            entry["every_epoch"], entry["tested"] = sizes[code]["every_epoch"], sizes[code]["tested"]
+        elif entry["group"] == "neighbour" and sizes:
+            raise ValueError(f"{code}: a neighbour needs a group and a size in near-languages")
+        if isinstance(entry.get("sources"), list):          # the same number from each
+            share, left = divmod(target_for(config, code), len(entry["sources"]))
+            entry["sources"] = {name: share + (i < left) for i, name in enumerate(entry["sources"])}
     for code in config.get("plain_text_check", {}).get("pairs", {}):
         if code not in config["languages"]:
             raise ValueError(f"plain_text_check: {code} is not an out-of-scope language")
@@ -97,10 +114,11 @@ class GlotLID:
 
     def __init__(self, repo: str, filename: str, revision: str | None = None):
         import fasttext
-        from huggingface_hub import hf_hub_download
+
+        from langid32.common.downloads import hub_file
 
         fasttext.FastText.eprint = lambda *args, **kwargs: None
-        self.path = hf_hub_download(repo, filename, revision=revision)
+        self.path = hub_file(repo, filename, revision)
         self.model = fasttext.load_model(self.path)
 
     def predict(self, texts: list[str]) -> list[tuple[str, float]]:

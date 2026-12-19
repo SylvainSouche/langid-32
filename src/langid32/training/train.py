@@ -1,8 +1,8 @@
 """Train one of the three model routes on the prepared multi-label dataset.
 
 Policy (docs/evaluation-policy.md): training mixes are regenerated every epoch, the
-per-language thresholds are re-tuned on validation after every epoch, and training stops
-when validation macro-F1 at those thresholds stops improving.
+after every epoch validation is read by the fixed decision rule (langid32.common.decision),
+and training stops when the watched measure stops improving.
 """
 from __future__ import annotations
 
@@ -20,10 +20,12 @@ from torch.nn import functional as F
 from langid32.training import adaptive
 from langid32.training import clusters as clustering
 from langid32.common.prepared import Rows, load_prepared
-from langid32.common.metrics import macro_f1, report, tune_thresholds
-from langid32.training.inference import build_model, encode, forward, pick_device, predict_outputs, public_scores, release_cache
+from langid32.common.decision import decide
+from langid32.common.metrics import macro_f1, report
+from langid32.training.inference import build_model, derived_other, encode, forward, named_from_raw, pick_device, predict_outputs, public_scores, release_cache
 from langid32.training.mixing import is_mixable, make_mixtures, per_anchor_counts
 from langid32.training.models import parameter_count
+from langid32.common.out_of_scope import load_config as load_out_of_scope_config
 from langid32.common.settings import load_config
 from langid32.training.training_data import AUGMENTED_SOURCES
 
@@ -194,7 +196,8 @@ def length_bucketed_batches(texts: list[str], batch_size: int, rng: random.Rando
     return batches
 
 
-OUTPUT_MODES = ("single", "none", "groups")
+OUTPUT_MODES = ("single", "none", "groups", "neighbours")
+FAR = -3   # out-of-scope row of a known language that is none of the neighbours: their outputs train to 0
 ID_PREFIXES = ("crop:", "balance:")
 
 
@@ -229,8 +232,20 @@ def row_groups(rows: "Rows", other_col: int, code_groups: dict[str, str], group_
     return out
 
 
+def row_neighbour_sets(rows: "Rows", id_multi: dict[str, list[int]]) -> dict[int, list[int]]:
+    """Rows valid in several neighbours (oos:bos_Latn+srp_Latn): row index -> their outputs."""
+    found = {}
+    for i, row_id in enumerate(rows.ids):
+        for prefix in ID_PREFIXES:
+            while row_id.startswith(prefix):
+                row_id = row_id[len(prefix):]
+        if row_id in id_multi:
+            found[i] = id_multi[row_id]
+    return found
+
+
 def internal_targets(labels: np.ndarray, groups: np.ndarray, mode: str, other_col: int,
-                     group_count: int) -> np.ndarray:
+                     group_count: int, several: dict[int, list[int]] | None = None) -> np.ndarray:
     """Training targets for the model's own outputs, from the 35-column public labels."""
     if mode == "single":
         return labels
@@ -241,32 +256,12 @@ def internal_targets(labels: np.ndarray, groups: np.ndarray, mode: str, other_co
     known = groups >= 0
     extra[np.flatnonzero(known), groups[known]] = 1
     extra[groups == -2] = -1             # out of scope, language unknown: groups not trained
+    # FAR rows (mode neighbours) keep 0 in every neighbour output: known to be none of them.
     extra[labels[:, other_col] < 0] = -1
+    for i, outputs in (several or {}).items():     # valid in several neighbours: each of them present
+        extra[i] = 0
+        extra[i, outputs] = 1
     return np.concatenate([in_scope, extra], axis=1)
-
-
-def tune_validation(raw: np.ndarray, hyper: dict, labels: np.ndarray, sources: list[str],
-                    presence_labels: np.ndarray, target_fpr: float, bounds: tuple[float, float],
-                    allowance: float) -> tuple[np.ndarray, np.ndarray, list, dict]:
-    """Reported scores, thresholds, cluster cut-offs and lean cut-offs from validation outputs.
-
-    Cluster presence cut-offs follow the languages' false-positive rule. With an allowance, an
-    in-scope member of a cluster with out-of-scope members (hr in hr|bos_Latn|srp_Latn) is
-    reported when the cluster is present and its lean passes a cut-off that calls at most
-    `allowance` of the out-of-scope members' texts that member; its threshold is that cut-off.
-    """
-    clusters = hyper.get("clusters") or []
-    if not clusters:
-        scores = public_scores(raw, hyper)
-        return scores, tune_thresholds(scores, labels, target_fpr, *bounds), [], {}
-    cluster_thresholds = tune_thresholds(clustering.split(raw, hyper)[1], presence_labels,
-                                         target_fpr, *bounds).tolist()
-    cuts = clustering.lean_cutoffs(raw, hyper, sources, cluster_thresholds, allowance)
-    scores = public_scores(raw, hyper, {"cluster_thresholds": cluster_thresholds, "lean_cutoffs": cuts})
-    thresholds = tune_thresholds(scores, labels, target_fpr, *bounds)
-    for column, cut in cuts.items():
-        thresholds[int(column)] = cut
-    return scores, thresholds, cluster_thresholds, cuts
 
 
 def masked_bce(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
@@ -306,13 +301,12 @@ def train(args):
                     for lo, hi, share in (_option(args, "length_balance_bands", None) or [])]
     schedule = str(_option(args, "schedule", "constant"))
     warmup_steps = int(_option(args, "warmup_steps", 0))
-    target_fpr = float(_option(args, "target_fpr", 0.001))
-    threshold_bounds = (float(_option(args, "threshold_min", 0.05)), float(_option(args, "threshold_max", 0.95)))
-    default_threshold = float(_option(args, "threshold", 0.5))
     hyper = {key: getattr(args, key) for key in HYPER_KEYS if getattr(args, key, None) is not None}
 
     data_dir = Path(args.data)
     manifest, classes, splits = load_prepared(data_dir)
+    if manifest.get("even_lengths"):
+        length_bands = []              # the data already has the same spread of lengths in every language
     builder = manifest.get("builder", {})
     bounds = (int(builder.get("minimum_sentence_characters", 20)),
               int(builder.get("maximum_sentence_characters", 180)),
@@ -393,6 +387,7 @@ def train(args):
     other_col = classes.index(OTHER) if OTHER in classes else -1
     group_names: list[str] = []
     id_groups: dict[str, int] = {}
+    id_multi: dict[str, list[int]] = {}
     code_groups: dict[str, str] = {}
     if mode == "groups":
         code_groups = out_of_scope_groups(_option(args, "out_of_scope_config", "config/out-of-scope.toml"),
@@ -402,15 +397,41 @@ def train(args):
             code = source.split(":", 1)[1].split("+", 1)[0] if ":" in source else ""
             if code in code_groups:
                 id_groups[row_id] = group_names.index(code_groups[code])
+    if mode == "neighbours":
+        # One output per close out-of-scope language (e.g. glg_Latn), trained as a language of its
+        # own; the rest of "other" trains every output to 0, as in mode none. Answers stay ours
+        # or "other": a named neighbour is reported as "other" (inference.named_from_raw).
+        group_names = list(_option(args, "neighbour_codes", None) or [])
+        if not group_names:
+            raise ValueError("out_of_scope_output neighbours needs --neighbour-codes")
+        for row_id, source in zip(all_other_rows.ids + fixed_train_mixes.ids,
+                                  all_other_rows.sources + fixed_train_mixes.sources):
+            codes = source.split(":", 1)[1].split("+") if source.startswith("oos:") else []
+            outputs = [group_names.index(c) for c in codes if c in group_names]
+            if len(outputs) > 1:
+                id_multi[row_id] = outputs
+                id_groups[row_id] = outputs[0]
+            elif outputs:
+                id_groups[row_id] = outputs[0]
+            elif codes:
+                id_groups[row_id] = FAR
+        found = {name: sum(1 for g in id_groups.values() if g == k) for k, name in enumerate(group_names)}
+        print(json.dumps({"neighbours": found, "rows_valid_in_several": len(id_multi)}), flush=True)
+        if not all(found.values()):
+            print(f"warning: neighbours without training rows: {[n for n, c in found.items() if not c]}", flush=True)
     if mode != "single":
         hyper.update({"oos_output": mode, "other_index": other_col, "oos_groups": group_names})
     # Clusters of close languages (see clusters.py): one presence output each, members lean.
     clusters = clustering.resolve(list(_option(args, "clusters", None) or []), classes, mode, other_col)
     if clusters:
-        hyper.update({"clusters": clusters, "cluster_threshold": 0.5})
+        hyper.update({"clusters": clusters})
         print(json.dumps({"clusters": [c["name"] for c in clusters]}), flush=True)
     # Stage 1 of two-stage training: clusters learnt as wholes, member leans left untrained.
     cluster_leans = bool(_option(args, "cluster_leans", True))
+    # A text with several members of a cluster trains each present member's lean to 1 (clusters.targets).
+    shared_leans = bool(_option(args, "shared_leans", False))
+    if shared_leans:
+        hyper["shared_leans"] = True
     if not cluster_leans:
         if not clusters:
             raise ValueError("--no-cluster-leans needs --clusters")
@@ -422,7 +443,6 @@ def train(args):
     if freeze_trunk and not (hyper.get("branch_taps") and _option(args, "init_from", None)):
         raise ValueError("--freeze-trunk needs --branch-taps and --init-from")
     lean_cols = [c for cluster in clusters for c in cluster["internal"]]
-    lean_allowance = float(_option(args, "lean_allowance", 0.05))
     valid_presence = clustering.presence_labels(valid_labels, valid_sources, clusters, other_col)
     outputs = len(classes) - (mode != "single") + len(group_names) + len(clusters)
     model = build_model(args.route, hyper, outputs).to(device)
@@ -524,7 +544,7 @@ def train(args):
     history, best, best_epoch, waited, stop_reason = [], -1.0, None, 0, "max_epochs"
     best_loss = math.inf
     shortened_first_epoch: dict = {}
-    best_report, best_thresholds = None, None
+    best_report = None
     # plateau_action "alternate": when the plateau schedule would halve the learning rate, every
     # other time it instead replaces the weights by the average of the epochs since the last
     # improvement and keeps the rate (average, halve, average, ...). "halve" is the plain schedule.
@@ -536,30 +556,27 @@ def train(args):
     def validate():
         raw = predict_outputs(model, valid_texts, args.route, hyper, device,
                               int(_option(args, "eval_batch_size", 512)))
-        clipped = np.clip(public_scores(raw, hyper), 1e-7, 1 - 1e-7)
+        scores, named = named_from_raw(raw, hyper)
+        clipped = np.clip(scores, 1e-7, 1 - 1e-7)
         known = valid_labels >= 0
         cell_loss = -(valid_labels * np.log(clipped) + (1 - valid_labels) * np.log(1 - clipped))
-        # The loss uses presence x lean; detection uses the gated scores (see tune_validation).
-        tuned = tune_validation(raw, hyper, valid_labels, valid_sources, valid_presence, target_fpr,
-                                threshold_bounds, lean_allowance)
-        return (float(cell_loss[known].mean()), *tuned, macro_f1(tuned[0], valid_labels, tuned[1]))
+        return float(cell_loss[known].mean()), scores, named, macro_f1(named, valid_labels)
 
-    def member_score(scores, thresholds):
-        return clustering.member_f1(scores, valid_labels, thresholds, valid_presence, clusters) if clusters else None
+    def member_score(named):
+        return clustering.member_f1(named, valid_labels, valid_presence, clusters) if clusters else None
 
-    def checkpoint_for(epoch, thresholds, cluster_thresholds, lean_cuts, score, **extra):
+    def checkpoint_for(epoch, score, **extra):
         return {"route": args.route, "classes": classes, "hyper": hyper,
-                "thresholds": thresholds.tolist(), "cluster_thresholds": cluster_thresholds,
-                "lean_cutoffs": lean_cuts, "epoch": epoch, "validation_macro_f1": score,
+                "epoch": epoch, "validation_macro_f1": score,
                 "target_type": "multi_label_language_presence",
                 "model_state": model.state_dict(), **extra,
                 "config": {k: v for k, v in vars(args).items() if k != "evaluation_cfg"}}
 
     best_cluster = -1.0
 
-    def gained(score, scores, thresholds, valid_loss):
+    def gained(score, named, valid_loss):
         if stop_metric == "cluster_f1":
-            return member_score(scores, thresholds) > best_cluster + min_delta
+            return member_score(named) > best_cluster + min_delta
         if stop_metric == "macro_f1":
             return score > best + min_delta
         return valid_loss < best_loss * (1.0 - loss_delta)
@@ -610,8 +627,9 @@ def train(args):
             print(json.dumps({"epoch": epoch, "lean_rows": len(epoch_rows)}), flush=True)
         epoch_teacher = teacher_outputs(epoch_rows, len(epoch_mono)) if teacher is not None else None
         epoch_groups = (row_groups(epoch_rows, other_col, code_groups, group_names, id_groups)
-                        if mode == "groups" else np.full(len(epoch_rows), -1, dtype=np.int64))
-        if epoch == 1 and mode == "groups":
+                        if mode in ("groups", "neighbours") else np.full(len(epoch_rows), -1, dtype=np.int64))
+        epoch_several = row_neighbour_sets(epoch_rows, id_multi) if id_multi else {}
+        if epoch == 1 and mode in ("groups", "neighbours"):
             unknown = int((epoch_groups == -2).sum())
             print(json.dumps({"groups": group_names, "out_of_scope_rows_without_group": unknown}), flush=True)
         model.train()
@@ -625,12 +643,13 @@ def train(args):
                                              max_batch_bytes=max_batch_bytes,
                                              max_bytes=int(hyper.get("max_bytes", 0))):
             inputs = encode([epoch_rows.texts[i] for i in batch], args.route, hyper, device)
+            batch_several = {k: epoch_several[i] for k, i in enumerate(batch) if i in epoch_several}
             target = internal_targets(epoch_rows.labels[batch], epoch_groups[batch], mode, other_col,
-                                      len(group_names))
+                                      len(group_names), batch_several)
             if clusters:
                 target = clustering.targets(target, epoch_rows.labels[batch],
                                             [epoch_codes[i] for i in batch], clusters, other_col,
-                                            leans=cluster_leans)
+                                            leans=cluster_leans, shared=shared_leans)
             if epoch_teacher is not None:
                 target = np.where(target >= 0, (1.0 - distill_weight) * target
                                   + distill_weight * epoch_teacher[batch], target)
@@ -647,11 +666,11 @@ def train(args):
             batches += 1
 
         release_cache(device)
-        valid_loss, scores, thresholds, cluster_thresholds, lean_cuts, score = validate()
+        valid_loss, scores, named, score = validate()
         rate_before = optimizer.param_groups[0]["lr"]
         if schedule == "plateau":
             scheduler.step(-valid_loss if stop_metric == "validation_loss" else
-                           member_score(scores, thresholds) if stop_metric == "cluster_f1" else score)
+                           member_score(named) if stop_metric == "cluster_f1" else score)
         plateau = optimizer.param_groups[0]["lr"] < rate_before and plateau_action == "alternate"
         average_now = plateau and average_next and best_epoch is not None and epoch > best_epoch
         if plateau:
@@ -663,18 +682,15 @@ def train(args):
                "train_shortened_rows": sum(sum(v) for v in shortened.values()), "train_other_rows": other_per_epoch,
                "train_loss": loss_sum / max(1, batches), "validation_loss": valid_loss,
                "validation_macro_f1": score,
-               **({"validation_cluster_f1": member_score(scores, thresholds)} if clusters else {}),
-               "validation_macro_f1_default_threshold": macro_f1(scores, valid_labels, default_threshold),
+               **({"validation_cluster_f1": member_score(named)} if clusters else {}),
                "learning_rate": optimizer.param_groups[0]["lr"],
-               **({"cluster_thresholds": cluster_thresholds, "lean_cutoffs": lean_cuts} if clusters else {}),
                "epoch_seconds": time.perf_counter() - started}
         if monitor is not None:
-            # Per-language progress on the monitor slice, with this epoch's validation-tuned gates.
+            # Per-language progress on the monitor slice.
             monitor_raw = predict_outputs(model, monitor.texts, args.route, hyper, device,
                                           int(_option(args, "eval_batch_size", 512)))
-            gates = {"cluster_thresholds": cluster_thresholds, "lean_cutoffs": lean_cuts} if clusters else None
-            monitor_scores = public_scores(monitor_raw, hyper, gates) if gates else public_scores(monitor_raw, hyper)
-            f1s, losses = adaptive.per_language(monitor_scores, monitor.labels, thresholds, language_columns)
+            monitor_scores, monitor_named = named_from_raw(monitor_raw, hyper)
+            f1s, losses = adaptive.per_language(monitor_scores, monitor.labels, monitor_named, language_columns)
             row["monitor_f1"] = {classes[c]: round(v, 5) for c, v in f1s.items()}
             row["monitor_loss"] = {classes[c]: round(v, 6) for c, v in losses.items()}
             if adaptive_sampling:
@@ -685,34 +701,32 @@ def train(args):
             monitor_loss_before = losses
         history.append(row)
         print(json.dumps(row), flush=True)
-        checkpoint = checkpoint_for(epoch, thresholds, cluster_thresholds, lean_cuts, score)
+        checkpoint = checkpoint_for(epoch, score)
         # Every epoch is kept (a few MB each) so epochs can be compared after the run.
         torch.save(checkpoint, output / f"epoch-{epoch:02d}.pt")
         saved_as = output / f"epoch-{epoch:02d}.pt"
-        improved = gained(score, scores, thresholds, valid_loss)
+        improved = gained(score, named, valid_loss)
         if average_now:
             # Continue from the mean of the epochs since the last improvement.
             window = [best_file] + [output / f"epoch-{e:02d}.pt" for e in range(best_epoch + 1, epoch + 1)]
             states = [torch.load(path, map_location="cpu", weights_only=False)["model_state"] for path in window]
             model.load_state_dict({k: (sum(st[k].double() for st in states) / len(states)).to(v.dtype)
                                    for k, v in states[-1].items()})
-            valid_loss, scores, thresholds, cluster_thresholds, lean_cuts, score = validate()
+            valid_loss, scores, named, score = validate()
             averaged = {"epoch": epoch, "averaged_epochs": [best_epoch, epoch], "validation_loss": valid_loss,
-                        "validation_macro_f1": score, "learning_rate": rate_before,
-                        **({"cluster_thresholds": cluster_thresholds, "lean_cutoffs": lean_cuts}
-                           if clusters else {})}
+                        "validation_macro_f1": score, "learning_rate": rate_before}
             history.append(averaged)
             print(json.dumps(averaged), flush=True)
-            checkpoint = checkpoint_for(epoch, thresholds, cluster_thresholds, lean_cuts, score,
+            checkpoint = checkpoint_for(epoch, score,
                                         averaged_epochs=[best_epoch, epoch])
             torch.save(checkpoint, output / f"epoch-{epoch:02d}-averaged.pt")
             saved_as = output / f"epoch-{epoch:02d}-averaged.pt"
-            improved = gained(score, scores, thresholds, valid_loss)
+            improved = gained(score, named, valid_loss)
         if improved:
-            best_cluster = member_score(scores, thresholds)
-            best, best_loss, best_epoch, waited, best_thresholds = score, valid_loss, epoch, 0, thresholds
+            best_cluster = member_score(named)
+            best, best_loss, best_epoch, waited = score, valid_loss, epoch, 0
             best_file = saved_as
-            best_report = report(scores, valid_labels, thresholds, classes, valid_lengths,
+            best_report = report(scores, valid_labels, named, classes, valid_lengths,
                                  valid_sources, evaluation_cfg)
             torch.save(checkpoint, output / "best.pt")
         else:
@@ -753,7 +767,6 @@ def train(args):
                          "saturation_factor": adaptive.SATURATION_FACTOR,
                          "saturation_progress": adaptive.SATURATION_PROGRESS} if adaptive_sampling else {})}
                     if monitor is not None else None),
-        "thresholds": dict(zip(classes, map(float, best_thresholds))),
         "validation_at_best_epoch": best_report, "history": history,
     }
     (output / "training-report.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
@@ -770,11 +783,8 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
         "learning_rate": route["learning_rate"], "schedule": route["schedule"],
         "warmup_steps": route.get("warmup_steps", 0), "max_bytes": training["max_bytes"],
         "seed": training["seed"], "device": training["device"],
-        "threshold": training["prediction_threshold"],
         "patience": training["stopping"]["patience"], "min_delta": training["stopping"]["min_delta"],
         "fresh_mixing": training["mixing"]["fresh_each_epoch"], "mix_share": training["mixing"]["epoch_share"],
-        "target_fpr": training["thresholds"]["target_false_positive_rate"],
-        "threshold_min": training["thresholds"]["minimum"], "threshold_max": training["thresholds"]["maximum"],
         "max_train_per_language": training["max_train_sentences_per_language"],
         "max_batch_bytes": route.get("max_batch_bytes", 0),
         "mixed_precision": route.get("mixed_precision", ""),
@@ -787,6 +797,8 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
         "out_of_scope_config": training.get("out_of_scope", {}).get("config", "config/out-of-scope.toml"),
         "out_of_scope_groups": training.get("out_of_scope", {}).get("groups", {}),
     }
+    oos = load_out_of_scope_config(defaults["out_of_scope_config"])
+    defaults["other_always"] = [code for code, entry in oos["languages"].items() if entry.get("every_epoch")]
     crops = training.get("short_crops", {})
     if cli.route in crops.get("routes", []):
         defaults.update({"short_crop_share": crops["epoch_share"],
@@ -824,13 +836,17 @@ def main():
                         help="how 'other' is represented (default: config training.out_of_scope.output)")
     parser.add_argument("--stop-metric", choices=("macro_f1", "validation_loss", "cluster_f1"))
     parser.add_argument("--other-always", nargs="*",
-                        help="out-of-scope languages (e.g. bos_Latn) trained every epoch, outside the per-epoch cap")
+                        help="out-of-scope languages (e.g. bos_Latn) trained every epoch, outside the per-epoch cap "
+                             "(default: every_epoch in config/near-languages.toml; no value = none)")
+    parser.add_argument("--neighbour-codes", nargs="*",
+                        help="with --out-of-scope-output neighbours: out-of-scope codes (e.g. glg_Latn) that get "
+                             "an output of their own; answers still read them as 'other'")
     parser.add_argument("--init-from", help="checkpoint to start from (fine-tuning; same route, classes and size)")
     parser.add_argument("--clusters", nargs="*",
                         help="clusters of close languages, e.g. nb,nn hr,bos_Latn,srp_Latn (presence + lean)")
-    parser.add_argument("--lean-allowance", type=float,
-                        help="share of out-of-scope cluster members (bs/sr) that may be called the in-scope "
-                             "member (hr); 0 = no lean cut-off (default 0.05)")
+    parser.add_argument("--shared-leans", action="store_true", default=None,
+                        help="a text with several members of a cluster (valid in each, or a mix) trains each "
+                             "present member's lean to 1, instead of leaving the leans untrained")
     parser.add_argument("--no-cluster-leans", dest="cluster_leans", action="store_false", default=None,
                         help="stage 1 of two-stage training: clusters as wholes, member leans untrained")
     parser.add_argument("--branch-taps", type=int, nargs="+",

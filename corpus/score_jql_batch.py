@@ -40,6 +40,7 @@ def main() -> int:
     parser.add_argument("--watchdog-fraction", type=float, required=True)
     parser.add_argument("--watchdog-window-seconds", type=int, required=True)
     parser.add_argument("--watchdog-consecutive-windows", type=int, required=True)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="cpu")
     args = parser.parse_args()
 
     shard_ids = [int(value) for value in args.shard_ids.split(",") if value.strip()]
@@ -85,7 +86,7 @@ def main() -> int:
                 sys.executable, str(scorer),
                 "--input", str(batch_input),
                 "--output", str(batch_ratings),
-                "--device", "cpu",
+                "--device", args.device,
                 "--config", str(args.config),
                 "--max-seconds", str(args.max_seconds),
                 "--torch-threads", str(args.torch_threads),

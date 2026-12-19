@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from langid32.common.decision import CONFIDENCE, LEAD
 from langid32.common.metrics import accepted, check_targets, report
 from langid32.evaluation.identifiers import load_identifier
 from langid32.common.settings import load_config
@@ -36,9 +37,9 @@ def evaluate(checkpoint: Path, data: Path, config_path: str | None, split: str) 
         scores = model.scores(texts)
     seconds = time.perf_counter() - started
     result = {"scoring_seconds": seconds, "texts_per_second": len(texts) / seconds if seconds else None,"checkpoint": str(checkpoint), "route": model.route, "best_epoch": model.epoch,
-              "thresholds_source": getattr(model, "thresholds_source", "checkpoint"),
+              "decision": f"score >= {CONFIDENCE}, and >= {LEAD} above every language left out",
               "split": split,
-              "full": report(scores, labels, model.thresholds, classes, lengths, sources, evaluation_cfg,
+              "full": report(scores, labels, model.decide(scores), classes, lengths, sources, evaluation_cfg,
                             texts=texts)}
     if presence is not None:
         result["clusters"] = cluster_report(model, presence, labels, lengths, sources, classes)
@@ -49,11 +50,12 @@ def evaluate(checkpoint: Path, data: Path, config_path: str | None, split: str) 
         t_labels, t_sources = mono.labels[keep], [mono.sources[i] for i in keep]
         t_lengths = np.full(len(keep), limit)
         t_scores = model.scores(t_texts)
-        full = report(t_scores, t_labels, model.thresholds, classes, t_lengths, t_sources, evaluation_cfg)
+        t_named = model.decide(t_scores)
+        full = report(t_scores, t_labels, t_named, classes, t_lengths, t_sources, evaluation_cfg)
         result[f"first_{limit}_characters"] = {
             "rows": full["rows"], "single_language_exact_match": full["single_language_exact_match"],
             "detection_rate": float(np.mean([
-                (t_scores[i] >= model.thresholds)[np.flatnonzero(t_labels[i])].all()
+                t_named[i][np.flatnonzero(t_labels[i])].all()
                 for i in range(len(t_texts))])) if t_texts else None,
         }
     result["checks"] = check_targets(result["full"], evaluation_cfg["targets"])
@@ -75,11 +77,9 @@ def cluster_report(model, presence: np.ndarray, labels: np.ndarray, lengths: np.
         if other >= 0:
             unknown |= (labels[:, other] == 1) & (source_codes == "") & ~member
         negative = ~member & ~unknown
-        limit = float(model.cluster_thresholds[k])
-        hit = presence[:, k] >= limit
+        hit = presence[:, k] >= CONFIDENCE
         short = lengths <= 50
         out[cluster["name"]] = {
-            "threshold": limit,
             "detection_rate": float(hit[member].mean()) if member.any() else None,
             "detection_support": int(member.sum()),
             "short_text_detection_rate": float(hit[member & short].mean()) if (member & short).any() else None,

@@ -6,6 +6,8 @@
 
 ## 1. Required outcome and stop point
 
+Two runs need not give the same sentences: see [what changes from one run to the next](reproducibility.md).
+
 **Language inventory (34 labels, established near project start):** the 24 official EU languages, including Maltese; Arabic, Catalan, Icelandic, Japanese, Korean, Russian and Turkish; Norwegian Bokmål (`nb`) and Nynorsk (`nn`) as separate labels; and Chinese (`zh`), combining the intended Simplified and Traditional source varieties. The repository name `langid-32` records the initial project name, not the current scope.
 
 Build a private, reproducible, multi-source candidate pool for all 34 configured language labels. Acquire every active approved source afresh in the current run, normalize and screen records, apply source/language quotas, assess the entire resulting candidate pool with the three JQL judges, globally prune the bottom 25% by the agreed consensus score, and produce complete audit reports.
@@ -220,6 +222,8 @@ After **every** modification:
 Required preflight/integration assertions include: every job uses the same commit SHA; every referenced file exists at that SHA; all required fresh source acquisitions and manifests validate; successful checkpoints are same-run only; no failed/partial artifacts are restored; every source/language cell is independently quota-limited after privacy/quality filters; candidate IDs are unique and cross-language collisions are fully removed; privacy metadata is sanitized; JQL assessment IDs equal candidate IDs exactly; every ID has all three judge scores; normalized distributions use the full combined assessment pool; consensus matches the formula above; exactly floor(25% × N) rows are pruned globally with deterministic ties; counts reconcile by language and original source; no final per-language selection or publication occurs.
 
 ## 7. How to invoke the workflow without asking the user to click Run
+
+`langid32 dataset build` writes this trigger and pushes it ([guide](routes.md)).
 
 The staged workflow `.github/workflows/langid32-pipeline.yml` currently has **one trigger only**: a guarded `push` on `main`, restricted to changes to **`pipeline-trigger.json` only**. It has no `workflow_dispatch` trigger. Ordinary code, documentation and config commits do not launch acquisition.
 

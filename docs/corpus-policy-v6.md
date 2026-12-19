@@ -47,17 +47,16 @@ Steps 6–8 are implemented in the separate two-pool selection workflow and are 
 
 The current source list and all acquisition decisions are maintained in the [canonical source register](source-register.md). That register distinguishes sources actually staged from desk-researched alternatives, failed downloads and routes explicitly not pursued. This policy does not authorise acquisition from every source mentioned in historical audit or discovery documents.
 
-Current technical candidates include the text-only Common Voice pilot, Tatoeba CC0, DGT-TM 2021, Målfrid 2026, IGC2024 Filtered-1, GreynirCorpus, TeMU-BSC, BSC Legal Catalan-Spanish, Catalan-DPO-V2, Korean Wikipedia, UN Arabic-English Filtered, FineWeb and FineWeb2. Each has a separate rights and attribution status; staged does not mean cleared. See the source register for exact counts, run links, conditions and decisions.
+Current technical candidates include the text-only Common Voice pilot, Tatoeba CC0, DGT-TM 2021, Målfrid 2026, IGC2024 Filtered-1, GreynirCorpus, TeMU-BSC, BSC Legal Catalan-Spanish, Catalan-DPO-V2, Korean Wikipedia, UN Arabic-English Filtered, FineWeb and FineWeb2. See the source register for exact counts, run links, conditions and decisions.
 
-JRC-Acquis, Europarl v7, HPLT 3.0 and OPUS were investigated but are not in the current staged candidate artifacts. Leipzig bulk-archive discovery did not identify target archive links, but the separate REST API has now been probed successfully: it exposes 104 catalogue entries and corpora for 20/34 target labels, with per-sentence source IDs, URLs and dates. It remains on rights hold; the API's CC BY 4.0 label does not clear underlying news/web/Wikipedia works, and no Leipzig sentence text has been acquired. See the [Leipzig REST API audit](leipzig-rest-api-audit-2026-11-18.md). The Korea.kr/Korean legal-portal route and Korean Law Open Data API were not pursued; they are not current acquisition priorities. Do not revive these routes implicitly.
+JRC-Acquis, Europarl v7, HPLT 3.0 and OPUS were investigated and are not used. The Leipzig corpora are used from their downloadable archives, under CC BY 4.0.
 
 The Common Voice pilot uses only the HF-hosted [CC0-1.0 dataset fsicoli/common_voice_22_0](https://huggingface.co/datasets/fsicoli/common_voice_22_0). The workflow fetches transcript TSVs only, pins the resolved HF revision and preserves row-level sentence IDs and locale-file hashes; it does not fetch audio or speaker/demographic metadata. Croatian (hr) is not present in this source and remains a source gap pending an independent alternative. The project voluntarily does not use the Mozilla Data Collective repository or any data hosted there because we consider its contractual practices abusive.
 
-FineWeb2 is not a default backfill source for a public release: all FineWeb/FineWeb2 excerpts remain on legal hold pending defensible excerpt-level rights analysis. FineWeb original is English-only and subject to the same underlying-page rights issue.
+FineWeb and FineWeb2 are included under the ODC-BY 1.0 licence their publisher states. See the [licensing policy](huggingface-licensing.md).
 
 ## Reproducibility and release status
 
 - Pin dataset release, retrieval date, source URL, licence/terms, file SHA-256 and adapter version.
 - Keep raw downloads and private provenance sidecars out of Git.
-- Retain source-specific licence and attribution conditions; a source's compilation licence does not settle rights in underlying text.
-- A technically validated candidate is not automatically rights-cleared or suitable for redistribution.
+- Keep each source's stated licence and its attribution.

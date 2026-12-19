@@ -1,0 +1,60 @@
+# Models measured on our own machine, for the benchmark report (evaluation/benchmark_report.py).
+# Only for our unpublished models: other identifiers belong in models.toml and are scored on GitHub,
+# because models are never downloaded here.
+# `--measure` runs what is missing and saves the figures, never text, in evaluation/results/.
+#
+#   name        short unique name, used in file names and links
+#   kind        "ours": a training checkpoint; "tool": figures measured here on 2026-12-16 are kept, and never
+#               measured again; new figures come from GitHub (same name in models.toml)
+#   title       name shown in the reports
+#   checkpoint  "ours" only: the weights the report is about
+#   variants    "ours" only: compressed versions, measured on our test split only
+#   about       one sentence for the reader
+#   notes       optional: known limits that the figures alone do not show
+
+[data]
+prepared = "runs/r14/training-data"          # our test split (and the texts the models were trained on)
+known = ["runs/r14/training-data", "runs/r4/snapshot/data", "runs/r6/out_of_scope", "runs/r6/out_of_scope_45k"]
+wiki_cache = "eval-data/wikipedia-pairs/zaporizja"
+
+[[model]]
+name = "b2-d224-ft"
+kind = "ours"
+title = "B2"
+checkpoint = "runs/r14/b2-d224-ft/best.pt"
+variants = { int8 = "runs/r14/b2-d224-ft/best-int8.pt" }
+about = "Byte-level Transformer, fine-tuned. The most accurate of our models, and the slowest."
+
+[[model]]
+name = "a2-b128k-h512"
+kind = "ours"
+title = "A2"
+checkpoint = "runs/r14/a2-b128k-h512/best.pt"
+variants = { int8 = "runs/r14/a2-b128k-h512/best-int8.pt", "3-bit" = "runs/r14/a2-b128k-h512/q3-dense8.pt" }
+about = "Hashed character n-gram embeddings with one hidden layer."
+
+[[model]]
+name = "a1-b64k"
+kind = "ours"
+title = "A1"
+checkpoint = "runs/r14/a1-b64k/swa.pt"
+variants = { int8 = "runs/r14/a1-b64k/swa-int8.pt" }
+about = "Hashed character n-grams with a linear classifier: the simplest of our models."
+
+[[model]]
+name = "glotlid-v4"
+kind = "tool"
+title = "GlotLID v4"
+about = "fastText identifier covering about 2,000 languages."
+
+[[model]]
+name = "openlid-v3"
+kind = "tool"
+title = "OpenLID v3"
+about = "fastText identifier covering about 200 languages."
+
+[[model]]
+name = "fasttext-lid176"
+kind = "tool"
+title = "fastText lid.176"
+about = "fastText's own identifier, 176 languages."

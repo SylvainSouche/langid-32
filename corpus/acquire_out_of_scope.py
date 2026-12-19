@@ -66,8 +66,8 @@ def documents(config_name: str, dataset: str, revision: str, seed: int):
     import fsspec
     from huggingface_hub import HfApi, hf_hub_url
 
-    files = sorted(name for name in HfApi().list_repo_files(dataset, repo_type="dataset", revision=revision)
-                   if name.startswith(f"data/{config_name}/train/") and name.endswith(".parquet"))
+    files = sorted(entry.path for entry in HfApi().list_repo_tree(dataset, f"data/{config_name}/train", repo_type="dataset", revision=revision)
+                   if entry.path.endswith(".parquet"))
     if not files:
         raise RuntimeError(f"No FineWeb-2 train shards for {config_name} at {revision}")
     random.Random(seed).shuffle(files)
@@ -318,8 +318,9 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
     published = published_digests(code, settings)
     rows, sources_report = [], {}
     started = time.perf_counter()
-    for source, quota in entry["sources"].items():
-        quota = int(quota)
+    missing = 0          # what a source could not supply is asked from the next ones
+    for source, planned in entry["sources"].items():
+        quota = int(planned) + missing
         seed = int(settings["seed"]) + int.from_bytes(hashlib.sha256(f"{code}|{source}".encode()).digest()[:4], "big")
         rng = random.Random(seed)
         reasons: Counter = Counter()
@@ -393,13 +394,14 @@ def acquire_mixed(code: str, config: dict, lid: GlotLID, revision: str, out: Pat
         # After the ordering: a dropped sentence is replaced by the next one, the others stay chosen.
         candidates = drop_plain(code, candidates, config, reasons)
         chosen = candidates[:quota]
+        missing = quota - len(chosen)
         rows += [{
             "sentence": c["sentence"], "id": f"oos:{code}:{c['digest'][:24]}", "lang": OTHER,
             "oos_language": code, "group_id": f"{code}:{c['group_id']}", "source": label,
             "held_out": bool(entry["held_out"]), "mask": list(entry["mask"]),
             "glotlid_probability": c["probability"],
         } for c in chosen]
-        sources_report[source] = {"quota": quota, "rows": len(chosen), "documents_read": read,
+        sources_report[source] = {"planned": int(planned), "quota": quota, "rows": len(chosen), "documents_read": read,
                                   "candidates": collected, "reasons": dict(reasons)}
         print(f"{code} {source}: {len(chosen)}/{quota} from {read} documents", flush=True)
     rows.sort(key=lambda r: r["id"])

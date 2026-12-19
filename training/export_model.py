@@ -2,7 +2,7 @@
 """Export a trained checkpoint (.pt) to the PyTorch-free format read by langid32.runtime.
 
 The output is one safetensors file: the weights, and in its header metadata the route, classes,
-shape settings and decision thresholds. A checkpoint made by training/quantize_checkpoint.py holds
+and shape settings (the decision rule is fixed and lives in the runtime). A checkpoint made by training/quantize_checkpoint.py holds
 its quantised weights as floats on a per-row grid; they are stored here as the integers they
 are (int8, or bit-packed below 8 bits) with one FP16 scale per row, and checked to expand back
 to exactly the same floats.
@@ -27,7 +27,7 @@ from langid32.runtime import FORMAT, expand, pack_bits, write_safetensors  # noq
 # Settings the runtime reads; training-only settings (dropout, schedules) are left out.
 HYPER_KEYS = ("ngram_buckets", "embedding_dimension", "hidden_dimension", "hidden_layers", "pooling",
               "max_bytes", "dimension", "layers", "heads", "feedforward_dimension",
-              "oos_output", "other_index", "oos_groups", "clusters", "cluster_threshold")
+              "oos_output", "other_index", "oos_groups", "clusters")
 
 
 def integer_grid(value: np.ndarray, bits: int) -> tuple[np.ndarray, np.ndarray]:
@@ -55,10 +55,6 @@ def main():
     hyper = {k: checkpoint["hyper"][k] for k in HYPER_KEYS if k in checkpoint["hyper"]}
     if checkpoint["hyper"].get("branch_taps"):
         raise SystemExit("cluster-branch models have no PyTorch-free runtime")
-    clusters = hyper.get("clusters") or []
-    tuned = list(checkpoint.get("cluster_thresholds") or [])
-    cluster_thresholds = tuned if len(tuned) == len(clusters) else \
-        [float(hyper.get("cluster_threshold", 0.5))] * len(clusters)
     quant = checkpoint.get("quantized") or {}
     if quant and (quant.get("granularity") != "rows" or quant.get("group")):
         raise SystemExit("only per-row quantisation without groups is exported")
@@ -80,9 +76,6 @@ def main():
 
     meta = {"format": FORMAT, "name": args.name or args.output.stem, "route": checkpoint["route"],
             "classes": list(checkpoint["classes"]), "hyper": hyper,
-            "thresholds": [float(t) for t in checkpoint["thresholds"]],
-            "cluster_thresholds": [float(t) for t in cluster_thresholds],
-            "lean_cutoffs": {k: float(v) for k, v in (checkpoint.get("lean_cutoffs") or {}).items()},
             "quantized": quantized, "epoch": checkpoint.get("epoch"),
             "averaged_epochs": checkpoint.get("averaged_epochs"),
             "validation_macro_f1": checkpoint.get("validation_macro_f1"),

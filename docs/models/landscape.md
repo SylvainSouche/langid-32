@@ -45,8 +45,11 @@ Sizes are the files that must be shipped. Install size includes the runtime libr
 Round 1 (2026-12-06), on our frozen test split, FLORES+ devtest and the Wikipedia article
 "Wikipedia". Every tool was mapped to our 34 labels plus "other". Two readings per tool:
 
+The figures on this page were read before the fixed decision rule of 2026-12-16; the benchmark
+report has the current ones.
+
 - **tuned**: every label whose probability reaches a per-language threshold, tuned on our
-  validation split exactly as for our models (best case for mixed text);
+  validation split as our models were then (best case for mixed text);
 - **top-1**: only the first label (how the tools are usually used).
 
 The table gives the better of the two readings for each line. The full table, both

@@ -143,7 +143,7 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
  # these rows for training only, so validation and test stay frozen.
  extra_cfg=cfg.get("train_extra",{}); extra_n={str(k):int(v) for k,v in extra_cfg.get("languages",{}).items()}
  if set(extra_n)-allowed: raise SystemExit(f"train_extra names unknown languages: {sorted(set(extra_n)-allowed)}")
- extra_rows=Counter()
+ extra_rows=Counter(); extra_short={}
  if extra_n:
   unused={lang:[] for lang in extra_n}; offset=0
   for b in pf.iter_batches(columns=["lang",family_col,variant_col],batch_size=100000):
@@ -153,6 +153,7 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
    offset+=b.num_rows
   for lang,n in extra_n.items():
    if n<=0: raise SystemExit(f"{lang}: train_extra must be positive")
+   if len(unused[lang])<n and extra_cfg.get("allow_short"): extra_short[lang]={"wanted":n,"found":len(unused[lang])}; n=len(unused[lang])
    if len(unused[lang])<n: raise SystemExit(f"{lang}: train_extra wants {n} rows, {len(unused[lang])} unused")
    for idx,fam,var in random.Random(seed_for(str(extra_cfg.get("seed",seed)),lang,"train-extra")).sample(unused[lang],n):
     chosen[idx]=(lang,"third_train_extra",fam,var,"extra" if main_alloc else "main"); extra_rows[lang]+=1
@@ -184,7 +185,7 @@ def run_selection(input_path,output_dir,config,source_run_id="",config_path=None
   path=output_dir/f"{lang}.parquet"
   if pq.ParquetFile(path).metadata.num_rows!=first_n+second_n+extra_rows[lang]: raise SystemExit(f"{lang}: Parquet row count mismatch")
   details[lang]={"candidate_rows":sum(counts[lang].values()),"first_pool_rows":sum(first.values()),"second_pool_rows":sum(second.values()),"train_extra_rows":extra_rows[lang],"selected_rows":sum(first.values())+sum(second.values())+extra_rows[lang],"main_rows":sets[(lang,"main")],"extra_rows":sets[(lang,"extra")],"families":[{"family":f,"first_pool":f1[f],"second_pool":f2[f]} for f in sorted(f1)],"variants":variants,"file":path.name,"file_sha256":sha256(path)}
- manifest={"schema_version":1,"source_scoring_run_id":source_run_id,"input_file":input_path.name,"input_sha256":sha256(input_path),"input_rows":total_rows,"languages":details,"selection":{"first_pool_per_language":first_n,"second_pool_per_language":second_n,"total_per_language":first_n+second_n,"family_column":family_col,"variant_column":variant_col,"first_pool_rule":"equal source families, then equal variants within each family; capacity shortfalls redistributed equally","second_pool_rule":"proportional to candidates remaining after first pool (largest remainder)","sampling":"uniform random without replacement; no score or quality ranking","seed":seed,"train_extra":{"languages":extra_n,"seed":str(extra_cfg.get("seed",seed)),"rule":"uniform random among candidates unused by both pools; training split only"} if extra_n else None,"main":{"first_pool_per_language":int(main_cfg["first_pool_per_language"]),"second_pool_per_language":int(main_cfg["second_pool_per_language"]),"rule":"the two-pool allocation at the main sizes; main rows are a uniform random prefix of each (family, variant) sample; release_set marks main and extra rows"} if main_alloc else None}}
+ manifest={"schema_version":1,"source_scoring_run_id":source_run_id,"input_file":input_path.name,"input_sha256":sha256(input_path),"input_rows":total_rows,"languages":details,"selection":{"first_pool_per_language":first_n,"second_pool_per_language":second_n,"total_per_language":first_n+second_n,"family_column":family_col,"variant_column":variant_col,"first_pool_rule":"equal source families, then equal variants within each family; capacity shortfalls redistributed equally","second_pool_rule":"proportional to candidates remaining after first pool (largest remainder)","sampling":"uniform random without replacement; no score or quality ranking","seed":seed,"train_extra":{"languages":extra_n,"seed":str(extra_cfg.get("seed",seed)),"short":extra_short,"rule":"uniform random among candidates unused by both pools; training split only"} if extra_n else None,"main":{"first_pool_per_language":int(main_cfg["first_pool_per_language"]),"second_pool_per_language":int(main_cfg["second_pool_per_language"]),"rule":"the two-pool allocation at the main sizes; main rows are a uniform random prefix of each (family, variant) sample; release_set marks main and extra rows"} if main_alloc else None}}
  if config_path and Path(config_path).is_file(): manifest["config_sha256"]=sha256(config_path)
  (output_dir/"selection-manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
  return manifest
