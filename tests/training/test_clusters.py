@@ -248,3 +248,19 @@ def test_member_f1_counts_only_rows_where_the_cluster_is_present():
     scores = np.array([[0.9, 0.1, 0], [0.8, 0.3, 0], [0.9, 0, 1]], dtype=np.float32)   # nn row called nb
     # nb: tp 1, fp 1 -> 2/3; nn: tp 0, fn 1 -> 0. Row 3 (cluster absent) is not counted.
     assert abs(member_f1(scores >= 0.5, labels, presence, clusters) - 1 / 3) < 1e-6
+
+
+def test_shared_leans_train_every_valid_member():
+    found = clusters.resolve(["nb,nn", "hr,bos_Latn,srp_Latn"], CLASSES, "none", 4)
+    labels = np.array([[0, 0, 1, 1, 0],      # valid in Bokmål and Nynorsk
+                       [0, 1, 0, 0, 1],      # Croatian and Bosnian
+                       [0, 0, 0, 0, 1]],     # Bosnian and Serbian, not Croatian
+                      dtype=np.int8)
+    codes = clusters.row_oos_codes(["nb-nn", "oos:bos_Latn:x", "oos:bos_Latn+srp_Latn:y"])
+    assert codes[2] == "bos_Latn+srp_Latn"
+    base = np.delete(labels, 4, axis=1)
+    off = clusters.targets(base, labels, codes, found, 4)
+    on = clusters.targets(base, labels, codes, found, 4, shared=True)
+    # columns: en, hr, nb, nn, presence nb|nn, presence hr|bs|sr
+    assert off[:, [1, 2, 3, 4, 5]].tolist() == [[-1, -1, -1, 1, 0], [-1, -1, -1, 0, 1], [-1, -1, -1, 0, 1]]
+    assert on[:, [1, 2, 3, 4, 5]].tolist() == [[-1, 1, 1, 1, 0], [1, -1, -1, 0, 1], [0, -1, -1, 0, 1]]

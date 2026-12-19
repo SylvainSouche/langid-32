@@ -55,11 +55,14 @@ def row_oos_codes(ids: list[str]) -> list[str | None]:
 
 
 def targets(base: np.ndarray, labels: np.ndarray, codes: list[str | None], clusters: list[dict],
-            other_col: int, leans: bool = True) -> np.ndarray:
+            other_col: int, leans: bool = True, shared: bool = False) -> np.ndarray:
     """Internal targets with leans in the member columns and one presence column per cluster.
 
     base: internal targets without clusters; labels: the public label rows; -1 = not trained.
     leans=False leaves every member column untrained (clusters learnt as wholes).
+    A code may list several languages (bos_Latn+srp_Latn: a sentence valid in both).
+    shared=True: a text with several members of a cluster (a sentence valid in each, or a mix) trains
+    each present member's lean to 1 and the others to 0, instead of leaving the leans untrained.
     """
     out = base.astype(np.float32, copy=True)
     extra = np.zeros((len(labels), len(clusters)), dtype=np.float32)
@@ -67,8 +70,9 @@ def targets(base: np.ndarray, labels: np.ndarray, codes: list[str | None], clust
     unknown_other = other & np.array([c is None for c in codes], dtype=bool)
     for k, cluster in enumerate(clusters):
         member = labels[:, cluster["public"]]
-        in_oos = other & np.isin(np.array(codes, dtype=object), cluster["oos"]) if cluster["oos"] else \
-            np.zeros(len(labels), bool)
+        oos_hits = (np.array([sum(c in cluster["oos"] for c in (code or "").split("+")) for code in codes])
+                    * other) if cluster["oos"] else np.zeros(len(labels), int)
+        in_oos = oos_hits > 0
         hits = (member == 1).sum(1)
         present = (hits > 0) | in_oos
         # An out-of-scope sentence of unknown language (in a mix) may belong to the cluster.
@@ -76,7 +80,8 @@ def targets(base: np.ndarray, labels: np.ndarray, codes: list[str | None], clust
         unsure = (member < 0).any(1)
         extra[:, k] = np.where(present, 1.0, np.where(unsure | maybe, -1.0, 0.0))
         lean = (member == 1).astype(np.float32)
-        no_lean = ~present | unsure | (hits + in_oos > 1) | (present & maybe & ~in_oos)
+        several = hits + oos_hits > 1
+        no_lean = ~present | unsure | (several & (not shared)) | (present & maybe & ~in_oos)
         lean[no_lean] = -1.0
         if not leans:
             lean[:] = -1.0

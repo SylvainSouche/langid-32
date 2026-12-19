@@ -22,7 +22,7 @@ from langid32.training import clusters as clustering
 from langid32.common.prepared import Rows, load_prepared
 from langid32.common.decision import decide
 from langid32.common.metrics import macro_f1, report
-from langid32.training.inference import build_model, derived_other, encode, forward, pick_device, predict_outputs, public_scores, release_cache
+from langid32.training.inference import build_model, derived_other, encode, forward, named_from_raw, pick_device, predict_outputs, public_scores, release_cache
 from langid32.training.mixing import is_mixable, make_mixtures, per_anchor_counts
 from langid32.training.models import parameter_count
 from langid32.common.out_of_scope import load_config as load_out_of_scope_config
@@ -196,7 +196,8 @@ def length_bucketed_batches(texts: list[str], batch_size: int, rng: random.Rando
     return batches
 
 
-OUTPUT_MODES = ("single", "none", "groups")
+OUTPUT_MODES = ("single", "none", "groups", "neighbours")
+FAR = -3   # out-of-scope row of a known language that is none of the neighbours: their outputs train to 0
 ID_PREFIXES = ("crop:", "balance:")
 
 
@@ -231,8 +232,20 @@ def row_groups(rows: "Rows", other_col: int, code_groups: dict[str, str], group_
     return out
 
 
+def row_neighbour_sets(rows: "Rows", id_multi: dict[str, list[int]]) -> dict[int, list[int]]:
+    """Rows valid in several neighbours (oos:bos_Latn+srp_Latn): row index -> their outputs."""
+    found = {}
+    for i, row_id in enumerate(rows.ids):
+        for prefix in ID_PREFIXES:
+            while row_id.startswith(prefix):
+                row_id = row_id[len(prefix):]
+        if row_id in id_multi:
+            found[i] = id_multi[row_id]
+    return found
+
+
 def internal_targets(labels: np.ndarray, groups: np.ndarray, mode: str, other_col: int,
-                     group_count: int) -> np.ndarray:
+                     group_count: int, several: dict[int, list[int]] | None = None) -> np.ndarray:
     """Training targets for the model's own outputs, from the 35-column public labels."""
     if mode == "single":
         return labels
@@ -243,7 +256,11 @@ def internal_targets(labels: np.ndarray, groups: np.ndarray, mode: str, other_co
     known = groups >= 0
     extra[np.flatnonzero(known), groups[known]] = 1
     extra[groups == -2] = -1             # out of scope, language unknown: groups not trained
+    # FAR rows (mode neighbours) keep 0 in every neighbour output: known to be none of them.
     extra[labels[:, other_col] < 0] = -1
+    for i, outputs in (several or {}).items():     # valid in several neighbours: each of them present
+        extra[i] = 0
+        extra[i, outputs] = 1
     return np.concatenate([in_scope, extra], axis=1)
 
 
@@ -370,6 +387,7 @@ def train(args):
     other_col = classes.index(OTHER) if OTHER in classes else -1
     group_names: list[str] = []
     id_groups: dict[str, int] = {}
+    id_multi: dict[str, list[int]] = {}
     code_groups: dict[str, str] = {}
     if mode == "groups":
         code_groups = out_of_scope_groups(_option(args, "out_of_scope_config", "config/out-of-scope.toml"),
@@ -379,6 +397,28 @@ def train(args):
             code = source.split(":", 1)[1].split("+", 1)[0] if ":" in source else ""
             if code in code_groups:
                 id_groups[row_id] = group_names.index(code_groups[code])
+    if mode == "neighbours":
+        # One output per close out-of-scope language (e.g. glg_Latn), trained as a language of its
+        # own; the rest of "other" trains every output to 0, as in mode none. Answers stay ours
+        # or "other": a named neighbour is reported as "other" (inference.named_from_raw).
+        group_names = list(_option(args, "neighbour_codes", None) or [])
+        if not group_names:
+            raise ValueError("out_of_scope_output neighbours needs --neighbour-codes")
+        for row_id, source in zip(all_other_rows.ids + fixed_train_mixes.ids,
+                                  all_other_rows.sources + fixed_train_mixes.sources):
+            codes = source.split(":", 1)[1].split("+") if source.startswith("oos:") else []
+            outputs = [group_names.index(c) for c in codes if c in group_names]
+            if len(outputs) > 1:
+                id_multi[row_id] = outputs
+                id_groups[row_id] = outputs[0]
+            elif outputs:
+                id_groups[row_id] = outputs[0]
+            elif codes:
+                id_groups[row_id] = FAR
+        found = {name: sum(1 for g in id_groups.values() if g == k) for k, name in enumerate(group_names)}
+        print(json.dumps({"neighbours": found, "rows_valid_in_several": len(id_multi)}), flush=True)
+        if not all(found.values()):
+            print(f"warning: neighbours without training rows: {[n for n, c in found.items() if not c]}", flush=True)
     if mode != "single":
         hyper.update({"oos_output": mode, "other_index": other_col, "oos_groups": group_names})
     # Clusters of close languages (see clusters.py): one presence output each, members lean.
@@ -388,6 +428,10 @@ def train(args):
         print(json.dumps({"clusters": [c["name"] for c in clusters]}), flush=True)
     # Stage 1 of two-stage training: clusters learnt as wholes, member leans left untrained.
     cluster_leans = bool(_option(args, "cluster_leans", True))
+    # A text with several members of a cluster trains each present member's lean to 1 (clusters.targets).
+    shared_leans = bool(_option(args, "shared_leans", False))
+    if shared_leans:
+        hyper["shared_leans"] = True
     if not cluster_leans:
         if not clusters:
             raise ValueError("--no-cluster-leans needs --clusters")
@@ -512,11 +556,10 @@ def train(args):
     def validate():
         raw = predict_outputs(model, valid_texts, args.route, hyper, device,
                               int(_option(args, "eval_batch_size", 512)))
-        scores = public_scores(raw, hyper)
+        scores, named = named_from_raw(raw, hyper)
         clipped = np.clip(scores, 1e-7, 1 - 1e-7)
         known = valid_labels >= 0
         cell_loss = -(valid_labels * np.log(clipped) + (1 - valid_labels) * np.log(1 - clipped))
-        named = decide(scores, derived_other(hyper))
         return float(cell_loss[known].mean()), scores, named, macro_f1(named, valid_labels)
 
     def member_score(named):
@@ -584,8 +627,9 @@ def train(args):
             print(json.dumps({"epoch": epoch, "lean_rows": len(epoch_rows)}), flush=True)
         epoch_teacher = teacher_outputs(epoch_rows, len(epoch_mono)) if teacher is not None else None
         epoch_groups = (row_groups(epoch_rows, other_col, code_groups, group_names, id_groups)
-                        if mode == "groups" else np.full(len(epoch_rows), -1, dtype=np.int64))
-        if epoch == 1 and mode == "groups":
+                        if mode in ("groups", "neighbours") else np.full(len(epoch_rows), -1, dtype=np.int64))
+        epoch_several = row_neighbour_sets(epoch_rows, id_multi) if id_multi else {}
+        if epoch == 1 and mode in ("groups", "neighbours"):
             unknown = int((epoch_groups == -2).sum())
             print(json.dumps({"groups": group_names, "out_of_scope_rows_without_group": unknown}), flush=True)
         model.train()
@@ -599,12 +643,13 @@ def train(args):
                                              max_batch_bytes=max_batch_bytes,
                                              max_bytes=int(hyper.get("max_bytes", 0))):
             inputs = encode([epoch_rows.texts[i] for i in batch], args.route, hyper, device)
+            batch_several = {k: epoch_several[i] for k, i in enumerate(batch) if i in epoch_several}
             target = internal_targets(epoch_rows.labels[batch], epoch_groups[batch], mode, other_col,
-                                      len(group_names))
+                                      len(group_names), batch_several)
             if clusters:
                 target = clustering.targets(target, epoch_rows.labels[batch],
                                             [epoch_codes[i] for i in batch], clusters, other_col,
-                                            leans=cluster_leans)
+                                            leans=cluster_leans, shared=shared_leans)
             if epoch_teacher is not None:
                 target = np.where(target >= 0, (1.0 - distill_weight) * target
                                   + distill_weight * epoch_teacher[batch], target)
@@ -644,9 +689,8 @@ def train(args):
             # Per-language progress on the monitor slice.
             monitor_raw = predict_outputs(model, monitor.texts, args.route, hyper, device,
                                           int(_option(args, "eval_batch_size", 512)))
-            monitor_scores = public_scores(monitor_raw, hyper)
-            f1s, losses = adaptive.per_language(monitor_scores, monitor.labels,
-                                                decide(monitor_scores, derived_other(hyper)), language_columns)
+            monitor_scores, monitor_named = named_from_raw(monitor_raw, hyper)
+            f1s, losses = adaptive.per_language(monitor_scores, monitor.labels, monitor_named, language_columns)
             row["monitor_f1"] = {classes[c]: round(v, 5) for c, v in f1s.items()}
             row["monitor_loss"] = {classes[c]: round(v, 6) for c, v in losses.items()}
             if adaptive_sampling:
@@ -794,9 +838,15 @@ def main():
     parser.add_argument("--other-always", nargs="*",
                         help="out-of-scope languages (e.g. bos_Latn) trained every epoch, outside the per-epoch cap "
                              "(default: every_epoch in config/near-languages.toml; no value = none)")
+    parser.add_argument("--neighbour-codes", nargs="*",
+                        help="with --out-of-scope-output neighbours: out-of-scope codes (e.g. glg_Latn) that get "
+                             "an output of their own; answers still read them as 'other'")
     parser.add_argument("--init-from", help="checkpoint to start from (fine-tuning; same route, classes and size)")
     parser.add_argument("--clusters", nargs="*",
                         help="clusters of close languages, e.g. nb,nn hr,bos_Latn,srp_Latn (presence + lean)")
+    parser.add_argument("--shared-leans", action="store_true", default=None,
+                        help="a text with several members of a cluster (valid in each, or a mix) trains each "
+                             "present member's lean to 1, instead of leaving the leans untrained")
     parser.add_argument("--no-cluster-leans", dest="cluster_leans", action="store_false", default=None,
                         help="stage 1 of two-stage training: clusters as wholes, member leans untrained")
     parser.add_argument("--branch-taps", type=int, nargs="+",
