@@ -8,11 +8,6 @@ name: Sentences shared by the Croatian, Bosnian, Serbian and Montenegrin web cor
 # Nothing is published.
 
 on:
-  push:
-    branches: [corpus/classla-shared]
-    paths:
-      - .github/workflows/classla-shared.yml
-      - ci/classla_shared.py
   workflow_dispatch:
 
 permissions:

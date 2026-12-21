@@ -1,0 +1,65 @@
+name: Extract the sentences shared by the Croatian and the Bosnian or Serbian web corpora
+
+# Second pass over CLASSLA-web 2.0 (CLARIN.SI, http://hdl.handle.net/11356/2079, CC0): the text of the
+# sentences found on 2 to 199 sites in the Croatian corpus and on 2 to 199 sites in the Bosnian or the
+# Serbian one. All of them are in the Croatian corpus, so only that one is streamed; the site counts
+# come from the hashes of a classla-shared run. Public: counts only. The sentences are encrypted
+# (export key). Nothing is published.
+
+on:
+  push:
+    branches: [corpus/classla-shared]
+    paths:
+      - .github/workflows/classla-extract.yml
+  workflow_dispatch:
+    inputs:
+      hashes_run_id:
+        description: classla-shared run that holds the hashes
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet numpy cryptography
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hashes-*
+          path: hashes
+          merge-multiple: true
+          run-id: ${{ inputs.hashes_run_id || '50534130969' }}
+          github-token: ${{ github.token }}
+      - name: Stream the Croatian corpus and keep the shared sentences
+        run: |
+          set -uo pipefail
+          url="https://www.clarin.si/repository/xmlui/bitstream/handle/11356/2079/CLASSLA-web.hr.2.0.jsonl.gz?sequence=14&isAllowed=y"
+          for attempt in 1 2 3; do
+            rm -rf work result
+            if curl -sSfL --retry 5 --retry-delay 30 "$url" | gunzip -c \
+                | python ci/classla_shared.py extract --base hr --others bs sr --also cnr --dir hashes --private work/out --out result; then
+              exit 0
+            fi
+            echo "attempt $attempt failed"; sleep 120
+          done
+          exit 1
+      - name: Encrypt the sentences
+        env:
+          EXPORT_LANGID32_LEY: ${{ secrets.EXPORT_LANGID32_LEY }}
+        run: python ci/checkpoint.py pack --root work --archive result/private.bin --include out --key-env EXPORT_LANGID32_LEY
+      - name: Remove the plain texts
+        if: always()
+        run: rm -rf work
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classla-extract
+          path: result/
+          retention-days: 30

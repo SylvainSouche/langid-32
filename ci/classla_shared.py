@@ -12,6 +12,9 @@ languages. Run on GitHub only: the corpora are tens of gigabytes and never come 
              reading samples.
   intersect  count the sentences shared by each pair and group of corpora, by number of sites, and
              look up our own Croatian, Bosnian and Serbian test sentences in each corpus.
+  extract    read the Croatian corpus again and keep the text of the sentences found on 2 to 199
+             sites in it and on 2 to 199 sites in the Bosnian or the Serbian corpus. A match on a
+             single site is mostly a copy; one on 200 sites or more is site furniture.
 
 Sentences: split at . ! ? … before a capital letter or a digit; kept when 20 to 400 characters,
 three words or more, mostly letters, no link or address. Cyrillic is transliterated to Latin first,
@@ -234,6 +237,73 @@ def run_intersect(args):
     print(json.dumps(summary, indent=1))
 
 
+WANTED = np.zeros(0, np.uint64)
+
+
+def set_wanted(values):
+    global WANTED
+    WANTED = values
+
+
+def is_wanted(h: int) -> bool:
+    k = int(np.searchsorted(WANTED, np.uint64(h)))
+    return k < len(WANTED) and int(WANTED[k]) == h
+
+
+def pick(lines: list[bytes]):
+    found = {}
+    documents = 0
+    for line in lines:
+        try:
+            doc = json.loads(line)
+            text = doc["text"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        documents += 1
+        for s in sentences(text):
+            h = sentence_hash(s)
+            if h not in found and is_wanted(h):
+                found[h] = {"hash": h, "text": s, "domain": doc.get("domain"), "genre": doc.get("genre")}
+    return documents, found
+
+
+def run_extract(args):
+    d, out = Path(args.dir), Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    Path(args.private).mkdir(parents=True, exist_ok=True)
+    load = lambda lang, what: np.load(d / f"{lang}-{what}.npy")
+    between = lambda x: (x >= args.min_sites) & (x <= args.max_sites)
+    base = load(args.base, "hash")[between(load(args.base, "sites"))]
+    chosen = [np.intersect1d(base, load(o, "hash")[between(load(o, "sites"))], assume_unique=True) for o in args.others]
+    set_wanted(np.unique(np.concatenate(chosen)))
+    sites = {}
+    for lang in [args.base, *args.others, *args.also]:       # number of sites of each wanted sentence, 0 when absent
+        h, n = load(lang, "hash"), load(lang, "sites")
+        k = np.minimum(np.searchsorted(h, WANTED), len(h) - 1)
+        sites[lang] = np.where(h[k] == WANTED, n[k], 0).astype(int)
+        del h, n
+    print(json.dumps({"wanted": len(WANTED)}), flush=True)
+    found, documents = {}, 0
+    with Pool(args.workers, initializer=set_wanted, initargs=(WANTED,)) as pool:
+        for n, (count, part) in enumerate(pool.imap(pick, batches(sys.stdin.buffer), chunksize=4)):
+            documents += count
+            for h, item in part.items():
+                found.setdefault(h, item)
+            if n % 500 == 0:
+                print(json.dumps({"documents": documents, "found": len(found)}), flush=True)
+    with gzip.open(Path(args.private) / "shared-sentences.jsonl.gz", "wt", encoding="utf-8") as f:
+        for i, h in enumerate(WANTED.tolist()):
+            if h in found:
+                f.write(json.dumps({**found[h], "sites": {l: int(v[i]) for l, v in sites.items()}}, ensure_ascii=False) + "\n")
+    summary = {"documents": documents, "wanted": len(WANTED), "found": len(found),
+               **{f"{args.base}+{o}": len(c) for o, c in zip(args.others, chosen)},
+               "in every one of them": int(len(set.intersection(*[set(c.tolist()) for c in chosen])))}
+    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    print(json.dumps(summary, indent=1))
+    if len(found) != len(WANTED):
+        sys.exit(f"{len(WANTED) - len(found)} wanted sentences not found: the stream was cut short")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="mode", required=True)
@@ -249,8 +319,18 @@ def main():
     i.add_argument("--private", required=True, help="folder for texts and per-row results (to be encrypted)")
     i.add_argument("--tests", help="Parquet of id, text, label (hr, bs, sr)")
     i.add_argument("--out", required=True)
+    e = sub.add_parser("extract")
+    e.add_argument("--base", default="hr", help="corpus read on stdin")
+    e.add_argument("--others", nargs="+", default=["bs", "sr"])
+    e.add_argument("--also", nargs="*", default=[], help="corpora whose site counts are only recorded")
+    e.add_argument("--dir", required=True, help="folder with every corpus's hash files")
+    e.add_argument("--min-sites", type=int, default=2)
+    e.add_argument("--max-sites", type=int, default=199)
+    e.add_argument("--private", required=True, help="folder for the sentences (to be encrypted)")
+    e.add_argument("--out", required=True)
+    e.add_argument("--workers", type=int, default=4)
     args = p.parse_args()
-    run_hash(args) if args.mode == "hash" else run_intersect(args)
+    {"hash": run_hash, "intersect": run_intersect, "extract": run_extract}[args.mode](args)
 
 
 if __name__ == "__main__":
