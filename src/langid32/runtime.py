@@ -282,14 +282,38 @@ def split_clusters(raw: np.ndarray, hyper: dict) -> tuple[np.ndarray, np.ndarray
 
 
 def public_scores(out: np.ndarray, hyper: dict) -> np.ndarray:
-    """35 reported scores. "none": other = 1 - the highest in-scope score."""
+    """35 reported scores. "none": other = 1 - the highest in-scope score. "groups": the highest
+    out-of-scope group. "neighbours": see below."""
     mode = hyper.get("oos_output", "single")
-    if mode == "single":
+    if mode == "single" or out.size == 0:
         return out
+    if mode not in ("none", "groups", "neighbours"):
+        raise ValueError(f"unknown output mode {mode!r}")
     groups = len(hyper.get("oos_groups") or [])
+    if mode == "neighbours":
+        # other = the highest close language, or 1 - the highest of every output when none is high.
+        in_scope, close = out[:, :-groups], out[:, -groups:].max(1)
+        other = np.maximum(1.0 - np.maximum(in_scope.max(1), close), close)
+        return np.insert(in_scope, int(hyper["other_index"]), other, axis=1).astype(np.float32)
     in_scope = out[:, :out.shape[1] - groups] if groups else out
     other = out[:, -groups:].max(1) if groups else 1.0 - in_scope.max(1)
     return np.insert(in_scope, int(hyper["other_index"]), other, axis=1).astype(np.float32)
+
+
+def named_languages(out: np.ndarray, hyper: dict) -> np.ndarray:
+    """Named languages (booleans, 35 columns) from the outputs with member scores.
+
+    Mode neighbours: close languages outside the 34 (Galician, Bosnian...) have outputs of their own.
+    The rule treats the highest of them as one more language that can be left out; when it is named,
+    the answer is "other". See langid32.training.inference.named_from_raw.
+    """
+    if hyper.get("oos_output", "single") != "neighbours" or out.size == 0:
+        return decide(public_scores(out, hyper), derived_other(hyper))
+    groups = len(hyper["oos_groups"])
+    in_scope, close = out[:, :-groups], out[:, -groups:].max(1)
+    derived = 1.0 - np.maximum(in_scope.max(1), close)
+    named = decide(np.column_stack([in_scope, close, derived]), in_scope.shape[1] + 1)
+    return np.insert(named[:, :-2], int(hyper["other_index"]), named[:, -2] | named[:, -1], axis=1)
 
 
 class LanguageIdentifier:
@@ -306,7 +330,7 @@ class LanguageIdentifier:
         self.classes = list(meta["classes"])
         self.hyper = meta["hyper"]
         self.clusters = list(self.hyper.get("clusters") or [])
-        self.derived_other = derived_other(self.hyper)
+        self.close_languages = list(self.hyper.get("oos_groups") or [])
         self.info = {k: v for k, v in meta.items()
                      if k not in ("hyper", "classes", "thresholds", "cluster_thresholds", "lean_cutoffs")}
         self.network = _ROUTES[self.route](expand(tensors, meta.get("quantized") or {}), self.hyper)
@@ -328,15 +352,28 @@ class LanguageIdentifier:
     def detect(self, texts: list[str]) -> list[dict[str, float]]:
         """Detected languages and their scores, per text; a cluster present with none of its
         members detected is reported by its name (for example "nb|nn")."""
-        scores, presence = self.scores_and_presence(texts)
+        out, presence = split_clusters(self.outputs(texts), self.hyper)
         result = []
-        for row, named, present in zip(scores, decide(scores, self.derived_other), presence):
+        for row, named, present in zip(public_scores(out, self.hyper), named_languages(out, self.hyper), presence):
             found = {self.classes[i]: float(row[i]) for i in np.flatnonzero(named)}
             for k, cluster in enumerate(self.clusters):
                 if present[k] >= CONFIDENCE and not any(self.classes[i] in found for i in cluster["public"]):
                     found[cluster["name"]] = float(present[k])
             result.append(found)
         return result
+
+    def detect_close(self, texts: list[str]) -> list[dict[str, float]]:
+        """Every language a text fits, close languages outside the 34 included under their own codes
+        (`close_languages`, for example "bos_Latn"), per text.
+
+        Each score is read on its own at 0.5, without the 0.2 lead: a sentence can be correct
+        Croatian, Bosnian and Serbian at once.
+        """
+        if self.hyper.get("oos_output", "single") != "neighbours":
+            raise ValueError("this model has no outputs for close languages")
+        names = [c for i, c in enumerate(self.classes) if i != int(self.hyper["other_index"])] + self.close_languages
+        out, _ = split_clusters(self.outputs(texts), self.hyper)
+        return [{names[i]: float(row[i]) for i in np.flatnonzero(row >= CONFIDENCE)} for row in out]
 
 
 def load(path: str | Path) -> LanguageIdentifier:

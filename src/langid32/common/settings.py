@@ -273,6 +273,14 @@ def validate_training_policy(config: dict[str, Any]) -> None:
         raise ValueError("Multilingual builder must configure positive 2–5 language shares")
     if abs(sum(shares.values()) - 1.0) > 1e-9:
         raise ValueError("Multilingual language-count shares must sum to one")
+    shared = training.get("shared_labels", {"enabled": False})
+    if not isinstance(shared.get("enabled"), bool):
+        raise ValueError("training.shared_labels.enabled must be true or false")
+    if shared["enabled"]:
+        if not all(shared.get(key) for key in ("words", "clusters", "neighbour_outputs")):
+            raise ValueError("training.shared_labels needs words, clusters and neighbour_outputs")
+        if not {"bos_Latn", "srp_Latn"} <= set(shared["neighbour_outputs"]):
+            raise ValueError("training.shared_labels.neighbour_outputs must include bos_Latn and srp_Latn")
     routes = training.get("routes", {})
     if not {"a1", "a2", "b"} <= set(routes) <= {"a1", "a2", "b", "b1", "b2"}:
         raise ValueError("training must configure the A1, A2 and B routes (B1 and B2 are optional)")

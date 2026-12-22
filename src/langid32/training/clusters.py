@@ -137,7 +137,8 @@ def presence_labels(labels: np.ndarray, sources: list[str], clusters: list[dict]
     out = np.zeros((len(labels), len(clusters)), dtype=np.int8)
     for k, cluster in enumerate(clusters):
         member = labels[:, cluster["public"]]
-        present = (member == 1).any(1) | (np.isin(codes, cluster["oos"]) if cluster["oos"] else False)
+        present = (member == 1).any(1) | (np.array([bool(set(c.split("+")) & set(cluster["oos"])) for c in codes], dtype=bool)
+                                               if cluster["oos"] else False)
         unknown = (member < 0).any(1) | ((other & (codes == "")) if cluster["oos"] else False)
         out[:, k] = np.where(present, 1, np.where(unknown, -1, 0))
     return out

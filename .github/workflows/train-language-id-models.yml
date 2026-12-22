@@ -75,6 +75,14 @@ jobs:
             --input-dir hf-dataset/data \
             --output-dir training-data \
             --config "$LANGID32_CONFIG" "${oos[@]}"
+          # Counts only: which languages the word list gave the Croatian, Bosnian and Serbian sentences.
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          counts = json.load(open("training-data/dataset-manifest.json"))["shared_labels"]
+          print("Sentences valid in several languages ([training.shared_labels]):", "off" if counts is None else "on")
+          for name, rows in (counts or {}).items():
+              print(f"- {name}: {rows}")
+          PY
       - name: Train A1 — sparse character n-gram logistic regression
         run: langid32-train --route a1 --data training-data --output runs/a1 --config "$LANGID32_CONFIG"
       - name: Train A2 — character n-gram EmbeddingBag

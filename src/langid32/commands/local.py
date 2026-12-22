@@ -49,7 +49,8 @@ def find_dataset(folder: Path | None) -> Path:
 
 def prepare(dataset: Path, config: Path, dry: bool = False) -> Path:
     """Training, validation and test files of a dataset; done once, then reused."""
-    data = dataset / "training-data"
+    shared = tomllib.loads((ROOT / config).read_text(encoding="utf-8"))["training"].get("shared_labels", {}).get("enabled")
+    data = dataset / ("training-data-shared-labels" if shared else "training-data")
     if (data / "dataset-manifest.json").is_file():
         print(f"Training files already prepared: {data}")
         return data
@@ -120,6 +121,9 @@ def train(names: list[str], dataset: Path | None, settings: dict, name: str | No
         raise SystemExit(f"Unknown model: {', '.join(wrong)}. Known: {', '.join(known)} (config/models.toml)")
     if name and len(names) != 1:
         raise SystemExit("--name is for one model at a time")
+    shared = tomllib.loads((ROOT / config).read_text(encoding="utf-8"))["training"].get("shared_labels", {}).get("enabled")
+    if "a2-shared" in names and not shared:
+        raise SystemExit(f"a2-shared needs enabled = true under [training.shared_labels] in {config}")
     dataset = find_dataset(dataset).resolve()
     data = prepare(dataset, config, dry)
     where = ["--device", device] if device else []

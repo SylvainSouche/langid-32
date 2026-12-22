@@ -180,3 +180,8 @@ this TOML before being used in production.
 A numeric workflow-policy change requires editing this file and its tests.
 A code default or workflow argument must not silently override it. Generated
 manifests should record the effective configuration and its hash.
+
+## Sentences valid in several languages
+
+`[training.shared_labels]`, off by default, labels Croatian, Bosnian and Serbian training sentences with every language
+they fit. See [its page](shared-labels.md).

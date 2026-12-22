@@ -118,3 +118,21 @@ def test_targets_row_valid_in_several_neighbours():
     # Spanish and Galician; Galician and Asturian
     assert internal_targets(labels, groups, "neighbours", 2, 2, {0: [0], 1: [0, 1]}).tolist() == [
         [1, 0, 1, 0], [0, 0, 1, 1]]
+
+
+def test_a_sentence_valid_in_several_languages_is_trained_every_epoch():
+    """Round 17 left out its 11,417 such rows: they were taken for prepared mixes."""
+    from langid32.common.prepared import Rows
+    from langid32.training.train import every_epoch, sentences
+    ids = ["a", "oos:bos_Latn:b", "oos:bos_Latn+srp_Latn:c", "oos:bos_Latn+glg_Latn:d", "e", "names_only:f"]
+    labels = np.array([[1, 0], [1, 1], [1, 1], [0, 1], [1, 1], [0, 0]], dtype=np.int8)
+    rows = Rows(["x"] * 6, labels, ids, ["leipzig_news", "oos:bos_Latn", "oos:bos_Latn+srp_Latn", "oos:bos_Latn+glg_Latn", "mix", "names_only"])
+    assert sentences(rows).tolist() == [True, True, True, True, False, True]
+    assert every_epoch(rows, ["bos_Latn", "srp_Latn"]).tolist() == [False, True, True, False, False, False]
+
+
+def test_presence_knows_rows_valid_in_several_neighbours():
+    from langid32.training import clusters
+    group = clusters.resolve(["hr,bos_Latn,srp_Latn"], ["hr", "sl", "other"], "neighbours", 2)
+    labels = np.array([[0, 0, 1], [1, 0, 1], [0, 0, 1]], dtype=np.int8)
+    assert clusters.presence_labels(labels, ["oos:bos_Latn+srp_Latn", "oos:bos_Latn", "oos:glg_Latn"], group, 2)[:, 0].tolist() == [1, 1, 0]

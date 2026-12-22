@@ -1,0 +1,39 @@
+name: GlotLID on the Croatian, Bosnian and Serbian test sentences
+
+# Reference for evaluation/eval_exyu.py. SETimes (OPUS v2, CC BY-SA) is public; only scores by
+# sentence hash are kept. Outside models run here, never on the Mac.
+
+on:
+  push:
+    branches: [corpus/classla-shared]
+    paths:
+      - .github/workflows/glotlid-exyu.yml
+      - ci/glotlid_exyu.py
+      - evaluation/exyu_tests.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet fasttext-wheel numpy pandas pyarrow huggingface_hub
+      - name: SETimes
+        run: |
+          for p in bs-hr bs-sr hr-sr; do
+            curl -sSfL --retry 3 "https://object.pouta.csc.fi/OPUS-SETIMES/v2/moses/$p.txt.zip" -o "$p.zip" && mkdir -p "setimes/$p" && unzip -q "$p.zip" -d "setimes/$p" &
+          done
+          wait
+      - run: python ci/glotlid_exyu.py --setimes setimes --output out/glotlid.parquet
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glotlid-exyu
+          path: out/
+          retention-days: 30

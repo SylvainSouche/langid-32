@@ -469,6 +469,21 @@ config = "config/out-of-scope.toml"
 # about 390,000 are available; round 2 trained on all of its 136,000 every epoch).
 max_rows_per_epoch = 160000
 
+[training.shared_labels]
+# Off by default. Many sentences are correct in Croatian, Bosnian and Serbian at once. With enabled = true,
+# those of the training and validation rows get every language they fit, as told by a word list, and the
+# model learns to name several of these languages (docs/shared-labels.md). Test rows never change.
+# Needs the out-of-scope set. Validation scores of the two settings are not comparable.
+enabled = false
+words = "config/word-lists/hr-bs-sr.json"
+# Optional Parquet (columns text, languages such as "hr+sr") of sentences found in several of the countries,
+# added to training. It is not published; empty = none.
+sentences = ""
+# Used only when enabled, for options not given to langid32-train: close languages with an output of their
+# own (they are still answered "other"), and the groups of languages that can be named together.
+neighbour_outputs = ["fao_Latn", "glg_Latn", "oci_Latn", "ast_Latn", "bos_Latn", "srp_Latn", "arg_Latn", "yue_Hani"]
+clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
+
 [training.augmentation]
 # Teach what is not language evidence (docs/training-pipeline.md):
 #   name-only fragments (places, products, given names, numbers) labelled with no language;

@@ -1,0 +1,21 @@
+# What the Croatian / Bosnian / Serbian labeller must reach before it labels training data.
+# Set on 2026-12-21, before the second trained version was looked at. Never lowered to fit a model.
+#
+# The labeller adds languages to a sentence. A wrong addition teaches our models something false; a
+# missed one leaves the sentence as it is today. So the bar on wrong additions is the strict one.
+# Every bar must be met on the work half; the sealed half is opened once, for the final decision,
+# and must meet them too.
+
+[wrong]              # respelled pairs: share of sentences given the language whose standard spells them otherwise
+serbian_side = 0.05  # each direction between Serbian and Croatian or Bosnian
+croatian_bosnian = 0.10  # Croatian and Bosnian usage overlaps (month names, for one)
+
+[shared]             # identical translations: share given every language they are valid in
+overall = 0.80
+each_group = 0.70    # hr+bs, hr+sr, bs+sr, all three
+
+[own]                # share given their own language, each language, SETimes and FLORES+
+each = 0.95
+
+[better]             # mean of (1 - wrong) and shared, against each reference: word lists, GlotLID, main A2
+lead = 0.02

@@ -23,6 +23,16 @@ clusters = ["nb,nn", "hr,bos_Latn,srp_Latn"]
 [[model.a2.step]]
 patience = 5
 
+[model.a2-shared]
+about = "a2 that can name Croatian, Bosnian and Serbian together; needs training.shared_labels enabled"
+route = "a2"
+[model.a2-shared.settings]        # outputs and clusters come from [training.shared_labels]
+ngram-buckets = 131072
+embedding-dimension = 32
+hidden-dimension = 512
+[[model.a2-shared.step]]
+patience = 5
+
 [model.b2]
 about = "most accurate: a small Transformer that reads bytes; a graphics card is advised"
 route = "b2"
