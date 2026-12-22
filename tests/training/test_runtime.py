@@ -12,7 +12,8 @@ import pytest
 import torch
 
 from langid32 import runtime
-from langid32.training.inference import LanguageIdentifier, build_model, output_count
+from langid32.training import clusters
+from langid32.training.inference import LanguageIdentifier, build_model, output_count, predict_outputs
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("quantize_checkpoint", ROOT / "training/quantize_checkpoint.py")
@@ -22,18 +23,21 @@ SPEC.loader.exec_module(QUANTIZE)
 CLASSES = ["hr", "nb", "nn", "fr", "other"]
 CLUSTERS = [{"name": "nb|nn", "public": [1, 2], "internal": [1, 2], "oos": []},
             {"name": "hr|bos_Latn|srp_Latn", "public": [0], "internal": [0], "oos": ["bos_Latn", "srp_Latn"]}]
-TEXTS = ["Dobar dan, kako ste?", "Dette er ei setning.", "Bonjour à tous ! " * 40, "", "日本語のテキスト"]
+TEXTS = [f"Setning nummer {i} o svemu" for i in range(200)] + ["Dobar dan, kako ste?", "Dette er ei setning.", "Bonjour à tous ! " * 40, "", "日本語のテキスト"]
 ROUTES = {
     "a1": {"ngram_buckets": 512},
     "a2": {"ngram_buckets": 512, "embedding_dimension": 8, "hidden_dimension": 16, "oos_output": "none",
            "other_index": 4, "oos_groups": []},
+    "a2-close": {"ngram_buckets": 512, "embedding_dimension": 8, "hidden_dimension": 16, "oos_output": "neighbours",
+                 "other_index": 4, "oos_groups": ["glg_Latn", "bos_Latn", "srp_Latn"]},
     "b2": {"max_bytes": 64, "dimension": 16, "layers": 2, "heads": 2, "feedforward_dimension": 24, "dropout": 0.1},
 }
 
 
-def _checkpoint(path: Path, route: str, bits: int = 0) -> Path:
+def _checkpoint(path: Path, name: str, bits: int = 0) -> Path:
     torch.manual_seed(0)
-    hyper = dict(ROUTES[route], clusters=CLUSTERS, cluster_threshold=0.5)
+    route = name.split("-")[0]
+    hyper = dict(ROUTES[name], clusters=CLUSTERS, cluster_threshold=0.5)
     model = build_model(route, hyper, output_count(hyper, len(CLASSES)))
     for parameter in model.parameters():                       # spread the scores around 0.5
         torch.nn.init.normal_(parameter, std=0.3)
@@ -48,7 +52,8 @@ def _checkpoint(path: Path, route: str, bits: int = 0) -> Path:
     return path
 
 
-@pytest.mark.parametrize("route,bits", [("a1", 0), ("a1", 8), ("a2", 0), ("a2", 8), ("a2", 3), ("b2", 8)])
+@pytest.mark.parametrize("route,bits", [("a1", 0), ("a1", 8), ("a2", 0), ("a2", 8), ("a2", 3),
+                                        ("a2-close", 0), ("a2-close", 3), ("b2", 8)])
 def test_exported_model_matches_pytorch(tmp_path, route, bits):
     checkpoint = _checkpoint(tmp_path / "model.pt", route, bits)
     exported = tmp_path / "model.safetensors"
@@ -60,6 +65,24 @@ def test_exported_model_matches_pytorch(tmp_path, route, bits):
     for want, got in zip(reference.detect(TEXTS), model.detect(TEXTS)):
         assert want.keys() == got.keys()
         assert all(abs(want[k] - got[k]) < 1e-5 for k in want)
+
+
+def test_close_languages_by_name(tmp_path):
+    checkpoint = _checkpoint(tmp_path / "model.pt", "a2-close")
+    exported = tmp_path / "model.safetensors"
+    subprocess.run([sys.executable, str(ROOT / "training/export_model.py"), "--checkpoint", str(checkpoint),
+                    "--output", str(exported)], check=True, capture_output=True)
+    reference = LanguageIdentifier(checkpoint, device="cpu")
+    raw = predict_outputs(reference.model, TEXTS, "a2", reference.hyper, reference.device)
+    names = CLASSES[:-1] + reference.hyper["oos_groups"]
+    want = [{n for n, s in zip(names, row) if s >= 0.5} for row in clusters.split(raw, reference.hyper)[0]]
+    got = runtime.load(exported).detect_close(TEXTS)
+    assert [set(g) for g in got] == want and any("bos_Latn" in g for g in got)
+    with pytest.raises(ValueError):
+        plain = tmp_path / "plain.safetensors"
+        subprocess.run([sys.executable, str(ROOT / "training/export_model.py"), "--checkpoint",
+                        str(_checkpoint(tmp_path / "plain.pt", "a2")), "--output", str(plain)], check=True)
+        runtime.load(plain).detect_close(TEXTS)
 
 
 def test_three_bit_weights_are_packed(tmp_path):
