@@ -333,6 +333,9 @@ def validate_evaluation_policy(config: dict[str, Any]) -> None:
                 or not all(isinstance(code, str) and "_" in code for code in entry[1])):
             raise ValueError(f"evaluation.separation_out_of_scope entry {entry} must be "
                              "[configured language, [out-of-scope codes such as bos_Latn]]")
+    shared = evaluation.get("shared_words")
+    if shared and not (Path(__file__).resolve().parents[3] / str(shared)).is_file():
+        raise ValueError(f"evaluation.shared_words not found: {shared}")
     edges = list(evaluation.get("length_bucket_edges", []))
     if not edges or edges != sorted(set(edges)) or edges[0] < 1:
         raise ValueError("evaluation.length_bucket_edges must be increasing positive integers")

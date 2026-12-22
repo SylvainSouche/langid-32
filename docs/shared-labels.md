@@ -36,7 +36,8 @@ enabled = true
 3. **Drops a training sentence filed under a language its words rule out**, such as a Serbian text on a Bosnian site.
 4. **Trains the model to name several of these languages at once**, instead of choosing.
 
-The test is never changed: its sentences keep the one label of their source. Validation sentences are relabelled, so
+The test sentences are never relabelled or removed. When scoring, a second answer the list finds right is accepted, for every
+model, with or without this option ([evaluation policy](evaluation-policy.md#1-what-the-models-predict)). Validation sentences are relabelled, so
 validation scores with and without the option cannot be compared. The counts are in `dataset-manifest.json`, under `shared_labels`.
 
 ## Limits

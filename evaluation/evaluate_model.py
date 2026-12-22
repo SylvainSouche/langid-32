@@ -15,6 +15,7 @@ import numpy as np
 from langid32.common.decision import CONFIDENCE, LEAD
 from langid32.common.metrics import accepted, check_targets, report
 from langid32.evaluation.identifiers import load_identifier
+from langid32.evaluation.shared_text import scored_rows
 from langid32.common.settings import load_config
 from langid32.common.prepared import load_prepared
 
@@ -26,7 +27,8 @@ def evaluate(checkpoint: Path, data: Path, config_path: str | None, split: str) 
     model = load_identifier(checkpoint, classes)
     if classes != model.classes:
         raise ValueError("Checkpoint language order differs from the prepared dataset")
-    rows = splits[split]
+    filed = splits[split]
+    rows = scored_rows(filed, classes, data, split, evaluation_cfg)
     texts, labels, lengths, sources = rows.texts, rows.labels, rows.lengths, rows.sources
     import time
     started = time.perf_counter()
@@ -36,11 +38,21 @@ def evaluate(checkpoint: Path, data: Path, config_path: str | None, split: str) 
     else:
         scores = model.scores(texts)
     seconds = time.perf_counter() - started
+    named = model.decide(scores)
     result = {"scoring_seconds": seconds, "texts_per_second": len(texts) / seconds if seconds else None,"checkpoint": str(checkpoint), "route": model.route, "best_epoch": model.epoch,
               "decision": f"score >= {CONFIDENCE}, and >= {LEAD} above every language left out",
               "split": split,
-              "full": report(scores, labels, model.decide(scores), classes, lengths, sources, evaluation_cfg,
+              "full": report(scores, labels, named, classes, lengths, sources, evaluation_cfg,
                             texts=texts)}
+    strict = report(scores, filed.labels, named, classes, lengths, sources, evaluation_cfg)
+    result["shared_text"] = {
+        "rows_with_a_second_right_answer": int((labels != filed.labels).any(1).sum()),
+        "with_only_the_filed_language": {
+            "single_language_exact_match": strict["single_language_exact_match"],
+            "mixes": strict["mixes"],
+            "names_injected": strict.get("names_injected"),
+            "false_positive_rate": {c: strict["per_language"][c]["false_positive_rate"]
+                                    for c in ("hr", "other") if c in strict["per_language"]}}}
     if presence is not None:
         result["clusters"] = cluster_report(model, presence, labels, lengths, sources, classes)
     mono = rows.take(np.flatnonzero(rows.language_counts == 1))
