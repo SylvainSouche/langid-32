@@ -25,6 +25,7 @@ You can use it in three ways:
 
 ## Training
 - [Training pipeline](training-pipeline.md)
+- [Sentences valid in several languages](shared-labels.md): an option for Croatian, Bosnian and Serbian
 - [Model routes](model-design.md) and [model documentation](models/README.md)
 
 ## Evaluation

@@ -19,6 +19,7 @@ from langid32.common.out_of_scope import (
 )
 from langid32.common.settings import load_config
 from langid32.common.text_lengths import factor, load_lengths
+from langid32.training import shared_labels
 from langid32.training.lengths import places_for, shape
 
 IGNORE = -1  # label value: this language column is not trained or scored for this row
@@ -435,6 +436,10 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
                                  split=split, seed_tag=str(seed)):
             mixture_rows[row["language_count"]].append(row)
 
+    shared_report = None
+    if shared_labels.enabled(cfg):
+        monolingual_rows, shared_report = shared_labels.apply(monolingual_rows, classes, cfg["training"]["shared_labels"])
+
     monolingual_path = output_dir / "monolingual.parquet"
     for row in monolingual_rows:                       # working columns
         for name in ("code", "origin", "band", "made"):
@@ -472,6 +477,7 @@ def prepare(input_dir: Path, output_dir: Path, config_path: Path | None = None,
         "augmentation": augmentation_counts,
         "privacy_manifest_sha256": file_sha256(privacy_path),
         "even_lengths": shaping_report,
+        "shared_labels": shared_report,
         "split_policy": {
             "seed": split_cfg["seed"], "validation_fraction": validation,
             "test_fraction": test_fraction,

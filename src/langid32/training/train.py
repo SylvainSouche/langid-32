@@ -17,7 +17,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from langid32.training import adaptive
+from langid32.training import adaptive, shared_labels
 from langid32.training import clusters as clustering
 from langid32.common.prepared import Rows, load_prepared
 from langid32.common.decision import decide
@@ -61,6 +61,18 @@ def limit_per_language(rows: Rows, cap: int, fraction: float, seed: int) -> Rows
             keep = min(keep, cap)
         kept.extend(values[:keep])
     return rows.take(sorted(kept))
+
+
+def sentences(rows: Rows) -> np.ndarray:
+    """Rows that are one sentence, whatever its number of languages: a sentence valid in Croatian and
+    Serbian is trained every epoch, unlike a prepared mix, which fresh mixes replace."""
+    return (rows.language_counts <= 1) | np.array([s != "mix" for s in rows.sources], dtype=bool)
+
+
+def every_epoch(rows: Rows, codes: list[str]) -> np.ndarray:
+    """Out-of-scope rows whose languages (oos:bos_Latn+srp_Latn:...) are all in ``codes``."""
+    codes = set(codes)
+    return np.array([i.startswith("oos:") and set(i.split(":", 2)[1].split("+")) <= codes for i in rows.ids], dtype=bool)
 
 
 def _empty(width: int) -> Rows:
@@ -316,10 +328,12 @@ def train(args):
 
     train_all = splits["train"]
     train_mono = limit_per_language(
-        train_all.take(np.flatnonzero(train_all.language_counts <= 1)),
+        train_all.take(np.flatnonzero(sentences(train_all))),
         int(_option(args, "max_train_per_language", 0)), float(_option(args, "train_fraction", 1.0)), seed)
-    # "Monolingual" here means at most one language: name-only rows (none present) train too.
-    fixed_train_mixes = train_all.take(np.flatnonzero(train_all.language_counts > 1))
+    # Name-only rows (no language) and sentences valid in several languages train too.
+    fixed_train_mixes = train_all.take(np.flatnonzero(~sentences(train_all)))
+    several = int((train_mono.language_counts > 1).sum())
+    if several: print(json.dumps({"sentences_valid_in_several_outputs": several}), flush=True)
     del train_all
     valid = splits.pop("validation")
     splits.clear()
@@ -352,8 +366,7 @@ def train(args):
     is_other = (train_mono.labels[:, classes.index(OTHER)] == 1) if OTHER in classes else np.zeros(len(train_mono), bool)
     # Languages listed in other_always (e.g. bos_Latn) train every epoch, outside the cap.
     always = tuple(f"oos:{code}:" for code in (_option(args, "other_always", None) or []))
-    is_always = (np.array([row_id.startswith(always) for row_id in train_mono.ids], dtype=bool)
-                 if always else np.zeros(len(train_mono), bool)) & is_other
+    is_always = every_epoch(train_mono, _option(args, "other_always", None) or []) & is_other
     all_other_rows = train_mono.take(np.flatnonzero(is_other))
     other_rows = train_mono.take(np.flatnonzero(is_other & ~is_always))
     base_rows = train_mono.take(np.flatnonzero(~is_other | is_always))
@@ -799,6 +812,8 @@ def args_from_config(cli: argparse.Namespace) -> argparse.Namespace:
     }
     oos = load_out_of_scope_config(defaults["out_of_scope_config"])
     defaults["other_always"] = [code for code, entry in oos["languages"].items() if entry.get("every_epoch")]
+    if shared_labels.enabled(config):
+        defaults.update(shared_labels.model_settings(config))
     crops = training.get("short_crops", {})
     if cli.route in crops.get("routes", []):
         defaults.update({"short_crop_share": crops["epoch_share"],

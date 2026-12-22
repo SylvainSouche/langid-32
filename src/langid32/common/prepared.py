@@ -72,6 +72,7 @@ def load_prepared(directory: Path):
         if not ((labels == 1).sum(1) == np.asarray(table.column("language_count"))).all():
             raise ValueError("Target vector cardinality does not match language_count")
         splits = np.asarray(table.column("split").to_pylist())
+        unnamed = "mix" if name.startswith("multilingual") else ""      # training tells mixes by it
         texts = table.column("text").to_pylist()
         ids = [str(i) for i in table.column("id").to_pylist()]
         sources = (table.column("source").to_pylist() if "source" in columns else [""] * table.num_rows)
@@ -79,5 +80,5 @@ def load_prepared(directory: Path):
         for split in parts:
             index = np.flatnonzero(splits == split)
             parts[split].append(Rows([texts[i] for i in index], labels[index],
-                                     [ids[i] for i in index], [sources[i] or "" for i in index]))
+                                     [ids[i] for i in index], [sources[i] or unnamed for i in index]))
     return manifest, classes, {split: Rows.concat(*rows) for split, rows in parts.items()}
