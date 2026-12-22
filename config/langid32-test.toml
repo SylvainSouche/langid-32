@@ -412,7 +412,7 @@ config = "config/out-of-scope.toml"
 # those of the training and validation rows get every language they fit, as told by a word list, and the
 # model learns to name several of these languages (docs/shared-labels.md). Test rows never change.
 # Needs the out-of-scope set. Validation scores of the two settings are not comparable.
-enabled = false
+enabled = true
 words = "config/word-lists/hr-bs-sr.json"
 # Optional Parquet (columns text, languages such as "hr+sr") of sentences found in several of the countries,
 # added to training. It is not published; empty = none.
