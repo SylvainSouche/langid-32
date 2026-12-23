@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>langid-32: live language identification</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+<h1>langid-32: which languages are in this text?</h1>
+<p>Type or paste a text: the scores follow as you type. They are independent and do not add up to 100, so a text in two
+languages can score high on both. The model covers 34 languages and answers <em>other or unclear</em> for the rest.
+<a href="https://huggingface.co/SylvainSouche/langid-32-a2" target="_blank" rel="noopener">Model and its limits</a>.</p>
+
+<section id="gate" class="box">
+<p id="message" role="status">Loading</p>
+<div class="actions">
+<button id="sign-in" hidden>Sign in with Hugging Face</button>
+<a id="conditions" class="button" href="https://huggingface.co/SylvainSouche/langid-32-a2" target="_blank" rel="noopener" hidden>Open the model page</a>
+<button id="retry" hidden>Try again</button>
+</div>
+</section>
+
+<section id="demo" hidden>
+<label for="text">Your text</label>
+<textarea id="text" rows="4" maxlength="2000" spellcheck="false" placeholder="Write in one language, or mix several"></textarea>
+<div id="examples" class="examples" aria-label="Examples"></div>
+<h2>Answer</h2>
+<div id="answer" class="chips" aria-live="polite"></div>
+<h2>Languages this text fits, close languages included</h2>
+<div id="fits" class="chips"></div>
+<h2>Vector: score of each language, from 0 to 100</h2>
+<div id="ours" class="vector"></div>
+<h2>Close languages outside the 34</h2>
+<div id="close" class="vector"></div>
+<details><summary>Vector as JSON</summary><button id="copy">Copy</button><pre id="json"></pre></details>
+</section>
+
+<footer>A language is named in the answer when its score is at least 50 and at least 20 above every language left out. Under
+about 50 characters the answer is less reliable. The model runs in your browser: your text is not sent anywhere. Do not use
+the result to decide a person's nationality or origin.</footer>
+</main>
+</body>
+</html>

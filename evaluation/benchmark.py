@@ -9,6 +9,7 @@ The pages are written by evaluation/benchmark_report.py.
   prepare   download the rows of the planned tests (gated ones are left to the jobs that use them)
   score     score one shard of one pair; only scores are written, never text
   finish    merge the shards, compute the metrics
+  speed     time the JavaScript tools and our A2 on the same texts, one after the other
   check     fail if a planned pair still has no up-to-date result
 """
 from __future__ import annotations
@@ -24,10 +25,10 @@ from langid32.evaluation import benchmark
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    step = {name: commands.add_parser(name) for name in ("plan", "prepare", "score", "finish", "check")}
+    step = {name: commands.add_parser(name) for name in ("plan", "prepare", "score", "speed", "finish", "check")}
     for name in ("plan", "finish", "check"):
         step[name].add_argument("--results", type=Path, required=True, help="Checkout of the results branch")
-    for name in ("prepare", "score", "finish"):
+    for name in ("prepare", "score", "speed", "finish"):
         step[name].add_argument("--work", type=Path, default=Path("work"))
     for name in ("prepare", "finish", "check"):
         step[name].add_argument("--plan", type=Path, default=Path("plan.json"))
@@ -40,6 +41,7 @@ def main():
     step["score"].add_argument("--shard", type=int, required=True)
     step["score"].add_argument("--shards", type=int, required=True)
     step["score"].add_argument("--out", type=Path, required=True, help="Folder")
+    step["speed"].add_argument("--unit", required=True, help="A test name; its texts in one language are used")
     step["finish"].add_argument("--shards-dir", type=Path, required=True)
     args = parser.parse_args()
     models, tests = registry = benchmark.load_registry()
@@ -74,6 +76,11 @@ def main():
         args.out.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(args.out / f"{args.model}--{args.unit}--{args.shard}.npz",
                             **benchmark.score_shard(identifier, rows, names, test["kind"], args.shard, args.shards))
+    elif args.command == "speed":
+        rows = benchmark.read_rows(args.work, tests[args.unit], args.unit)
+        print("| Tool | Texts per second, one core |\n| --- | ---: |")
+        for title, value in benchmark.speeds(models, rows, args.work):
+            print(f"| {title} | {value:,.0f} |", flush=True)
     elif args.command == "finish":
         units = [tuple(u) for u in json.loads(args.plan.read_text())["units"]]
         failed = benchmark.finish(units, args.shards_dir, args.work, args.results, registry)

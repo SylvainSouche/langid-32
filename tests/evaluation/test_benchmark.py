@@ -154,3 +154,36 @@ def test_fasttext_adds_up_the_labels_of_one_class(tmp_path, monkeypatch):
     scores, top = model(["tere\npäevast"])
     assert model.languages == ["et"] and names[top[0]] == "et"
     assert abs(scores[0][names.index("et")] - 0.8) < 1e-6 and abs(scores[0][names.index("other")] - 0.2) < 1e-6
+
+
+def test_npm_tool_gives_its_own_answer_and_its_scores(tmp_path, monkeypatch):
+    import shutil
+    if not shutil.which("node"):
+        pytest.skip("needs Node")
+    package = tmp_path / "node_modules" / "tinyld"
+    package.mkdir(parents=True)
+    (package / "index.js").write_text("""
+        exports.supportedLanguages = ["fra", "nob", "swa"];
+        exports.toISO2 = (code) => ({ fra: "fr", nob: "no", swa: "sw" })[code];
+        exports.detectAll = (text) => text.includes("hei") ? [{ lang: "no", accuracy: 0.7 }, { lang: "fr", accuracy: 0.6 }]
+          : text.includes("habari") ? [{ lang: "sw", accuracy: 1 }] : [];
+        exports.detect = (text) => exports.detectAll(text)[0]?.lang ?? "";""")
+    monkeypatch.setattr(b, "npm_folder", lambda model: tmp_path)
+    model = b.load_model({"kind": "npm", "module": "tinyld"}, NAMES)
+    scores, top = model(["hei\n\u2028\"du\" \ud83d\ude00", "habari", ""])
+    assert model.languages == ["fr", "nb"]
+    assert top.tolist() == [NAMES.index("nb"), -2, -1]
+    assert scores[0, NAMES.index("nb")] == pytest.approx(0.7) and scores[0, NAMES.index("fr")] == pytest.approx(0.6)
+    assert scores[1, NAMES.index("other")] == 1 and not scores[2].any()
+
+
+def test_a_model_that_names_its_languages_itself_is_believed(tmp_path):
+    class Own(Fake):
+        def __call__(self, texts):
+            scores, top = super().__call__(texts)
+            return scores, top, np.zeros(scores.shape, bool)       # names nothing, whatever the scores
+    rows = make_rows(["fr", "de", "af"])
+    for shard in range(2):
+        np.savez(tmp_path / f"{shard}.npz", **b.score_shard(Own(), rows, NAMES, "table", shard, 2, batch=1))
+    fixed = b.evaluate(b.merge_shards(sorted(tmp_path.glob("*.npz")), 2), rows, NAMES, TESTS["ext"])["modes"]["fixed"]
+    assert fixed["in_scope"]["macro_f1"] == 0 and fixed["out_of_scope"]["rejected_mean"] == 1
