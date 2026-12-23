@@ -28,7 +28,7 @@ import numpy as np
 
 from langid32.common.baselines import class_for
 from langid32.common.decision import decide
-from langid32.common.downloads import allowed, hub_file, url_file
+from langid32.common.downloads import allowed, hub_file, require_allowed, url_file
 from langid32.common.prepared import Rows, load_prepared
 from langid32.common.settings import REPO_ROOT, load_config
 
@@ -46,7 +46,8 @@ def classes() -> list[str]:
 
 
 # --- registry -----------------------------------------------------------------------------
-MODEL_KEYS = {"name", "kind", "repo", "revision", "output", "file", "labels", "about", "title", "scheme", "url", "sha256"}
+MODEL_KEYS = {"name", "kind", "repo", "revision", "output", "file", "labels", "about", "title", "scheme", "url", "sha256", "gated",
+              "package", "version", "integrity", "module"}
 TEST_KEYS = {"name", "title", "kind", "repo", "revision", "shards", "sha256", "gated", "about", "files", "text", "label",
              "scheme", "labels", "per_label", "scope", "report_apart", "pattern", "one_language"}
 
@@ -61,12 +62,13 @@ def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[
             raise ValueError(f"{path.name}: {name} is listed twice")
         if entry.get("kind") not in needed:
             raise ValueError(f"{path.name}: {name}: kind must be one of {', '.join(needed)}")
-        source = ("url", "sha256") if entry.get("url") else ("repo", "revision")
+        source = (("package", "version", "integrity") if entry["kind"] == "npm"
+                  else ("url", "sha256") if entry.get("url") else ("repo", "revision"))
         missing = [k for k in (*source, *needed[entry["kind"]]) if not entry.get(k)]
         unknown = sorted(set(entry) - allowed)
         if missing or unknown:
             raise ValueError(f"{path.name}: {name}: missing {missing}, unknown {unknown}")
-        if not entry.get("url") and not REVISION.fullmatch(entry["revision"]):
+        if "revision" in source and not REVISION.fullmatch(entry["revision"]):
             raise ValueError(f"{path.name}: {name}: revision must be a full commit id, not a branch")
         found[name] = entry
     return found
@@ -74,7 +76,8 @@ def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[
 
 def load_registry(directory: Path = REGISTRY) -> tuple[dict, dict]:
     """(models, tests)."""
-    models = _entries(directory / "models.toml", "model", MODEL_KEYS, {"transformer": ("output",), "ours": ("file",), "fasttext": ("file", "scheme")})
+    models = _entries(directory / "models.toml", "model", MODEL_KEYS, {"transformer": ("output",), "ours": ("file",), "fasttext": ("file", "scheme"),
+                                                                "npm": ("module",)})
     tests = _entries(directory / "tests.toml", "test", TEST_KEYS,
                      {"corpus": ("sha256",), "table": ("files", "text", "label", "scheme")})
     for name, model in models.items():
@@ -97,8 +100,8 @@ def fingerprint(model: dict, test: dict) -> str:
 
 
 def shards_of(model: dict, test: dict) -> int:
-    """Parallel jobs for one pair. A fastText model reads a whole test in minutes."""
-    return 1 if model["kind"] == "fasttext" else int(test.get("shards", 1))
+    """Parallel jobs for one pair. A fastText model or a JavaScript tool reads a whole test in minutes."""
+    return 1 if model["kind"] in ("fasttext", "npm") else int(test.get("shards", 1))
 
 
 def saved_fingerprint(path: Path) -> str | None:
@@ -122,7 +125,8 @@ def plan(results: Path, registry=None, only_models=(), only_tests=(), force: boo
             if not force and saved_fingerprint(results / "results" / t / f"{m}.json") == fingerprint(model, test):
                 continue
             shards = shards_of(model, test)
-            added = [{"model": m, "unit": t, "test": t, "shard": i, "shards": shards, "gated": bool(test.get("gated"))}
+            added = [{"model": m, "unit": t, "test": t, "shard": i, "shards": shards, "gated": bool(test.get("gated")),
+                      "token": bool(test.get("gated") or model.get("gated"))}
                      for i in range(shards)]
             if len(jobs) + len(added) > MAX_JOBS:
                 deferred.append((m, t))
@@ -345,13 +349,17 @@ class Ours:
         if self.model.classes != names:
             raise SystemExit("The model has another language order than config/langid32.toml")
         self.languages = [c for c in names if c != OTHER]
-        self.derived_other = self.model.derived_other
+        self.derived_other = runtime.derived_other(self.model.hyper)
         self.other = names.index(OTHER)
 
-    def __call__(self, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
-        scores = self.model.scores(texts)
+    def __call__(self, texts: list[str]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Also the named languages: with outputs for close languages, the 35 scores are not enough."""
+        from langid32 import runtime
+        out, _ = runtime.split_clusters(self.model.outputs(texts), self.model.hyper)
+        scores = runtime.public_scores(out, self.model.hyper)
         best = scores.argmax(1)
-        return scores, np.where(best == self.other, -2, best).astype(np.int16)
+        return (scores, np.where(best == self.other, -2, best).astype(np.int16),
+                runtime.named_languages(out, self.model.hyper))
 
 
 class FastText:
@@ -383,8 +391,89 @@ class FastText:
         return np.clip(scores, 0, 1), top
 
 
+JS_TOOLS = REPO_ROOT / "evaluation" / "js" / "identify.mjs"
+
+
+def npm_folder(model: dict, work: Path = Path("work")) -> Path:
+    """The npm package, installed without its scripts. Only the registered file is accepted."""
+    folder = work / "npm" / f"{model['package']}-{model['version']}"
+    if not (folder / "done").is_file():
+        require_allowed(f"{model['package']} {model['version']}")
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "package.json").write_text('{"private": true}\n')
+        subprocess.run(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact",
+                        f"{model['package']}@{model['version']}"], cwd=folder, check=True, stdout=subprocess.DEVNULL)
+        lock = json.loads((folder / "package-lock.json").read_text())
+        if lock["packages"][f"node_modules/{model['package']}"]["integrity"] != model["integrity"]:
+            raise SystemExit(f"{model['name']}: the package differs from the registered integrity")
+        (folder / "done").touch()
+    return folder
+
+
+class Npm:
+    """A JavaScript identifier, run by Node (evaluation/js/identify.mjs). Its labels in one of our classes
+    are added up; the best class is the tool's own single answer."""
+    derived_other = None                          # its "other" adds up real labels
+
+    def __init__(self, model: dict, names: list[str], threads: int = 0):
+        self.process = subprocess.Popen(["node", str(JS_TOOLS), model["module"], str(npm_folder(model))],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        found = {class_for(label, "iso1", names) for label in self._answer()}
+        self.names, self.languages = names, [c for c in names if c in found and c != OTHER]
+
+    def _answer(self):
+        line = self.process.stdout.readline()
+        if not line:
+            raise RuntimeError("the JavaScript tool stopped")
+        return json.loads(line)
+
+    def __call__(self, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+        scores, top = np.zeros((len(texts), len(self.names)), np.float32), np.full(len(texts), -1, np.int16)
+        for row, text in enumerate(texts):
+            self.process.stdin.write(json.dumps(text) + "\n")
+            self.process.stdin.flush()
+            best, pairs = self._answer()
+            code = class_for(best, "iso1", self.names)
+            if code is not None:
+                top[row] = -2 if code == OTHER else self.names.index(code)
+            for label, value in pairs:
+                code = class_for(label, "iso1", self.names)
+                if code is not None:
+                    scores[row, self.names.index(code)] += value
+        return np.clip(scores, 0, 1), top
+
+
+# Our A2 in JavaScript, as the live demo runs it.
+JS_MODEL = ("https://huggingface.co/spaces/SylvainSouche/langid-32-live/resolve/7bacf53f2d51960f275ae644f2e56ad66fa32292/model.js",
+            "553aaeaf25d5f71d7582d36a058c8900fcf1e88c318482abe280104e7cd36b62")
+
+
+def speeds(models: dict, rows: Rows, work: Path, texts: int = 12_000):
+    """(title, texts per second): JavaScript tools, our A2 in JavaScript, then our A2 in Python."""
+    import time
+    single = np.flatnonzero((rows.labels == 1).sum(1) == 1)
+    chosen = [rows.texts[i] for i in random.Random("speed").sample(list(single), min(texts, len(single)))]
+    lines = "".join(json.dumps(t) + "\n" for t in chosen)
+
+    def node(module: str, folder: Path) -> float:
+        return json.loads(subprocess.run(["node", str(JS_TOOLS), module, str(folder), "--speed"], input=lines,
+                                         capture_output=True, text=True, check=True, encoding="utf-8").stdout)
+    for model in (m for m in models.values() if m["kind"] == "npm"):
+        yield model["title"], node(model["module"], npm_folder(model, work))
+    for model in (m for m in models.values() if m["kind"] == "ours" and m["file"] == "a2-int8.safetensors"):
+        file = hub_file(model["repo"], model["file"], model["revision"])
+        code = url_file(JS_MODEL[0], work / "npm" / "langid32.mjs", JS_MODEL[1])
+        yield f"{model['title']} (JavaScript)", node(f"langid32:{code}:{file}", work)
+        ours, size, found = Ours(model, classes()), len(chosen) // 6, []
+        for part in range(6):                     # as in identify.mjs: no text is read twice
+            start = time.perf_counter()
+            ours(chosen[part * size:(part + 1) * size])
+            found.append(size / (time.perf_counter() - start))
+        yield f"{model['title']} (Python)", sorted(found[1:])[2]
+
+
 def load_model(model: dict, names: list[str], threads: int = 0):
-    return {"ours": Ours, "fasttext": FastText, "transformer": Transformer}[model["kind"]](model, names, threads)
+    return {"npm": Npm, "ours": Ours, "fasttext": FastText, "transformer": Transformer}[model["kind"]](model, names, threads)
 
 
 def score_shard(identifier, rows: Rows, names: list[str], kind: str, shard: int, shards: int, batch: int = 32) -> dict:
@@ -393,13 +482,16 @@ def score_shard(identifier, rows: Rows, names: list[str], kind: str, shard: int,
     mine = np.sort(np.concatenate([inside, outside]))[shard::shards]
     order = mine[np.argsort([len(rows.texts[i]) for i in mine], kind="stable")]
     scores, top = np.zeros((len(order), len(names)), np.float16), np.zeros(len(order), np.int16)
+    named = []                       # only from a model that names its languages itself
     for start in range(0, len(order), batch):
         part = order[start:start + batch]
-        scores[start:start + len(part)], top[start:start + len(part)] = identifier([rows.texts[i] for i in part])
+        scores[start:start + len(part)], top[start:start + len(part)], *own = identifier([rows.texts[i] for i in part])
+        named += own
         if start // batch % 50 == 0:
             print(f"{start + len(part)}/{len(order)}", flush=True)
     derived = identifier.derived_other
-    return {"index": order, "scores": scores, "top": top, "languages": np.array(identifier.languages),
+    extra = {"named": np.concatenate(named)} if named else {}
+    return {**extra, "index": order, "scores": scores, "top": top, "languages": np.array(identifier.languages),
             "rows_sha256": np.array(rows_digest(rows)), "derived_other": np.array(-1 if derived is None else derived)}
 
 
@@ -441,7 +533,8 @@ def merge_shards(paths: list[Path], shards: int) -> dict:
         raise ValueError("the shards were scored on different rows")
     index = np.concatenate([p["index"] for p in parts])
     order = np.argsort(index)
-    return {"index": index[order], "languages": [str(c) for c in parts[0]["languages"]],
+    extra = {"named": np.concatenate([p["named"] for p in parts])[order]} if all("named" in p for p in parts) else {}
+    return {**extra, "index": index[order], "languages": [str(c) for c in parts[0]["languages"]],
             "derived_other": int(parts[0]["derived_other"]),
             "rows_sha256": str(parts[0]["rows_sha256"]),
             "scores": np.concatenate([p["scores"] for p in parts])[order].astype(np.float32),
@@ -467,7 +560,8 @@ def evaluate(merged: dict, rows: Rows, names: list[str], test: dict,
     inside, outside = check_cover(merged, rows, names, test["kind"])
     every = rows.labels[merged["index"]] == 1
     sources = np.asarray(rows.sources, dtype=object)[merged["index"]].astype(str)
-    named = decide(merged["scores"], merged["derived_other"] if merged["derived_other"] >= 0 else None)
+    named = (merged["named"] if "named" in merged else
+             decide(merged["scores"], merged["derived_other"] if merged["derived_other"] >= 0 else None))
 
     def read(languages: list[str], inside: np.ndarray) -> dict:
         columns = np.array([names.index(c) for c in languages])
@@ -519,7 +613,7 @@ def finish(units: list, shards_dir: Path, work: Path, results: Path, registry=No
                 merged = merge_shards(list(shards_dir.glob(f"{m}--{unit}--*.npz")), shards_of(models[m], test))
                 out = results / "results" / unit / f"{m}.json"
                 value = {"fingerprint": fingerprint(models[m], test), "model": m, "test": unit,
-                         "model_revision": models[m].get("revision") or models[m]["sha256"], "test_revision": test["revision"],
+                         "model_revision": models[m].get("revision") or models[m].get("sha256") or models[m]["version"], "test_revision": test["revision"],
                          **evaluate(merged, rows, names, test,
                                     saved_languages(results, models) if models[m]["kind"] == "ours" else None)}
             except ValueError as error:
