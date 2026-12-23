@@ -458,8 +458,8 @@ class Npm:
 
 
 # Our A2 in JavaScript, as the live demo runs it.
-JS_MODEL = ("https://huggingface.co/spaces/SylvainSouche/langid-32-live/resolve/7bacf53f2d51960f275ae644f2e56ad66fa32292/model.js",
-            "553aaeaf25d5f71d7582d36a058c8900fcf1e88c318482abe280104e7cd36b62")
+JS_MODEL = ("https://huggingface.co/spaces/SylvainSouche/langid-32-live/resolve/1c13dfa39c41353d27e0805546e3512c07f7d70e/model.js",
+            "ba8e990220f80abe4abd1b1c1bb999708e9f22ec5191fc8eddb80ff81cdb7afb")
 
 
 def speeds(models: dict, rows: Rows, work: Path, texts: int = 12_000):
