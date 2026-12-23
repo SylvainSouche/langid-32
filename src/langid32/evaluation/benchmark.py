@@ -16,6 +16,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import os
 import random
 import re
 import shutil
@@ -49,7 +50,7 @@ def classes() -> list[str]:
 MODEL_KEYS = {"name", "kind", "repo", "revision", "output", "file", "labels", "about", "title", "scheme", "url", "sha256", "gated",
               "package", "version", "integrity", "module"}
 TEST_KEYS = {"name", "title", "kind", "repo", "revision", "shards", "sha256", "gated", "about", "files", "text", "label",
-             "scheme", "labels", "per_label", "scope", "report_apart", "pattern", "one_language"}
+             "scheme", "labels", "per_label", "scope", "report_apart", "pattern", "one_language", "code"}
 
 
 def _entries(path: Path, table: str, allowed: set[str], needed: dict[str, tuple[str, ...]]) -> dict[str, dict]:
@@ -91,7 +92,7 @@ def load_registry(directory: Path = REGISTRY) -> tuple[dict, dict]:
 
 def digest(*parts) -> str:
     """Fingerprint of registry entries. What cannot change a result does not count."""
-    kept = [{k: v for k, v in p.items() if k not in ("about", "title", "shards", "sha256", "gated")} if isinstance(p, dict) else p for p in parts]
+    kept = [{k: v for k, v in p.items() if k not in ("about", "title", "shards", "sha256", "gated", "code")} if isinstance(p, dict) else p for p in parts]
     return hashlib.sha256(json.dumps([SCORING_VERSION, *kept], sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -216,6 +217,17 @@ def rows_folder(test: dict, work: Path) -> Path:
     return work / ("gated" if test.get("gated") else "rows") / f"{test['name']}-{digest(test)}"
 
 
+def code_at(commit: str, folder: Path) -> Path:
+    """This repository's files at a commit: a test is rebuilt with the code it was made with."""
+    git = ["git", "-C", str(REPO_ROOT)]
+    if subprocess.run([*git, "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True).returncode:
+        subprocess.run([*git, "fetch", "-q", "--depth", "1", "origin", commit], check=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    archive = subprocess.run([*git, "archive", commit, "src", "config"], check=True, capture_output=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(folder)], input=archive, check=True)
+    return folder
+
+
 def prepare(test: dict, work: Path) -> Path:
     """Download a test once; its fingerprint is checked when the registry gives one."""
     import pyarrow as pa
@@ -232,9 +244,11 @@ def prepare(test: dict, work: Path) -> Path:
         snapshot_download(test["repo"], repo_type="dataset", revision=test["revision"],
                           allow_patterns=["data/*", "out_of_scope/*"], local_dir=snapshot)
         # A separate process gives its memory back before the rows are read.
+        code = code_at(test["code"], snapshot / "code") if test.get("code") else REPO_ROOT
         subprocess.run([sys.executable, "-m", "langid32.training.training_data", "--input-dir", str(snapshot / "data"),
-                        "--output-dir", str(snapshot / "prepared"), "--config", str(REPO_ROOT / "config/langid32.toml"),
-                        "--out-of-scope-dir", str(snapshot / "out_of_scope")], check=True, stdout=subprocess.DEVNULL)
+                        "--output-dir", str(snapshot / "prepared"), "--config", str(code / "config/langid32.toml"),
+                        "--out-of-scope-dir", str(snapshot / "out_of_scope")], check=True, stdout=subprocess.DEVNULL,
+                       env={**os.environ, "PYTHONPATH": str(code / "src")})
         _, names, prepared = load_prepared(snapshot / "prepared")
         if names != classes():
             raise SystemExit("The corpus has another language order than config/langid32.toml")

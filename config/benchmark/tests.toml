@@ -8,6 +8,8 @@
 #   revision   full commit id
 #   shards     parallel jobs per model
 #   sha256     optional: fingerprint of the rows; a different one stops the run. The run prints it
+#   code       "corpus" only, optional: the commit of this repository whose code prepares the rows, so that
+#              later changes to the preparation leave this test as it was
 #   gated      true: the text needs HF_TOKEN and is never cached between jobs
 #   about      free text; changing it does not rerun anything
 #
@@ -31,6 +33,7 @@ title = "Our round-4 test split"
 kind = "corpus"
 repo = "SylvainSouche/langid-32"
 revision = "0755dfaf611e6d01d0f91987a4c74b23b4925839"
+code = "f891275111301a24ddd26fba6327d337cbecdb7c"
 sha256 = "170ff00eb69cfe9e6c0f20611ebc7c2b66e80e7938a26386dea9a6784b0322f5"
 shards = 12
 about = "Single sentences and mixes of 2 to 5 languages, rebuilt from the published dataset"
