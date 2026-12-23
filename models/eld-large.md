@@ -6,6 +6,55 @@ JavaScript, n-gram statistics, 60 languages, 4.5 MB: ELD's most accurate size (A
 
 ## Tests run on GitHub
 
+### Our round-4 test split
+
+Single sentences and mixes of 2 to 5 languages, rebuilt from the published dataset
+
+Read on its 31 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, it, lv, lt, pl, pt, ro, sk, sl, es, sv, nb, ru, ja, zh, ko, ar, tr, ca, is.
+
+| Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 105,598 | 73.1 | 62.0 | 32.0 | 5.8 | 0.5 | 0.0 |
+| best label | 105,598 | 82.7 | 99.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+
+<details><summary>By language</summary>
+
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
+| --- | ---: | ---: | ---: | ---: |
+| Bulgarian (bg) | 64.2 | 3.647 | 89.1 | 0.034 |
+| Croatian (hr) | 60.8 | 2.135 | 78.3 | 0.025 |
+| Czech (cs) | 66.0 | 1.854 | 79.9 | 0.051 |
+| Danish (da) | 56.8 | 3.562 | 78.9 | 0.057 |
+| Dutch (nl) | 79.8 | 0.433 | 83.4 | 0.006 |
+| English (en) | 77.4 | 0.423 | 78.9 | 0.141 |
+| Estonian (et) | 76.9 | 0.497 | 79.5 | 0.009 |
+| Finnish (fi) | 78.1 | 0.428 | 81.4 | 0.005 |
+| French (fr) | 75.7 | 0.695 | 82.3 | 0.029 |
+| German (de) | 79.6 | 0.375 | 82.9 | 0.040 |
+| Greek (el) | 92.8 | 0.010 | 94.2 | 0.006 |
+| Hungarian (hu) | 84.1 | 0.015 | 82.1 | 0.005 |
+| Italian (it) | 74.0 | 0.785 | 81.7 | 0.033 |
+| Latvian (lv) | 81.0 | 0.259 | 81.9 | 0.001 |
+| Lithuanian (lt) | 78.5 | 0.430 | 80.3 | 0.015 |
+| Polish (pl) | 83.3 | 0.126 | 84.2 | 0.010 |
+| Portuguese (pt) | 63.7 | 1.961 | 79.0 | 0.015 |
+| Romanian (ro) | 78.0 | 0.483 | 80.0 | 0.016 |
+| Slovak (sk) | 54.7 | 2.653 | 77.3 | 0.059 |
+| Slovenian (sl) | 64.1 | 1.834 | 78.3 | 0.016 |
+| Spanish (es) | 57.7 | 3.363 | 82.5 | 0.045 |
+| Swedish (sv) | 66.0 | 1.740 | 79.9 | 0.006 |
+| Bokmål (nb) | 51.5 | 4.680 | 79.8 | 0.145 |
+| Russian (ru) | 64.1 | 3.650 | 88.4 | 0.046 |
+| Japanese (ja) | 68.9 | 2.579 | 90.4 | 0.007 |
+| Chinese (zh) | 81.3 | 0.409 | 86.2 | 0.000 |
+| Korean (ko) | 89.9 | 0.000 | 91.0 | 0.001 |
+| Arabic (ar) | 87.0 | 0.001 | 83.0 | 0.001 |
+| Turkish (tr) | 85.1 | 0.010 | 83.3 | 0.009 |
+| Catalan (ca) | 61.4 | 2.631 | 82.2 | 0.024 |
+| Icelandic (is) | 85.2 | 0.081 | 84.9 | 0.007 |
+
+</details>
+
 ### FLORES+, 189 languages outside ours
 
 Texts in none of our languages: does the model still name one of its own?

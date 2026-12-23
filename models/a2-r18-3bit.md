@@ -8,6 +8,58 @@ Weights: [SylvainSouche/langid-32-a2](https://huggingface.co/SylvainSouche/langi
 
 ## Tests run on GitHub
 
+### Our round-4 test split
+
+Single sentences and mixes of 2 to 5 languages, rebuilt from the published dataset
+
+Read on its 34 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, ga, it, lv, lt, mt, pl, pt, ro, sk, sl, es, sv, nb, nn, ru, ja, zh, ko, ar, tr, ca, is.
+
+| Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 120,476 | 96.9 | 97.8 | 87.6 | 77.9 | 62.3 | 41.5 |
+| best label | 120,476 | 80.2 | 98.1 | 0.0 | 0.0 | 0.0 | 0.0 |
+
+<details><summary>By language</summary>
+
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
+| --- | ---: | ---: | ---: | ---: |
+| Bulgarian (bg) | 97.6 | 0.043 | 75.9 | 0.005 |
+| Croatian (hr) | 92.6 | 0.043 | 65.6 | 0.006 |
+| Czech (cs) | 96.2 | 0.136 | 83.1 | 0.025 |
+| Danish (da) | 93.6 | 0.176 | 77.0 | 0.020 |
+| Dutch (nl) | 98.2 | 0.021 | 80.6 | 0.003 |
+| English (en) | 92.8 | 0.349 | 76.9 | 0.058 |
+| Estonian (et) | 97.9 | 0.038 | 83.5 | 0.001 |
+| Finnish (fi) | 97.7 | 0.028 | 79.6 | 0.003 |
+| French (fr) | 97.9 | 0.042 | 81.5 | 0.009 |
+| German (de) | 97.7 | 0.068 | 82.3 | 0.009 |
+| Greek (el) | 99.2 | 0.009 | 79.4 | 0.003 |
+| Hungarian (hu) | 98.7 | 0.031 | 88.5 | 0.003 |
+| Irish (ga) | 98.8 | 0.009 | 86.4 | 0.001 |
+| Italian (it) | 96.9 | 0.099 | 81.3 | 0.009 |
+| Latvian (lv) | 98.6 | 0.017 | 82.8 | 0.003 |
+| Lithuanian (lt) | 98.4 | 0.055 | 86.9 | 0.009 |
+| Maltese (mt) | 98.7 | 0.015 | 90.9 | 0.003 |
+| Polish (pl) | 98.4 | 0.030 | 84.5 | 0.009 |
+| Portuguese (pt) | 96.2 | 0.088 | 79.9 | 0.010 |
+| Romanian (ro) | 98.1 | 0.042 | 83.4 | 0.009 |
+| Slovak (sk) | 93.7 | 0.152 | 75.8 | 0.042 |
+| Slovenian (sl) | 95.6 | 0.226 | 82.8 | 0.022 |
+| Spanish (es) | 94.5 | 0.105 | 73.8 | 0.016 |
+| Swedish (sv) | 96.8 | 0.116 | 85.5 | 0.007 |
+| Bokmål (nb) | 91.6 | 0.328 | 69.3 | 0.053 |
+| Nynorsk (nn) | 94.8 | 0.258 | 76.6 | 0.043 |
+| Russian (ru) | 98.0 | 0.087 | 77.5 | 0.006 |
+| Japanese (ja) | 98.2 | 0.032 | 77.8 | 0.005 |
+| Chinese (zh) | 94.2 | 0.091 | 69.7 | 0.012 |
+| Korean (ko) | 98.2 | 0.013 | 79.7 | 0.002 |
+| Arabic (ar) | 99.6 | 0.004 | 79.2 | 0.002 |
+| Turkish (tr) | 98.8 | 0.009 | 81.6 | 0.000 |
+| Catalan (ca) | 97.9 | 0.064 | 84.2 | 0.004 |
+| Icelandic (is) | 99.2 | 0.013 | 82.6 | 0.002 |
+
+</details>
+
 ### FLORES+, 189 languages outside ours
 
 Texts in none of our languages: does the model still name one of its own?

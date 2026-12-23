@@ -6,6 +6,53 @@ TinyLD's largest profile, 62 languages, 2.1 MB (MIT).
 
 ## Tests run on GitHub
 
+### Our round-4 test split
+
+Single sentences and mixes of 2 to 5 languages, rebuilt from the published dataset
+
+Read on its 29 languages among ours: bg, cs, da, nl, en, et, fi, fr, de, el, hu, ga, it, lv, lt, pl, pt, ro, sk, es, sv, nb, ru, ja, zh, ko, ar, tr, is.
+
+| Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 96,359 | 71.0 | 87.2 | 0.8 | 0.0 | 0.0 | 0.0 |
+| best label | 96,359 | 79.3 | 92.6 | 0.0 | 0.0 | 0.0 | 0.0 |
+
+<details><summary>By language</summary>
+
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
+| --- | ---: | ---: | ---: | ---: |
+| Bulgarian (bg) | 66.8 | 0.001 | 73.3 | 0.003 |
+| Czech (cs) | 72.3 | 0.303 | 79.6 | 0.485 |
+| Danish (da) | 60.9 | 0.417 | 71.5 | 0.705 |
+| Dutch (nl) | 70.9 | 0.063 | 82.1 | 0.123 |
+| English (en) | 65.2 | 0.356 | 75.4 | 0.640 |
+| Estonian (et) | 66.2 | 0.006 | 76.5 | 0.018 |
+| Finnish (fi) | 73.3 | 0.251 | 80.9 | 0.415 |
+| French (fr) | 73.3 | 0.106 | 83.2 | 0.202 |
+| German (de) | 74.0 | 0.263 | 83.1 | 0.392 |
+| Greek (el) | 79.4 | 0.028 | 84.7 | 0.048 |
+| Hungarian (hu) | 77.0 | 0.110 | 84.5 | 0.181 |
+| Irish (ga) | 67.1 | 0.025 | 77.0 | 0.041 |
+| Italian (it) | 69.4 | 0.053 | 81.6 | 0.119 |
+| Latvian (lv) | 75.7 | 0.011 | 83.8 | 0.038 |
+| Lithuanian (lt) | 77.6 | 0.073 | 85.3 | 0.133 |
+| Polish (pl) | 81.1 | 0.058 | 88.3 | 0.112 |
+| Portuguese (pt) | 66.5 | 0.458 | 75.9 | 0.644 |
+| Romanian (ro) | 75.3 | 0.062 | 82.8 | 0.098 |
+| Slovak (sk) | 49.7 | 0.061 | 60.2 | 0.107 |
+| Spanish (es) | 68.4 | 0.167 | 80.4 | 0.306 |
+| Swedish (sv) | 68.0 | 0.196 | 76.8 | 0.302 |
+| Bokmål (nb) | 45.5 | 0.042 | 62.7 | 0.141 |
+| Russian (ru) | 73.5 | 0.086 | 77.3 | 0.234 |
+| Japanese (ja) | 75.8 | 0.018 | 79.4 | 0.034 |
+| Chinese (zh) | 73.1 | 0.004 | 76.7 | 0.004 |
+| Korean (ko) | 75.1 | 0.000 | 78.8 | 0.000 |
+| Arabic (ar) | 80.8 | 0.001 | 85.4 | 0.003 |
+| Turkish (tr) | 77.1 | 0.029 | 86.1 | 0.054 |
+| Icelandic (is) | 78.8 | 0.090 | 86.8 | 0.153 |
+
+</details>
+
 ### FLORES+, 189 languages outside ours
 
 Texts in none of our languages: does the model still name one of its own?

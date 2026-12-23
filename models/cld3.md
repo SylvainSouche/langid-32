@@ -6,6 +6,57 @@ Google's Compact Language Detector 3 built as WebAssembly, 107 languages, 1.1 MB
 
 ## Tests run on GitHub
 
+### Our round-4 test split
+
+Single sentences and mixes of 2 to 5 languages, rebuilt from the published dataset
+
+Read on its 33 languages among ours: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, ga, it, lv, lt, mt, pl, pt, ro, sk, sl, es, sv, nb, ru, ja, zh, ko, ar, tr, ca, is.
+
+| Decision | Texts | Macro-F1 | One language | Mix of 2 | Mix of 3 | Mix of 4 | Mix of 5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed rule | 115,429 | 73.8 | 96.0 | 0.3 | 0.0 | 0.0 | 0.0 |
+| best label | 115,429 | 77.0 | 95.9 | 0.0 | 0.0 | 0.0 | 0.0 |
+
+<details><summary>By language</summary>
+
+| Language | F1, fixed rule | False alarms, fixed rule | F1, best label | False alarms, best label |
+| --- | ---: | ---: | ---: | ---: |
+| Bulgarian (bg) | 69.4 | 0.017 | 69.8 | 0.042 |
+| Croatian (hr) | 48.4 | 0.018 | 53.0 | 0.059 |
+| Czech (cs) | 76.8 | 0.163 | 79.9 | 0.250 |
+| Danish (da) | 72.1 | 0.194 | 74.3 | 0.283 |
+| Dutch (nl) | 76.2 | 0.025 | 79.4 | 0.044 |
+| English (en) | 67.3 | 0.051 | 69.9 | 0.063 |
+| Estonian (et) | 74.4 | 0.040 | 77.5 | 0.069 |
+| Finnish (fi) | 75.7 | 0.052 | 78.2 | 0.073 |
+| French (fr) | 75.1 | 0.049 | 78.1 | 0.084 |
+| German (de) | 77.1 | 0.055 | 79.9 | 0.092 |
+| Greek (el) | 71.6 | 0.005 | 80.1 | 0.017 |
+| Hungarian (hu) | 80.2 | 0.106 | 83.3 | 0.219 |
+| Irish (ga) | 77.5 | 0.019 | 80.4 | 0.032 |
+| Italian (it) | 72.5 | 0.029 | 75.0 | 0.043 |
+| Latvian (lv) | 77.3 | 0.150 | 79.3 | 0.324 |
+| Lithuanian (lt) | 74.3 | 0.030 | 76.3 | 0.054 |
+| Maltese (mt) | 78.4 | 0.034 | 82.0 | 0.096 |
+| Polish (pl) | 79.8 | 0.029 | 83.0 | 0.057 |
+| Portuguese (pt) | 73.4 | 0.058 | 76.0 | 0.088 |
+| Romanian (ro) | 73.7 | 0.042 | 76.4 | 0.092 |
+| Slovak (sk) | 71.5 | 0.270 | 73.1 | 0.379 |
+| Slovenian (sl) | 74.1 | 0.111 | 75.6 | 0.174 |
+| Spanish (es) | 76.0 | 0.072 | 78.3 | 0.094 |
+| Swedish (sv) | 77.2 | 0.109 | 78.8 | 0.291 |
+| Bokmål (nb) | 70.2 | 0.171 | 73.0 | 0.216 |
+| Russian (ru) | 71.1 | 0.027 | 72.0 | 0.073 |
+| Japanese (ja) | 72.2 | 0.015 | 79.9 | 0.074 |
+| Chinese (zh) | 73.1 | 0.011 | 78.2 | 0.103 |
+| Korean (ko) | 72.0 | 0.000 | 79.0 | 0.007 |
+| Arabic (ar) | 71.3 | 0.000 | 75.8 | 0.001 |
+| Turkish (tr) | 78.4 | 0.041 | 81.0 | 0.076 |
+| Catalan (ca) | 75.0 | 0.077 | 77.6 | 0.151 |
+| Icelandic (is) | 83.2 | 0.101 | 85.8 | 0.217 |
+
+</details>
+
 ### FLORES+, 189 languages outside ours
 
 Texts in none of our languages: does the model still name one of its own?
