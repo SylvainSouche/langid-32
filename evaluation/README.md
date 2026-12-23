@@ -15,7 +15,8 @@ You can use it in three ways:
 
 Scores our checkpoints and external tools on the same tests, with the same rules. Start with
 `evaluate_model.py` (test split and acceptance checks); the criteria are in the
-[evaluation policy](../docs/evaluation-policy.md). `native/` holds C++ speed benchmarks.
+[evaluation policy](../docs/evaluation-policy.md). `native/` holds C++ speed benchmarks and `js/`
+runs JavaScript tools.
 
 Every model is read by one fixed rule (policy, section 4): a language is named when its score is at least
 0.5 and at least 0.2 above every language left out. Nothing is tuned.
@@ -26,6 +27,28 @@ List a model in `config/benchmark/models.toml`, or a test in `config/benchmark/t
 GitHub Actions computes only the missing results and writes them to the
 [`benchmark-results`](https://github.com/SylvainSouche/langid-32/tree/benchmark-results) branch.
 Changing an entry (for example its `revision`) recomputes that entry; changing its `about` text does not.
+
+### JavaScript tools
+
+A tool published on npm is an entry of kind `npm`, with its `package`, exact `version`, `integrity` (npm's sha512, checked
+at each install) and `module` to import. `js/identify.mjs` runs it in Node. It already knows TinyLD, ELD and CLD3; for
+another tool, add a branch to its `load()` that returns:
+
+- `labels`: every language code the tool can give;
+- `best(text)`: the tool's own single answer, or an empty string;
+- `all(text)`: its `[code, score]` pairs.
+
+The packages are installed on GitHub only, without running their install scripts. Compare tools whose scores are not
+probabilities on their `best label` figures: the fixed rule puts them at a disadvantage.
+
+Whenever the workflow has something to compute, its `speed` job times every JavaScript tool, then our A2 in JavaScript and
+in Python, on the same 12,000 texts and the same machine. Its table is in the summary of the run, not on the results
+page; the reference figures are in [existing identifiers](../docs/models/landscape.md#small-javascript-tools-2026-12-23).
+
+### A test that must not change
+
+A test of kind `corpus` is rebuilt from the published dataset. `code` names the commit whose code prepares it, so that later
+changes to the preparation leave it as it was; `sha256` stops the run if its rows differ.
 
 ## Benchmark report
 
