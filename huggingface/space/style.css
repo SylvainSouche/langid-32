@@ -1,0 +1,33 @@
+:root {color-scheme: light dark; --page: #fff; --ink: #1f2328; --quiet: #5f6670; --line: #d5d9df; --track: #e4e7eb; --bar: #2a78d6}
+@media (prefers-color-scheme: dark) {:root {--page: #0f1115; --ink: #eceef1; --quiet: #a4abb6; --line: #3a404a; --track: #343a44; --bar: #3987e5}}
+* {box-sizing: border-box}
+[hidden] {display: none !important}
+body {margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif}
+main {max-width: 1080px; margin: 0 auto; padding: 24px 16px 40px}
+h1 {font-size: 26px; line-height: 1.25; margin: 0 0 8px}
+h2 {font-size: 15px; margin: 18px 0 6px}
+a {color: var(--bar)}
+label {font-weight: 600}
+.box {border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px}
+.box p {margin: 0 0 10px}
+.actions, .examples, .chips {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+textarea {display: block; width: 100%; margin: 6px 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; font-size: 16px; resize: vertical}
+button, .button {border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; background: transparent; color: inherit;
+  font: inherit; text-decoration: none; cursor: pointer}
+button:hover, .button:hover {border-color: var(--bar)}
+#sign-in {background: #1f66bd; border-color: #1f66bd; color: #fff; font-weight: 600}
+.examples button {font-size: 13px; padding: 3px 9px; text-align: left}
+.chips {min-height: 36px}
+.chip {border: 1px solid var(--bar); border-radius: 6px; padding: 4px 10px; font-weight: 600}
+.quiet, footer {color: var(--quiet)}
+.vector {display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 3px 22px}
+.row {display: grid; grid-template-columns: 1fr 80px 34px; gap: 8px; align-items: center; font-size: 13px; line-height: 20px}
+.row.named {font-weight: 700}
+.track {height: 8px; border-radius: 4px; background: var(--track); overflow: hidden}
+.bar {display: block; height: 8px; width: 0; border-radius: 4px; background: var(--bar)}
+.value {text-align: right; font-variant-numeric: tabular-nums}
+details {margin-top: 18px}
+pre {max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12px}
+footer {margin-top: 22px; font-size: 13px}
+@media (max-width: 600px) {.examples {flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px} .examples button {white-space: nowrap; flex: none}}
