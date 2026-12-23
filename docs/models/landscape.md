@@ -17,6 +17,8 @@ need to run, and what they achieve on our 34 languages. Sources for each tool ar
 | **Lingua** (2.x) [Lingua] | Rule filters plus character n-gram models (1–5) | 75 | Ranked confidences for all languages | Apache-2.0 |
 | **CLD2** (Google, 2013) [CLD2] | Quadgram tables compiled into C++ | 83 (160+ with the extended table) | Up to 3 languages with text shares | Apache-2.0 |
 | **CLD3** (Google, 2016) [CLD3] | Hashed character n-gram embeddings, small feed-forward network | 107 | Top language, or per-span results | Apache-2.0 |
+| **TinyLD** (Komodo) [TinyLD] | Character n-gram and word statistics, JavaScript | 62 | Ranked list with an accuracy score | MIT |
+| **ELD** (Nito-ELD) [ELD] | N-gram statistics, JavaScript, four sizes | 60 | One language, with scores for the others | Apache-2.0 |
 | **SLIDE-fast** (Oslo, 2025) [Fedorova2025] | Small MLP over GlotLID v3 sentence vectors, multi-label | 4 (da, nb, nn, sv) | Independent sigmoid per language | see model card |
 
 Only CLD2 (up to three languages) and SLIDE (four Nordic languages) report more than one
@@ -38,6 +40,9 @@ Sizes are the files that must be shipped. Install size includes the runtime libr
 | Lingua | inside the package | Python bindings to a Rust library | ~305 MB installed (all 75 languages) | Can load only selected languages |
 | CLD2 | inside the library | C++ (`pycld2` binding) | ~7 MB | Fastest by far |
 | CLD3 | inside the library | C++ with protobuf (`gcld3` binding) | a few MB | No wheels for current Python: building needs protobuf (`protoc` and headers) and the Python headers. Scored on another machine (Windows 10, Cygwin) |
+| CLD3 (`cld3-asm`) | 1.1 MB | Node or a browser, WebAssembly | 1.1 MB + a small loader | The build used for the JavaScript comparison below |
+| TinyLD | 0.6 MB; 2.1 MB (heavy); 0.07 MB (light, not measured) | Node or a browser | the same file | No dependencies |
+| ELD | 1.0 MB (extra small) to 4.5 MB (large) | Node or a browser | the same files | No dependencies |
 | SLIDE-fast | 0.2 MB | PyTorch (or NumPy) | needs GlotLID v3 (1.7 GB) for its input vectors | Measured only inside our corpus check |
 
 ## What they achieve on our 34 languages
@@ -120,6 +125,61 @@ These are the reference points for the comparative goals in [objectives](objecti
 - `lid.176.ftz` and GlotLID `v4_small.ftz`: the compressed variants are the fair
   comparison for "with less"; they are next to add.
 - OpenLID-v3: used in the corpus check, not yet scored on the test split.
+
+## Small JavaScript tools (2026-12-23)
+
+TinyLD 1.3.4, ELD 2.1.1 and CLD3 (`cld3-asm` 4.0.0, a WebAssembly build) against our published A2 (round 18,
+int8). All were scored on GitHub runners (runs 51293811895 and 51297129806); every figure, with one page per tool,
+is on the [results page](https://github.com/SylvainSouche/langid-32/tree/benchmark-results).
+
+**Texts in one language: right answer (%).** Each cell gives the tool, then A2 on the same texts: those in the
+languages the tool knows. Both are read on their single best label.
+
+| Test | TinyLD | TinyLD heavy | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|
+| FLORES+ | 96.4 / **99.0** | 93.9 / **99.0** | **99.9** / 98.1 | **99.7** / 98.1 | 98.2 / 98.2 |
+| CommonLID (web pages) | 90.5 / **91.5** | 90.8 / **91.5** | **96.2** / 91.6 | **94.7** / 91.6 | 90.8 / **91.5** |
+| Nordic DSL (lower-case sentences) | 82.0 / **92.5** | 73.8 / **92.5** | **93.3** / 92.5 | 92.2 / **92.5** | 89.6 / **92.5** |
+| Our round-4 test | 94.3 / **98.8** | 92.6 / **98.8** | **99.0** / 98.2 | **98.4** / 98.2 | 95.9 / **98.2** |
+
+**Other abilities (%, unless a unit is given).** Rejected means that the best label is none of our 34 languages.
+
+| | A2 | TinyLD | TinyLD heavy | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|---:|
+| Languages outside our 34 rejected, FLORES+ | **95.5** | 72.3 | 71.0 | 62.6 | 64.0 | 86.4 |
+| Languages outside our 34 rejected, CommonLID | **89.7** | 67.0 | 66.8 | 58.0 | 61.8 | 80.8 |
+| 2-language mixes, exact set, fixed rule | **88.2** | 0.7 | 0.8 | 32.0 | 22.5 | 0.3 |
+| Our languages it knows | **34** | 29 | 29 | 31 | 31 | 33 |
+| Size | 4.5 MB | 0.6 MB | 2.1 MB | 4.5 MB | 1.0 MB | 1.1 MB |
+| Texts per second, one core | 9,360 | 6,739 | 8,419 | 17,278 | **18,712** | 12,477 |
+
+TinyLD does not know Catalan, Croatian, Maltese, Nynorsk or Slovenian; ELD lacks Irish, Maltese and Nynorsk; CLD3
+lacks Nynorsk. The speeds come from one job (run 51300084411) that times every tool in Node on the same texts. A2 is
+the live demo's `huggingface/space/model.js`; its Python runtime reads 2,645 texts per second there. Another run gets
+another processor, so only speeds from the same run compare.
+
+What it shows:
+
+- **ELD is the best of the four at naming one known language**, and about twice as fast as A2.
+- **More than half of A2's gap to ELD large on FLORES+ is Croatian**: 1.0 of the 1.9 points A2 loses. ELD has no Bosnian,
+  so it never hesitates; the best label of A2 is often "other" on a sentence that is also correct Bosnian. ELD's side of
+  this choice shows on ParlaSent, where it gave one of our languages to every Bosnian and Serbian sentence. Read by its
+  normal rule, which allows several answers, A2 is right on 98.9% of the same texts. Chinese and Bokmål make up most
+  of the rest.
+- **On web pages the gap is real**: almost 5 points on CommonLID, spread over many languages (Chinese, English,
+  Estonian, Spanish and German first), and Croatian is not among the main causes.
+- **A2 is ahead of all of them at refusing other languages and on mixes.** It beats TinyLD on every test here, and beats
+  or equals CLD3.
+- TinyLD's larger profile is not better: it is behind the normal one on three of the four tests.
+
+Limits:
+
+- **Use the best label to compare TinyLD and ELD.** Their scores are not probabilities, so the fixed rule (50%, with a
+  lead of 20 points) puts them at a disadvantage. The mix row therefore favours A2: it shows what one gets from these
+  tools with that rule, not the best that could be drawn from them.
+- **Our round-4 test favours A2**, which was trained on the same kind of data. Of its 187,785 texts, 107 (0.06%) are also in
+  round 18's training data; none of the FLORES+ and ParlaSent texts are.
+- We do not know what these tools were trained on, so an overlap with the public tests cannot be excluded.
 
 ## Transformer identifiers (2026-12-14)
 
