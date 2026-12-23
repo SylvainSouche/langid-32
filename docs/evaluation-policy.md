@@ -24,6 +24,17 @@ apart reliably in writing from an in-scope language (Scots vs English, written C
 vs English), that in-scope column is neither trained nor counted for those rows. Bosnian
 and Latin-script Serbian are *not* masked: `hr` means standard Croatian, so they are "other".
 
+**Sentences with two right answers (since 2026-12-22).** Many sentences are correct Croatian and also correct Bosnian or
+Serbian, so they are in scope and "other" at once. The test files each under one language. Where the word list
+(`[evaluation].shared_words`) finds that a sentence filed as Croatian also fits Bosnian or Serbian, its `other` cell is not
+scored; where one filed as Bosnian or Latin-script Serbian also fits Croatian, its Croatian cell is not scored. Naming both is
+then right, and the filed language is still required. Mixes and altered copies follow the sentences they are made of. The
+list reads the text only, so the rule is the same for every model, and the prepared test is not modified. A mix that really
+contains Croatian and an out-of-scope sentence has always been labelled with both.
+
+The reports also give the figures with only the filed language accepted (`shared_text`): figures published before this date
+were read that way. The code is `src/langid32/evaluation/shared_text.py`.
+
 A language counts as **detected** when the fixed decision rule of section 4 names it. The rule
 is the same for every language and every model, and nothing in it is tuned.
 
@@ -37,7 +48,7 @@ compared on the same test only: see [what changes from one run to the next](repr
 | Detection rate | Share of single-language sentences of ≥ 50 characters in which their language is detected | ≥ 99% for every language |
 | Short-text detection | Same, for sentences of 20–49 characters | ≥ 95% (reported, not blocking) |
 | False positive rate | Share of test inputs *without* language L in which L is detected | ≤ 0.1% for every language |
-| Exact match, single language | Exactly the right language and nothing else is detected | ≥ 98% |
+| Exact match, single language | Exactly the right language and nothing else is detected (a second right answer is accepted, section 1) | ≥ 98% |
 | 2-language mixes | Share of included languages detected | ≥ 95%; exact set ≥ 85% |
 | 3–5-language mixes | Share of included languages detected | ≥ 90% |
 | Close-language pairs | Confusion between nb/nn, cs/sk, da/nb/sv, es/ca/pt, ru/bg, hr/sl, zh/ja | Reported per pair; nb↔nn correct ≥ 90% |

@@ -35,7 +35,7 @@ Measured once on the frozen test split. The values are in `[evaluation.targets]`
 |---|---|---|---|
 | T1 | Detection rate, every language, sentences ≥ 50 characters | ≥ 99%, per language* | yes |
 | T2 | False positive rate, every language | ≤ 0.1%, per language* | yes |
-| T3 | Single-language exact match (right language, nothing else) | ≥ 98%* | yes |
+| T3 | Single-language exact match (right language, nothing wrong added†) | ≥ 98%* | yes |
 | T4 | 2-language mixes: languages detected | ≥ 95% | yes |
 | T5 | 2-language mixes: exact set | ≥ 85% | yes |
 | T6 | 3-, 4- and 5-language mixes: languages detected | ≥ 90% each | yes |
@@ -49,6 +49,9 @@ Measured once on the frozen test split. The values are in `[evaluation.targets]`
 
 T8–T11 apply to models trained with the out-of-scope set and augmentation, which is the case
 from the 2026-12-07 release on.
+
+† A sentence valid in Croatian and also in Bosnian or Serbian may be answered `hr` and `other`: see
+[two right answers](../evaluation-policy.md#1-what-the-models-predict).
 
 \* **Per language, capped at the best existing tool** (decided 2026-12-08). Demanding 99%
 where the best tool in the world reaches 96% says nothing about our models. So each starred

@@ -567,6 +567,9 @@ feedforward_dimension = 576
 dropout = 0.1
 
 [evaluation]
+# A test sentence that fits Croatian and also Bosnian or Serbian, by this word list, is both in scope and "other":
+# naming both is right. Remove this line to accept only the language the sentence is filed under.
+shared_words = "config/word-lists/hr-bs-sr.json"
 # Length buckets (character counts) and prefix truncations reported on the test split.
 length_bucket_edges = [20, 50, 100]
 truncations = [20, 50]
