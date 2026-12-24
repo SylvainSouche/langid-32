@@ -42,6 +42,10 @@ Works cited by the model documents. Each entry says what this project takes from
 - **[CLD2]** D. Sites. *Compact Language Detector 2*. Google, 2013, open-source library
   (no paper). Quadgram tables compiled into C++; reports up to three languages with text
   shares. A baseline and the speed reference.
+- **[TinyLD]** Kevin Destrem. *TinyLD*. Open-source JavaScript library, MIT (no paper).
+  <https://github.com/komodojp/tinyld>
+- **[ELD]** Nito T.M. *Efficient Language Detector (Nito-ELD)*, JavaScript version. Open-source library, Apache-2.0
+  (no paper). <https://github.com/nitotm/efficient-language-detector-js>
 - **[CLD3]** Google. *Compact Language Detector v3*. Open-source library, 2016 (no paper).
   Embeddings of hashed character n-grams fed to a small feed-forward network; the model is
   compiled into the library. Measured through the `gcld3` binding, built on a
