@@ -109,14 +109,21 @@ def test_common_voice_hf_acquisition_is_enabled_for_configured_locales():
 
 def test_waiting_source_metadata_follows_publisher_declarations_without_extra_holds():
     source = (ROOT / "corpus/acquire_waiting_sources.py").read_text(encoding="utf-8")
-    register = (ROOT / "docs/source-register.md").read_text(encoding="utf-8")
     assert '"declared_cc_by_4_0_accepted"' in source
     assert '"declared_cc_by_4_0_with_un_attribution"' in source
     assert '"declared_odc_by_1_0_attribution_required"' in source
     assert "publisher-declared CC BY-SA/GFDL terms and attribution retained" in source
-    assert "| **BSC-LT Legal Catalan-Spanish Parallel Corpus**" in register
-    assert "| **UN Arabic-English Filtered**" in register
-    assert "**ACTIVE TECHNICAL CANDIDATE INPUT; FULL-SHARD AUDIT COMPLETE" in register
+
+
+def test_source_register_lists_the_sources_of_the_configuration():
+    import tomllib
+    sources = tomllib.loads((ROOT / "config/sources.toml").read_text(encoding="utf-8"))["source"]
+    register = (ROOT / "docs/source-register.md").read_text(encoding="utf-8")
+    table = register.split("## Sources in use")[1].split("##")[0]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")]
+            for line in table.splitlines() if line.startswith("| ")][1:]
+    assert [(row[0], row[3]) for row in rows] == [(source["name"], source["licence"]) for source in sources]
+    assert [row[1] for row in rows] == [", ".join(f"`{kind}`" for kind in source["kinds"]) for source in sources]
 
 
 
@@ -179,11 +186,8 @@ def test_no_source_has_a_configured_language_allowlist():
     assert rules["leipzig_wikipedia"]["target"] == 20000
     assert rules["dgt_tm_2021"]["target"] == 20000
     assert rules["fineweb"]["target"] == 20000
-    register = (ROOT / "docs/source-register.md").read_text(encoding="utf-8")
-    assert "Common Voice 22" in register
-    assert "Croatian" in register
-    assert "HF-hosted Common Voice 22 locales mapped to project labels" in register
-    contract = (ROOT / "docs/pipeline-contract.md").read_text(encoding="utf-8")
-    assert "Common Voice 22" in contract
+    for page in ("docs/source-register.md", "docs/pipeline-contract.md"):
+        text = " ".join((ROOT / page).read_text(encoding="utf-8").split())
+        assert "Common Voice 22" in text and "no Croatian" in text
 
 

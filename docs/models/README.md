@@ -13,39 +13,26 @@ You can use it in three ways:
 - **the models**, to identify languages.
 <!-- /objective -->
 
-Three small language identifiers for 34 languages (the 24 official EU languages plus
-Arabic, Catalan, Icelandic, Japanese, Korean, Russian, Turkish, Chinese, and Bokmål and
-Nynorsk separately), trained on the public langid-32 corpus.
+Three small models that identify 34 languages: the 24 official EU languages, plus Arabic, Catalan, Icelandic, Japanese, Korean, Russian, Turkish, Chinese, and Norwegian Bokmål and Nynorsk as two languages. They can name several languages in one text, and answer `other`
+for a language outside the 34.
 
-**The aim is to do better with less**: on these 34 languages, match the best general
-identifiers on single-language text, clearly beat them on mixed-language text, and say
-"other language" when the text is none of the 34, with a model of a few megabytes that
-runs without a deep learning framework, under the MIT licence.
+| Model | How it works | Size, 8-bit | Best for |
+|---|---|---:|---|
+| **A1** | Counts groups of characters; one layer | 2.4 MB | Speed and size |
+| **A2** | Groups of characters, with one hidden layer | 4.5 MB | Texts in one language; a balance of speed and accuracy |
+| **B2** | Reads bytes in order; a small Transformer | 3.3 MB | Accuracy, above all on mixed text; slower |
+
+**A2 is published**: [SylvainSouche/langid-32-a2](https://huggingface.co/SylvainSouche/langid-32-a2), with a
+[demo in the browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live). You can train all three yourself:
+see [the guide](../routes.md#choosing-and-changing-a-model).
 
 | Page | What it covers |
 |---|---|
-| [Objectives](objectives.md) | Acceptance targets with their values, measurement precision, how far each target may move and under which rules, and the comparative "better with less" goals |
-| [Landscape](landscape.md) | The existing identifiers: coverage, method, licence, what they need to run and what they achieve on our 34 languages |
-| [Results](results.md) | Our three models against those tools, on accuracy and on resources, round by round |
-| [Routes](routes.md) | The three models (A1, A2, B): design, training, the literature and precursor models they follow, and where they diverge |
-| [History](history.md) | Every training run from round 1 to round 7: what changed, why, and what it gave |
-| [Synthesis](synthesis.md) | Rounds 1 to 13 in one page, the candidates, and what to publish |
-| [Evolution](evolution.md) | Making them lighter: no PyTorch, quantisation, pruning, distillation, and the evaluation still to add |
-| [References](references.md) | Bibliography |
+| [Objectives](objectives.md) | What the models must do, with the target values |
+| [Design](design.md) | How each model works, and what it takes from earlier work |
+| [Results](results.md) | The three models on the same test |
+| [Existing identifiers](landscape.md) | The other tools, what they need, and how A2 compares |
+| [References](references.md) | Works cited |
 
-## Status (2026-12-07)
-
-- **Round 1** (2026-12-06 release): the three models beat every tool on mixed-language
-  text by more than 20 points and on overall macro-F1, but miss the single-language,
-  nb/nn and out-of-scope targets. See [results](results.md#reading-round-1).
-- **Round 2**: retraining on the 2026-12-07 release, with the Bokmål/Nynorsk cleanup, the
-  `other` class and augmentation.
-- The comparative goals and the leeway bands in [objectives](objectives.md) are
-  **proposals** until confirmed.
-
-## Related
-
-- [Evaluation policy](../evaluation-policy.md): definitions of every criterion.
-- [Training pipeline](../training-pipeline.md): commands to prepare data, train and evaluate.
-- [Model design](../model-design.md): the architectures' exact shapes and parameter counts.
-- Dataset card: on [Hugging Face](https://huggingface.co/datasets/SylvainSouche/langid-32), written at each publication from [its template](../../huggingface/README.template.md).
+How the models are judged is in the [evaluation policy](../evaluation-policy.md), and how they are trained in
+[training](../training-pipeline.md).

@@ -2,7 +2,7 @@
 
 Time CLD2, fastText and CLD3 without Python, on the same texts and with the same compiler
 flags on every machine, to separate processor speed from binding and platform overhead.
-Results and their use are described in [landscape](../../docs/models/landscape.md).
+The tools are described in [existing identifiers](../../docs/models/landscape.md).
 
 Input: a length-prefixed sample (uint32 little-endian byte length + UTF-8 text, repeated),
 made from the JSONL sample of `evaluation/speed_probe.py --make-sample`:

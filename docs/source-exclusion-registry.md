@@ -1,6 +1,6 @@
 # Source exclusion registry
 
-`data/source-exclusions.jsonl` is the versioned, machine-readable input to the corpus exclusion filter. It currently contains three active source-dataset exclusions: the two mislabelled Catalan DPO components and the legacy generic Greynir source identity. The Greynir rule matches only the exact original source `greynir`; it does not match the separately approved `greynir_copper` or `greynir_silver` identities. Add one JSON object per line when a documented notice, provider restriction, privacy request or legal review requires exclusion.
+`data/source-exclusions.jsonl` is the versioned, machine-readable input to the corpus exclusion filter. It contains three active exclusions of whole sources: the two mislabelled Catalan DPO parts and the test part of the Greynir corpus. The Greynir rule matches only the exact original source `greynir`; it does not match the separately approved `greynir_copper` or `greynir_silver` identities. Add one JSON object per line when a documented notice, provider restriction, privacy request or legal review requires exclusion.
 
 Fields:
 - `scope`: `document`, `url`, `domain`, `archive-batch`, or `source-dataset`.

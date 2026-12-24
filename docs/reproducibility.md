@@ -21,14 +21,3 @@ give the same result: new sources, new filters, new sentences and new test sente
   [evaluation policy](evaluation-policy.md) do not change with the test sentences.
 - **Models are compared on the same test.** When the test sentences have changed, the previous
   model is scored again on the new ones. Scores of two runs with different tests are not compared.
-
-## Where we are
-
-Rounds 2 to 15 kept the same single-language test sentences for the 34 languages, so their scores
-can be compared. This was a choice for those rounds, not a rule for the next ones. The lists in
-`config/frozen-rows/` serve the same purpose for Bosnian and Serbian in round 15.
-
-## Possible later step
-
-One fixed benchmark dataset, published separately, with a check in the pipeline that no training
-text is one of its sentences. This is not decided.

@@ -1,9 +1,8 @@
 # Text lengths
 
-Round 14 read almost every long Bosnian text as Croatian (B2: 99% of real paragraphs). None of the
-443,730 training rows in other languages had more than 300 characters, against 24% of the rows in our
-languages, so the models learned that a long text is in scope. Joining sentences that a model
-recognised correctly one by one made it change its mind, which confirms the cause.
+A model must not learn a language from the length of its texts. If the long texts of the training data are all in our 34
+languages, a model learns that a long text is in scope, and names one of ours in a long text written in another language.
+This option gives every language the same mix of lengths.
 
 **One scale.** The same sentence needs 32 characters in Chinese for 100 in English. Lengths are counted
 in English-equivalent characters: characters divided by a factor per language, measured on FLORES+,
@@ -27,9 +26,9 @@ that four detectors place in another language is neither cut out nor joined, and
 the same, byte for byte, as without this step. A separate test by length, `length-test.parquet`, is made
 from rows of the test split only.
 
-**Frozen Bosnian and Serbian test rows.** Rounds 6 to 14 tested on sentences of FineWeb-2 and public
-Leipzig archives that are not all published. `config/frozen-rows/` lists their fingerprints, without text, and
-`corpus/collect_frozen_rows.py` collects them again, so anyone can rebuild the same tests.
+**Frozen Bosnian and Serbian test rows.** Some test sentences in these languages are not published.
+`config/frozen-rows/` lists their fingerprints, without text, and `corpus/collect_frozen_rows.py` collects them again, so
+that anyone can rebuild the same test.
 
 **Building it.** The workflow `even-lengths.yml` collects long passages and checks the sentences, and
 keeps the result encrypted. Then, where the models are trained:

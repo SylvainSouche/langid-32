@@ -143,6 +143,25 @@ other written standard.
 `zh` is Mandarin, in simplified or traditional characters. Written Cantonese and Wu are `other`.
 Text in standard written Chinese is `zh` wherever its author comes from.
 
+## Sentences valid in several languages
+
+"Dobar dan" is correct in Croatian, Bosnian and Serbian. **In the files, each sentence has one label**, that of its source:
+Croatian is `hr`, while Bosnian and Serbian are in the `other` set. For these three languages, the project also provides a way to
+find every language a sentence fits. It is applied when a model is trained or tested, and changes nothing in the files.
+
+- **The word list.** [`hr-bs-sr.json`](https://github.com/SylvainSouche/langid-32/tree/main/config/word-lists) holds the word
+  forms that are not used in all of Croatian, Bosnian, Serbian in Latin script and Montenegrin, each with the languages it
+  fits. A word is listed because usage shows it, in parliament debates and on national websites. The list is under
+  CC BY-SA 4.0; its sources are given beside it.
+- **Reading a sentence.** Each listed word rules languages out: *tisuća* leaves Croatian only, *uslov* leaves Bosnian and
+  Serbian. A sentence without any listed word fits all three.
+- **In training**, as an [option](https://github.com/SylvainSouche/langid-32/blob/main/docs/shared-labels.md), off by default: a
+  sentence gets every language it fits, so one valid in Croatian and Serbian is both `hr` and `other`. A sentence whose words rule out its own label is left out.
+- **In the test**, sentences are never relabelled or removed. When a sentence fits both sides, naming `hr` and `other` together is
+  accepted, and the language of its label is still required.
+- **Limits.** The list reads words, not grammar: sentences that differ only by their construction count as valid in all
+  three. It does not cover Bokmål and Nynorsk.
+
 ## Cleaning
 
 Since the release of 14 December 2026, every candidate sentence goes through the checks

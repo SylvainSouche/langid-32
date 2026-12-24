@@ -42,8 +42,8 @@ These folders hold the commands. The code they share is the Python package in `s
 split the same way (`common`, `corpus`, `training`, `evaluation`), plus `runtime.py`: the
 pure-Python inference module, which needs only NumPy.
 
-`tests/` follows the same split. `config/` holds the settings of all stages, and `docs/` has an
-[index by stage](docs/README.md).
+`tests/` follows the same split. `config/` holds the settings of all stages, and `docs/` starts with an
+[index](docs/README.md).
 
 Two rules keep the stages apart, checked by `tests/test_boundaries.py`:
 
@@ -58,7 +58,9 @@ Two rules keep the stages apart, checked by `tests/test_boundaries.py`:
 | A2 | hashed character n-gram embeddings, one hidden layer |
 | B2 | byte-level Transformer |
 
-Results and comparisons with other identifiers are in the [model documentation](docs/models/README.md).
+A2 is [published](https://huggingface.co/SylvainSouche/langid-32-a2) and has a
+[demo in the browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live). Results and comparisons with other
+identifiers are in the [model documentation](docs/models/README.md).
 
 ## Install and test
 
@@ -71,7 +73,7 @@ python -m pytest -q
 
 Code is under the [MIT licence](LICENSE). Each source keeps its own licence and attribution; see the
 [source register](docs/source-register.md), the
-[attribution register](docs/source-attribution-register.md) and the
+[attributions](https://huggingface.co/datasets/SylvainSouche/langid-32/blob/main/ATTRIBUTION.md) and the
 [terms of use](docs/terms-of-use.md). By choice, the project uses no data from the Mozilla Data
 Collective.
 

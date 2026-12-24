@@ -3,7 +3,7 @@
 A language is named when its score is at least CONFIDENCE (0.5) and at least LEAD (0.2) above
 every language left out: 52% Bokmål against 48% Nynorsk is a coin toss and names neither, while
 a mix in which both reach 0.9 names both. The two values were fixed in advance, for every model,
-language and outside tool (2026-12-16; docs/evaluation-policy.md, section 4). Measured figures, such
+language and outside tool (2026-12-16; docs/evaluation-policy.md, section 3). Measured figures, such
 as the false positive rate, therefore describe the model and never the choice of a cut-off.
 
 langid32.runtime holds its own copy, because that file must work alone; a test compares them.
