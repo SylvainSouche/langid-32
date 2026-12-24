@@ -141,30 +141,38 @@ Every tool ran on GitHub, on the same texts. All figures, with one page per tool
 
 **Large identifiers**, all read with the same rule:
 
-| Test | A2 | GlotLID v4 | OpenLID v3 | fastText lid.176 | polyglot-multilabel |
+| Test | A2, all 34 languages | GlotLID v4 | OpenLID v3 | fastText lid.176 | polyglot-multilabel |
 |---|---:|---:|---:|---:|---:|
-| Text in one language, exactly right† | **97.9** | 97.6 | 95.7 | 91.3 | 97.3 |
-| Mix of 2, exactly right† | 88.2 | 0 | 0 | 0 | **91.1** |
-| Mix of 5, exactly right† | 42.9 | 0 | 0 | 0 | **66.3** |
-| FLORES+, our languages, exactly right | 98.7 | 98.5 | 98.0 | 93.7 | **98.9** |
-| FLORES+, 189 other languages, none of ours named | 95.8 | **99.8** | 98.9 | 92.6 | 91.8 |
-| CommonLID, our languages, exactly right | 89.8 | 91.7 | 86.8 | 91.9 | **93.5** |
-| CommonLID, other languages, none of ours named | 90.6 | **96.1** | 94.2 | 87.6 | 85.2 |
-| Nordic DSL, exactly right | 91.2 | 93.2 | 91.4 | 81.3 | **94.4** |
+| Text in one language, exactly right† | 98.0 | 97.6 | 95.7 | 91.3 | 97.3 (98.1) |
+| Mix of 2, exactly right† | 88.2 | 0 | 0 | 0 | **91.1** (88.7) |
+| Mix of 5, exactly right† | 42.9 | 0 | 0 | 0 | **66.3** (43.6) |
+| FLORES+, our languages, exactly right | 98.7 | 98.5 | 98.0 | 93.7 | 98.8 (98.9) |
+| FLORES+, other languages, none of ours named | 95.3 | **99.8** | **98.9** | 92.6 | 91.8 (95.3) |
+| CommonLID, our languages, exactly right | 90.2 | **91.7** | 86.8 | **91.9** | **93.5** (90.3) |
+| CommonLID, other languages, none of ours named | 89.8 | **96.1** | **94.2** | 87.6 | 85.2 (89.9) |
+| Nordic DSL, exactly right | 91.6 | **93.2** | 91.4 | 81.2 | **94.4** (91.3) |
+
+**Figures in parentheses:** polyglot-multilabel does not support Nynorsk, so it is only scored on texts in the 33 other languages. The
+figure in parentheses is A2 restricted to those same 33 languages, on the same texts. The other tools support all 34, so they compare
+directly with the A2 column. **Bold**: the tool does better than A2 on the same texts.
 
 GlotLID, OpenLID and fastText are built to give one language, so they cannot name a mix. On its single best answer, GlotLID reaches
-98.4 on text in one language. polyglot-multilabel is a far larger Transformer, without Nynorsk: it is read on 33 languages. An added
+98.4 on text in one language. polyglot-multilabel is a far larger Transformer. An added
 `other` is not counted as an error, for any tool, on our own languages.
 
-**Small JavaScript tools**, each read on its single best answer. A cell gives the tool, then A2 on the same texts, those in the
-languages the tool knows:
+**Small JavaScript tools**, each read on its single best answer:
 
-| Text in one language | TinyLD | ELD large | ELD extra small | CLD3 |
-|---|---:|---:|---:|---:|
-| FLORES+ | 96.4 / **99.0** | **99.9** / 98.1 | **99.7** / 98.1 | 98.2 / 98.2 |
-| CommonLID | 90.5 / **91.5** | **96.2** / 91.6 | **94.7** / 91.6 | 90.8 / **91.5** |
-| Nordic DSL | 82.0 / **92.5** | **93.3** / 92.5 | 92.2 / **92.5** | 89.6 / **92.5** |
-| Project's test† | 94.3 / **98.8** | **99.0** / 98.2 | **98.4** / 98.2 | 95.9 / **98.2** |
+| Text in one language, right answer | A2, all 34 languages | TinyLD | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|
+| FLORES+ | 98.2 | 96.4 (99.0) | **99.9** (98.1) | **99.7** (98.1) | 98.2 (98.2) |
+| CommonLID, web pages | 91.5 | 90.5 (91.5) | **96.2** (91.6) | **94.7** (91.6) | 90.8 (91.5) |
+| Nordic DSL | 93.1 | 82.0 (92.5) | **93.3** (92.5) | 92.2 (92.5) | 89.6 (92.5) |
+| Project's test† | 98.3 | 94.3 (98.8) | **99.0** (98.2) | **98.4** (98.2) | 95.9 (98.2) |
+
+**Figures in parentheses:** each tool is only scored on texts in the languages it supports. The figure in parentheses is A2
+restricted to those same languages, on the same texts, so it is the one to compare with the tool. It changes from one tool to the next
+because their languages differ: TinyLD supports 29 of the 34 (not Catalan, Croatian, Maltese, Nynorsk or Slovenian), ELD 31 (not
+Irish, Maltese or Nynorsk) and CLD3 33 (not Nynorsk). **Bold**: the tool does better than A2 on the same texts.
 
 | | A2 | TinyLD | ELD large | ELD extra small | CLD3 |
 |---|---:|---:|---:|---:|---:|
@@ -180,10 +188,10 @@ languages, and it names the languages of a mix.
 
 | Goal against other tools | Result | Met |
 |---|---|---|
-| Text in one language within 0.5 points of the best tool | 98.2 against 99.0 for ELD large, on best answers | no |
-| Mixed text at least 20 points above the best tool | 2.9 points below polyglot-multilabel | no |
+| Text in one language within 0.5 points of the best tool | 98.2 against 99.0 for ELD large†, on best answers, in the 31 languages it supports | no |
+| Mixed text at least 20 points above the best tool | 2.4 points below polyglot-multilabel†, in the 33 languages it supports | no |
 | FLORES+: our languages detected, 99% on average | 99.5 | **yes** |
-| FLORES+: other languages refused, 90% on average | 95.8 | **yes** |
+| FLORES+: other languages refused, 90% on average | 95.3 | **yes** |
 | 10 MB in full precision, 3 MB compressed | 16.9 MB; 4.5 MB in 8 bits, 1.9 MB in 3 bits | in part |
 | No PyTorch, 1,000 texts per second on one core | NumPy only; 2,670 | **yes** |
 
