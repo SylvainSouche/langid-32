@@ -24,7 +24,7 @@ ext_Latn = 4000
 
 ## What follows this file
 
-- **Selection.** Every language first gets the 40,000 of the profile, drawn as before. The rest comes
+- **Selection.** Every language first gets the 40,000 of the profile, drawn as usual. The rest comes
   at random from the candidates left over and is used for training only: the test does not change. If
   too few candidates are left, all are taken and `selection-manifest.json` gives the missing number.
   Only the `release-40k` profile uses the file: `[near_languages]` in `config/langid32-40k.toml`.
@@ -33,9 +33,7 @@ ext_Latn = 4000
 - **Training.** `every_epoch` applies to every model, unless `other-always` is given for one training.
 - **Dataset card.** The sizes in the card come from the manifests of the run.
 
-Larger sizes make training longer. With those of 17 December 2026, one pass over the data reads about a
-third more sentences than in round 15, and other languages are about 29% of them instead of 20%
-(estimated from the sentences round 15 kept at each step).
+Larger sizes make training longer: each pass over the data reads more sentences.
 
 ## Change a size, a member or a group
 

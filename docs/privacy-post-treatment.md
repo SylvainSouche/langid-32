@@ -1,20 +1,27 @@
-# Privacy post-treatment of selected language Parquets
+# Privacy treatment
 
-The selection export now has a mandatory, row-level privacy post-treatment. It runs after two-pool selection and before the export archive is encrypted. The same script can be run against an already-created encrypted export using the dedicated post-treatment workflow.
+After selection and before anything is kept for publication, `corpus/post_treat_jql_corpus.py` removes every sentence
+that contains one of these:
 
-A complete Parquet row is removed when its sentence contains any of the following:
+- an `@` followed by a name of two characters or more (`@[A-Za-z0-9_-]{2,}`): email addresses and account names;
+- an email address with spaces around the `@`, or spelled out;
+- a self-introduction followed by a name, such as "My name is …";
+- four digits or more in a row;
+- a number that looks like a phone number: seven digits or more, with the usual prefixes and separators;
+- a postal code in a known format.
 
-- An at-sign token matching `@[A-Za-z0-9_-]{2,}` (emails and social handles).
-- Four or more consecutive digits.
-- A phone-like numeric sequence containing at least seven digits, including common international prefixes and separators.
-- A recognized postal-code format, including common UK, US, Canadian, Japanese-style and other numeric postal forms.
+The rule on four digits is broad on purpose: it also removes years and dates. It recognises patterns, not people, and
+does not prove that a text is anonymous.
 
-The four-consecutive-digit rule is intentionally broad: years, dates and other legitimate numeric references are removed too. This is the requested conservative policy, not semantic PII detection.
+**Whole sentences are removed.** None is edited or masked, and none is replaced: a language can end up with fewer
+sentences than were selected.
 
-The script preserves retained rows and their original `id` values; it never edits or redacts sentence text. The treatment manifest records input/output counts, rejection counts by reason, removed row IDs and output file hashes. It contains no sentence text. When `--suppressed-output-dir` is supplied, the script also writes one Parquet per language containing the complete excluded rows plus a `suppression_reasons` column, and a separate metadata manifest with hashes and counts.
+**What is recorded.** The manifest gives the number of sentences removed for each reason, their identifiers and the
+hashes of the files, without any text. The removed sentences are encrypted apart, with `EXPORT_LANGID32_LEY`, for the
+curator to review. They are never published.
 
-The treatment does not top up the corpus. Per-language outputs are therefore smaller than or equal to their pre-treatment Parquets. There is no padding, replacement sampling or silent restoration to 30,000 rows. If future release requirements demand a fixed count, the clean candidate pool must be filtered before selection and the selection rerun from that pool.
+**Other checks.** The same kinds of filters also apply when sentences are collected and gathered. Sentences can be
+excluded by hand in `config/privacy-manual-exclusions.json`, and publication stops if one of them is present. After each
+publication, the workflow *PII scan published language corpus* reads the published files again.
 
-Workflow: the [selection workflow](../.github/workflows/select-jql-language-corpus.yml) runs this script on every export before encryption, with `config/privacy-manual-exclusions.json`, and uploads the removed rows separately (encrypted) for curator review.
-
-Suppressed-row Parquets may contain personal or sensitive information. They are encrypted separately with `EXPORT_LANGID32_LEY` and uploaded only as the restricted Actions artifact `langid-32-suppressed-rows-encrypted` for manual review. They are never included in the Hugging Face publication allowlist. The retained corpus is separately encrypted and is the only content eligible for publication. Before uploading, the publish workflow re-checks each Parquet's hash against the treatment manifest and fails if any manually excluded row id is present. After every publication the `PII scan published language corpus` workflow scans the published files again.
+To have a text removed, see [notice and takedown](notice-and-takedown.md).

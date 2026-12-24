@@ -15,7 +15,7 @@ You can use it in three ways:
 
 From the published dataset to models. `langid32 train` does every step ([guide](../docs/routes.md)). One by one: `prepare_training_dataset.py`, the
 `langid32-train` command, `quantize_checkpoint.py`, then `export_model.py`. See the
-[training pipeline](../docs/training-pipeline.md). `federated/` is a separate Flower project.
+[training steps](../docs/training-pipeline.md). `federated/` is a separate Flower project.
 
 | Script | Purpose |
 |---|---|

@@ -18,7 +18,7 @@ Scores our checkpoints and external tools on the same tests, with the same rules
 [evaluation policy](../docs/evaluation-policy.md). `native/` holds C++ speed benchmarks and `js/`
 runs JavaScript tools.
 
-Every model is read by one fixed rule (policy, section 4): a language is named when its score is at least
+Every model is read by one fixed rule (policy, section 3): a language is named when its score is at least
 0.5 and at least 0.2 above every language left out. Nothing is tuned.
 
 ## Benchmark against other models
@@ -43,7 +43,7 @@ probabilities on their `best label` figures: the fixed rule puts them at a disad
 
 Whenever the workflow has something to compute, its `speed` job times every JavaScript tool, then our A2 in JavaScript and
 in Python, on the same 12,000 texts and the same machine. Its table is in the summary of the run, not on the results
-page; the reference figures are in [existing identifiers](../docs/models/landscape.md#small-javascript-tools-2026-12-23).
+page; the reference figures are in [existing identifiers](../docs/models/landscape.md#small-javascript-tools).
 
 ### A test that must not change
 
@@ -76,7 +76,6 @@ python evaluation/benchmark_report.py --measure
 ```
 
 Models are never downloaded outside GitHub: the code refuses (`src/langid32/common/downloads.py`).
-The figures of the fastText tools in `evaluation/results/` were measured on our machine and are kept as they are.
 
 Only missing or outdated results are computed. The tests read `runs/` and `eval-data/`; add
 `--data-root <folder>` when these are elsewhere. Only figures are stored, never text.

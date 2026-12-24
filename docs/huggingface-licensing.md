@@ -20,5 +20,4 @@ Each source keeps its own terms. The MIT licence of this repository covers the s
 The project uses no data from the Mozilla Data Collective, whose contractual practices we consider
 abusive. Common Voice text comes from the CC0 conversion hosted on Hugging Face.
 
-Details by source: [attribution register](source-attribution-register.md) and
-[source register](source-register.md).
+The sources in use, and those that were examined and left out, are in the [source register](source-register.md).

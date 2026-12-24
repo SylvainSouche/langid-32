@@ -49,7 +49,7 @@ Works cited by the model documents. Each entry says what this project takes from
 - **[CLD3]** Google. *Compact Language Detector v3*. Open-source library, 2016 (no paper).
   Embeddings of hashed character n-grams fed to a small feed-forward network; the model is
   compiled into the library. Measured through the `gcld3` binding, built on a
-  separate machine because it has no wheels for current Python (`src/langid32/cld3_remote.py`).
+  separate machine because it has no wheels for current Python (`src/langid32/common/cld3_remote.py`).
 
 ## Recent large-coverage identifiers (baselines)
 

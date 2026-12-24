@@ -1,37 +1,35 @@
-# langid-32 operational configuration
+# Configuration
 
-The only numeric policy source is [`config/langid32.toml`](../config/langid32.toml).
-Scripts load it through `langid32.common.settings`; workflows must not duplicate
-acquisition, corpus-size, source-balance, split, or JQL policy values.
+All settings are in `config/`. A number that decides something is written there once, and scripts and workflows read it
+through `langid32.common.settings`.
 
-## Override precedence
+| File | What it sets |
+|---|---|
+| `langid32-40k.toml`, `langid32.toml` | The profiles `release-40k` and `release`: collection, checks, scoring, selection, training, evaluation |
+| `langid32-debug.toml`, `langid32-test.toml` | The same, for small builds |
+| [`near-languages.toml`](near-languages.md) | Sizes of the languages that are easily confused |
+| `sources.toml` | Name, licence and notice of every [source](source-register.md) |
+| `out-of-scope.toml` | The languages of the label `other` |
+| [`text-lengths.toml`](text-lengths.md) | Lengths of the training texts |
+| `models.toml` | The [models](models/design.md) `langid32 train` can make |
+| `targets-per-language.json` | [Targets](models/objectives.md) of each language |
+| `word-lists/` | The [word list](../config/word-lists/README.md) for Croatian, Bosnian and Serbian |
+| `benchmark/` | Models and tests of the [benchmark](../evaluation/README.md) |
 
-1. Exact source/language override in `[source_language_overrides]`, e.g.
-   `"leipzig_news.hr" = 15000`.
-2. Source-specific default in `[acquisition.source_rules]`.
-3. Global first-pass acquisition target.
+## Collection
 
-Sizes of near languages, in and out of the 34: [`config/near-languages.toml`](near-languages.md).
+`[acquisition]` gives the number of sentences to take per source and language: 20,000 in `release`, 30,000 in
+`release-40k`. Where several settings apply, the most precise one wins:
+1. a source and a language, in `[source_language_overrides]`, for example `"leipzig_news.hr" = 15000`;
+2. a source, in `[acquisition.source_rules]`;
+3. the general target.
 
-Final target overrides use `[candidate.language_target_overrides]`; otherwise
-all languages inherit the exact final target.
-
-## Acquisition
-
-The first pass streams up to **20,000 eligible unique records per individual
-source and language**. Leipzig News and Wikipedia are separate sources. DGT,
-Common Voice, FineWeb2, Tatoeba CC0, Gaois and each waiting source follow the
-same default unless an explicit override is recorded. This is an acquisition
-target, not a family-wide cap and not the final candidate quota. Sources with
-fewer eligible records retain all available records and report the shortfall.
-
-DGT's per-TMX-document-language sampling ceiling is separately recorded in its
-source rule; it does not replace the per-language source target.
+`exclude = true` on a source leaves it out entirely.
 
 ### Page-level exclusions
 
 Web sources with page URLs (Leipzig News, FineWeb-2) can drop whole pages before the
-quota is filled (`src/langid32/page_filters.py`). Each run reports how many records each
+quota is filled (`src/langid32/corpus/page_filters.py`). Each run reports how many records each
 rule removed (`url_excluded_sentences` in the Leipzig manifest, a run note for FineWeb-2).
 
 ```toml
@@ -46,7 +44,7 @@ url_patterns = ['setimes\\.com/.*/xhtml/(?!hr/)']
 host_suffixes = [".rs"]                             # end of the host name only
 ```
 
-Current rules (decided 2026-12-06): reader comments, forums, blogs and user pages are
+Reader comments, forums, blogs and user pages are
 excluded from Leipzig News for every language. Because `hr` means standard Croatian, not the
 Bosnian/Croatian/Serbian continuum, Croatian also drops non-Croatian outlets (Dnevni avaz,
 SETimes editions other than Croatian) and FineWeb-2 pages on `.rs` domains.
@@ -58,17 +56,21 @@ GitHub Actions has no central log; each job's log, live on the run page, is wher
 job can be watched. Long downloads print one line every `progress_interval_seconds`
 (120) with bytes, size, recent rate and time left, and a `STALL` line as soon as no bytes
 arrive for `stall_warning_seconds` (60), repeated every interval while stalled, then the
-stall's length once data flows again (`src/langid32/progress.py`). Each download attempt,
+stall's length once data flows again (`src/langid32/common/progress.py`). Each download attempt,
 connection time, failure and retry is logged; the first stall of a download and its first
 failed attempt are also raised as warnings on the run summary. This covers direct
 downloads (CLARIN, IGC and the other archives), Hugging Face files fetched by the
 waiting-source stage, and the language-check models and pre-pass. Only names, sizes,
 rates and durations are printed, never sentence text.
 
+## Language checks
+
+Language identifiers only remove sentences. They never label one.
+
 ### Close-language agreement check
 
 The candidate stage drops a Bokmål or Nynorsk sentence when three detectors all name the
-other of the two (`src/langid32/language_check.py`): Bokmål text in a Nynorsk source, or
+other of the two (`src/langid32/corpus/language_check.py`): Bokmål text in a Nynorsk source, or
 the reverse. It runs after the privacy screen and before source quotas, so a dropped
 sentence does not use up its source's quota. The candidate build report counts each case
 as `language_check_<label>_as_<detected>`.
@@ -92,12 +94,14 @@ inputs that keeps only the hashes of sentences to drop; the models are unloaded 
 build, so they never share memory with the merge and deduplication. The detectors only decide which sentences to drop; no
 model output is published. The check is off in the debug and test profiles.
 
-On the release published 2026-12-07 the rule matched 461 nn sentences read as Bokmål
-(mostly Målfrid and Leipzig Wikipedia) and 304 nb sentences read as Nynorsk (mostly
-Leipzig News), out of about 25,000 each. A sample review found nearly all of them
-correctly flagged. The same rule applied to Danish and Swedish would mostly have removed
-correct sentences (Danish read as Bokmål, Swedish read as Danish or Bokmål), so those two
-languages are not checked.
+Danish and Swedish are not checked: there the rule
+would mostly remove correct sentences.
+
+### Mixed-language check
+
+A sentence of ten words or more is cut at its breaks and halfway. It is dropped when GlotLID v4 and OpenLID-v3 both read
+one of the parts as the same other language, each at 0.9 or more. Close pairs, Chinese and Japanese are left out
+(`[acquisition.segment_check]`).
 
 ### Whole-sentence check
 
@@ -122,66 +126,27 @@ It adds two models (about 1.3 GB) to the pre-pass: NLLB LID (Meta, CC BY-NC 4.0)
 It cannot find plain French filed under an out-of-scope regional language: detectors that know
 the regional language confirm the wrong label.
 
-Note that the key `exclude = true` on a source rule means something else: the whole
-source is excluded by source policy.
+## Scoring and selection
 
-## Candidate and final corpus
+- `[jql]`: the three scoring models, the share of candidates removed (`prune_bottom_quantile`, the lowest quarter) and
+  how the work is shared between machines. `apply_quality_floor` has no effect.
+- `[candidate.selection]`: the sizes of the two pools and the seed of the draw.
 
-- Candidate intake floor: **35,000 candidates per language**. Underfilled
-  languages trigger additional acquisition; do not lower the final selection
-  target.
-- After full-pool JQL scoring and global bottom-quartile pruning, a separate
-  approved selection action produces **30,000 sentences per language**:
-  15,000 in an equal source-family/variant pool, then 15,000 allocated
-  proportionally to the actual candidates remaining after the first pool.
-- The first pool is allocated equally across source families and equally across
-  categories/variants within each family. Capacity shortfalls are redistributed
-  equally. The second pool uses post-first-pool remaining counts and
-  largest-remainder rounding.
-- Both pools use uniform random sampling without replacement. JQL scores and
-  quality rankings do not influence selection. The configured seed makes the
-  result reproducible.
-- The profile-specific pool targets are centralized in TOML: test 10 + 10,
-  debug 1,000 + 1,000, release 15,000 + 15,000. The same selection script and
-  workflow are used for all profiles.
-- Legacy 30% preferred / 50% hard source-share balancing is disabled; it is
-  not an additional constraint on these two pools.
-- The selection action writes one Parquet file per language and an encrypted
-  corpus artifact. Only a metadata-only manifest is uploaded separately.
-  Manual privacy review remains mandatory before external publication.
+The rules are in [how the dataset is built](pipeline-contract.md#3-score).
 
-See the [two-pool JQL language selection contract](jql-language-selection.md)
-for allocation, failure and artifact details.
+## Text and privacy
 
-## JQL
+`[acquisition.text]` and `[candidate.text]`: 12 to 500 characters and at most 1,500 bytes. Email and web addresses, IP
+addresses, phone numbers and long numbers are dropped. A stricter rule for one source goes in that source's section.
+Selected sentences then go through the [privacy treatment](privacy-post-treatment.md).
 
-The three JQL-Edu heads are Gemma, Mistral and Llama. The configured diagnostic quantile is recorded but inactive; JQL cannot filter or rank production records. Normalize each judge's
-scores independently over the full assessment corpus using quantile mapping to
-a standard normal distribution. Consensus is:
+## Training
 
-`mean(z_gemma, z_mistral, z_llama) - 0.5 * population_std(z_gemma, z_mistral, z_llama)`.
+`[training]` holds the settings of each model; `config/models.toml` can replace them for one model.
+`[training.shared_labels]`, off by default, gives Croatian, Bosnian and Serbian sentences every language they fit: see
+[its page](shared-labels.md).
 
-JQL is **non-filtering QA/diagnostic annotation**. Every sentence is retained
-regardless of score. The historical 25th-percentile global quality floor is
-recorded as an inactive diagnostic reference (`apply_quality_floor = false`);
-it must not be used to select, exclude, rank, down-rank or replace production
-sentences.
+## Changing a setting
 
-## Text and privacy checks
-
-The shared global text bounds are 12–500 characters and 1,500 UTF-8 bytes.
-Email, URL and IPv4 matches are excluded. Phone-like and long numeric sequences
-are retained with flags rather than automatically removed. Source-specific
-parsers may have stricter structural/quality rules; such rules must be added to
-this TOML before being used in production.
-
-## Change control
-
-A numeric workflow-policy change requires editing this file and its tests.
-A code default or workflow argument must not silently override it. Generated
-manifests should record the effective configuration and its hash.
-
-## Sentences valid in several languages
-
-`[training.shared_labels]`, off by default, labels Croatian, Bosnian and Serbian training sentences with every language
-they fit. See [its page](shared-labels.md).
+Change the file, and the test that checks it. Neither a script nor a workflow may replace the value silently. Each build
+records the settings it was made with.

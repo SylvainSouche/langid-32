@@ -121,6 +121,3 @@ Under each machine's root:
 the others) and shows, per machine, whether its runner answers, the running task with its
 step and last log line, the queue and the last finished tasks. Tasks with epoch metrics
 join the table of training runs and the graphs, next to their reference run.
-
-Work started before the runner (runs/queue.json and its progress logs) is still shown
-until it ends; nothing new is added there.

@@ -22,9 +22,8 @@ computer ([guide](../docs/routes.md)). On GitHub Actions the workflows run in th
 4. `publish-jql-language-corpus-to-hf.yml`: upload to Hugging Face, only when asked: `langid32 dataset publish`.
 5. `pii-scan.yml`: scan of the published files.
 
-`out-of-scope-corpus.yml` builds the `other` set separately. The rules are in the
-[pipeline contract](../docs/pipeline-contract.md), whose script paths predate this layout:
-`scripts/` there means `corpus/` or `ci/`, and `stages/` means `corpus/stages/`.
+`out-of-scope-corpus.yml` builds the `other` set separately. The steps and their rules are in
+[how the dataset is built](../docs/pipeline-contract.md).
 
 | Script | Purpose |
 |---|---|
