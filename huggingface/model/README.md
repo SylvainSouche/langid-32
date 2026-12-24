@@ -16,6 +16,9 @@ tags:
 A small language identifier for 34 languages. It can name several languages in one text, answers `other` for languages
 outside the 34, and runs on NumPy alone.
 
+**[Try it in your browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live)**: the scores follow as you type, and the
+text stays on your computer. Sign in with Hugging Face first, because access to this model is on request (granted at once).
+
 It does not meet all the targets set for it. [What is met and what is not](#results) is listed below, with the likely
 reasons.
 
@@ -42,7 +45,9 @@ You can use it in three ways:
 | `runtime.py` | – | – | Loads any of the three. Needs Python and NumPy only |
 
 On 20,000 test texts, `runtime.py` gives the same answers as the PyTorch model for all three files. One core of an
-Apple M3 handles about 3,000 texts per second.
+Apple M3 handles about 3,000 texts per second. The demo's
+[JavaScript version](https://huggingface.co/spaces/SylvainSouche/langid-32-live/blob/main/model.js) reads the 8-bit file, gives the
+same answers and handles about 9,000 on one core of a GitHub machine.
 
 ## Use
 
@@ -176,9 +181,40 @@ Every tool is read with the same rule, on the same texts. The tools ran on GitHu
 - The texts come from the same sources this model was trained on in the first three rows, which favours it. FLORES+,
   CommonLID and Nordic DSL do not.
 
+#### Small JavaScript tools
+
+TinyLD 1.3.4, ELD 2.1.1 and CLD3 (WebAssembly build), scored on GitHub Actions. Here every tool is read on its single best
+answer, because the scores of TinyLD and ELD are not probabilities and the rule above would put them at a disadvantage.
+Each cell gives the tool, then this model (int8) on the same texts: those in the languages the tool knows. Percentages.
+
+| One-language text, right answer | TinyLD | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|
+| FLORES+ | 96.4 / **99.0** | **99.9** / 98.1 | **99.7** / 98.1 | 98.2 / 98.2 |
+| CommonLID | 90.5 / **91.5** | **96.2** / 91.6 | **94.7** / 91.6 | 90.8 / **91.5** |
+| Nordic DSL | 82.0 / **92.5** | **93.3** / 92.5 | 92.2 / **92.5** | 89.6 / **92.5** |
+| Project's test, earlier version | 94.3 / **98.8** | **99.0** / 98.2 | **98.4** / 98.2 | 95.9 / **98.2** |
+
+| | This model, int8 | TinyLD | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|
+| FLORES+, 189 other languages, none of ours named | **95.5** | 72.3 | 62.6 | 64.0 | 86.4 |
+| CommonLID, other languages, none of ours named | **89.7** | 67.0 | 58.0 | 61.8 | 80.8 |
+| Languages known, of the 34 | **34** | 29 | 31 | 31 | 33 |
+| Size | 4.5 MB | 0.6 MB | 4.5 MB | 1.0 MB | 1.1 MB |
+| Texts per second in JavaScript, one core | 9,360 | 6,739 | 17,278 | **18,712** | 12,477 |
+
+- **ELD is better at naming one known language, and about twice as fast.** If your texts are always in one of its 60
+  languages, it is the better choice. This model is better at saying that a language is not one of its own, and it names
+  the languages of a mixed text.
+- More than half of the gap to ELD large on FLORES+ is Croatian: ELD has no Bosnian, so it never hesitates between the two.
+  On web pages (CommonLID) the gap is spread over many languages.
+- Reasons and limits are in the project's
+  [comparison](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/landscape.md#small-javascript-tools-2026-12-23).
+
+#### Goals
+
 | Goal against other tools | Result | Met |
 |---|---|---|
-| One-language text within 0.5 points of the best tool | 97.9 against 97.6 | **yes** |
+| One-language text within 0.5 points of the best tool | With the common rule, 97.9 against 97.6 for GlotLID v4; on single best answers, 98.2 against 99.0 for ELD large | no |
 | Mixed text at least 20 points above the best tool | Far above the one-label tools, 2.9 points below polyglot-multilabel | no |
 | FLORES+: languages detected, 99% on average | 99.5 | **yes** |
 | FLORES+: other languages rejected, 90% on average | 95.8 | **yes** |
