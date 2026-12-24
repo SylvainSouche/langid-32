@@ -36,7 +36,7 @@ name is the date of that version.
 [objectives](models/objectives-2026-12.md) with how far each was allowed to move and the log of changes; the
 [evaluation policy](models/evaluation-policy-2026-12-22.md) with the tuned limits it replaced; [training](models/training-pipeline-2026-12-16.md);
 [text lengths](models/text-lengths-2026-12-16.md); [reproducibility](models/reproducibility-2026-12-16.md); the first
-[overview](models/overview-2026-12-07.md).
+[overview](models/overview-2026-12-07.md); the first [page of the published model](models/a2-model-page-2026-12-24.md).
 
 ## Not written up yet
 

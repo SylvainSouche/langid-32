@@ -13,14 +13,15 @@ tags:
 
 # langid-32 A2
 
-A small language identifier for 34 languages. It can name several languages in one text, answers `other` for languages
-outside the 34, and runs on NumPy alone.
+A small model that identifies 34 languages. It can name several languages in one text, answers `other` for a language
+outside the 34, and needs only Python and NumPy.
 
-**[Try it in your browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live)**: the scores follow as you type, and the
-text stays on your computer. Sign in with Hugging Face first, because access to this model is on request (granted at once).
+- **Dataset:** [langid-32](https://huggingface.co/datasets/SylvainSouche/langid-32), where the texts, their sources and their labels are described.
+- **Demo:** [try it in your browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live). Your text stays on your
+  computer. Sign in to Hugging Face first: access is on request, and granted at once.
+- **Code:** [GitHub project](https://github.com/SylvainSouche/langid-32).
 
-It does not meet all the targets set for it. [What is met and what is not](#results) is listed below, with the likely
-reasons.
+## Objective
 
 <!-- objective: copy of docs/objective.md -->
 **Objective.** Produce language identification models with a reproducible, automatic process. The
@@ -35,21 +36,167 @@ You can use it in three ways:
 - **the models**, to identify languages.
 <!-- /objective -->
 
-## Files
+**For the models, the aim is to do better with less.** Large identifiers cover 100 to 2,000 languages. This one covers the 24
+official EU languages, plus Arabic, Catalan, Icelandic, Japanese, Korean, Russian, Turkish, Chinese, and Norwegian Bokmål
+and Nynorsk as two languages. On these it should:
 
-| File | Weights | Size | When to use it |
-|---|---|---:|---|
-| `a2-int8.safetensors` | 8-bit | 4.5 MB | **Default.** Same results as full precision, within 0.3 points on every target |
-| `a2-3bit.safetensors` | 3-bit embeddings, 8-bit layers | 1.9 MB | When size matters most. Loses most on short text and on shared Croatian, Bosnian and Serbian sentences |
-| `a2-fp32.safetensors` | 32-bit | 16.9 MB | Reference |
-| `runtime.py` | – | – | Loads any of the three. Needs Python and NumPy only |
+1. be as accurate as the best general tool on text in one language;
+2. name every language of a mixed text;
+3. tell close languages apart, or say when a sentence fits several;
+4. answer `other` rather than force one of the 34;
+5. take a few megabytes, without a deep learning framework.
 
-On 20,000 test texts, `runtime.py` gives the same answers as the PyTorch model for all three files. One core of an
-Apple M3 handles about 3,000 texts per second. The demo's
-[JavaScript version](https://huggingface.co/spaces/SylvainSouche/langid-32-live/blob/main/model.js) reads the 8-bit file, gives the
-same answers and handles about 9,000 on one core of a GitHub machine.
+The [targets](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/objectives.md) were set in advance and are not changed to suit a result.
 
-## Use
+## The model
+
+| | |
+|---|---|
+| Reads | Groups of 2 to 5 characters, hashed into 131,072 slots |
+| Network | Average of 32-number embeddings, then one hidden layer of 512 |
+| Scores | 44: the 34 languages, 8 close languages outside them, and 2 groups (Bokmål and Nynorsk; Croatian, Bosnian and Serbian) |
+| Parameters | 4,233,772 |
+| Trained on | About 2 million texts, and mixes of 2 to 5 languages made from them |
+
+The training texts are the [langid-32 dataset](https://huggingface.co/datasets/SylvainSouche/langid-32), plus two sets that are not part of it:
+[SLIDE](https://github.com/ltgoslo/slide) (127,680 Danish, Norwegian and Swedish sentences; Universal Dependencies, CC BY-SA 4.0, and
+Tatoeba, CC BY 2.0 FR), and 12,000 unpublished sentences found in several of Croatia, Bosnia and Herzegovina, and Serbia.
+
+### A1, A2 and B2
+
+The project makes three models from the same kind of data. A2 is the middle one, and the only one published.
+
+| | A1 | **A2** | B2 |
+|---|---:|---:|---:|
+| How it works | Counts groups of characters | Embeds groups of characters | Small Transformer, reads bytes in order |
+| Size, 8 bits | 2.4 MB | **4.5 MB** | 3.3 MB |
+| Texts per second, one thread | 3,089 | **2,670** | 166 |
+| Text in one language, exactly right | 94.4 | **98.1** | 98.6 |
+| Mix of 2 languages, exactly right | 80.0 | **84.4** | 94.8 |
+| First 20 characters, exactly right | 65.7 | **83.2** | 82.5 |
+| Targets met, of 124 | 72 | **103** | 115 |
+
+A2 comes close to B2 on text in one language and is about 16 times faster. B2 is much better on mixed text, because it sees the order
+of the text. More in the [comparison of the three](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/results.md).
+
+## Results against the objectives
+
+**The model does not meet every target.** Measured on 193,262 texts kept out of training, with the 8-bit file. Percentages.
+
+| Target | Goal | Result | Met |
+|---|---:|---:|---|
+| Each language detected, 50 characters or more | 99\* | 34 of 34 languages | **yes** |
+| Each language detected, under 50 characters | 95\* | 30 of 34 languages | no |
+| Text in one language, exactly right | 98\* | 98.1 | **yes** |
+| False positives, each language and `other` | 0.1\* | 24 of 35 | no |
+| Mix of 2: languages found | 95 | 93.3 | no |
+| Mix of 2: exactly right | 85 | 84.4 | no |
+| Mix of 3: languages found | 90 | 91.3 | **yes** |
+| Mix of 4: languages found | 90 | 88.4 | no |
+| Mix of 5: languages found | 90 | 85.3 | no |
+| Close pairs told apart, such as Czech and Slovak | 98\* | 10 of 11 pairs | no |
+| `other` answered, languages seen in training | 95 | 96.9 | **yes** |
+| `other` answered, languages never seen | 80 | 90.3 | **yes** |
+| Names added to a sentence, still exactly right | 95 | 96.7 | **yes** |
+| Text made of names only, nothing named | 95 | 4.1 | no |
+
+\* Never stricter than the best of eight existing tools on that language.
+
+Full precision gives the same verdicts. The 3-bit file also misses the first target, by one language, and a second close pair.
+
+**A sentence can have two right answers.** Many Croatian sentences are also correct Bosnian or Serbian, which are `other`.
+Naming both then counts as right ([how these sentences are recognised](https://huggingface.co/datasets/SylvainSouche/langid-32#sentences-valid-in-several-languages)).
+This rule was added after a first reading of the results. Without it, text in one language is at 97.1, below its target; no other verdict changes.
+
+**Croatian, Bosnian and Serbian** have their own test, of 16,906 sentences:
+
+| Target | Goal | Result | Met |
+|---|---:|---:|---|
+| Shared sentences: every language they fit is named | ≥ 80 | 80.7 | **yes** (3-bit: 76.8, no) |
+| Own language named, worst case | ≥ 95 | 92.8 | no |
+| Ruled-out language named, Serbian side, worst case | ≤ 5 | 32.3 | no |
+| Ruled-out language named, Croatian and Bosnian, worst case | ≤ 10 | 27.3 | no |
+
+A plain [word list](https://github.com/SylvainSouche/langid-32/tree/main/config/word-lists) does better on this test. Use it if you only need to separate these three languages.
+
+### Why some targets are missed
+
+What was measured, then what we think explains it.
+
+| Weakness | Measured | Likely reason |
+|---|---|---|
+| Croatian, Bosnian, Serbian | 77% of false Croatian answers are on Bosnian or Serbian sentences that a word rules out | The model averages the whole text, so one telling word weighs little |
+| Mixed text | A language is found 89% of the time when it fills under 30% of the text, 98% above half | The same averaging weakens the shorter part |
+| `other` inside a mix | Found 11% of the time in mixes of 2 | `other` mostly means "no language scores high", so a clear language hides it |
+| Text made of names only | 68% are answered `other` | With no high score, `other` is the default answer |
+| Chinese false positives | 66% are Lao, a language kept out of training | The model never saw this script |
+| Chinese in traditional characters | Best answer right for 88.5% on FLORES+, against 97.2% in simplified | Often taken for Cantonese |
+| Short text | English, Finnish, Spanish and Chinese are under their target | Less evidence, much of it shared with close languages |
+
+## Benchmark
+
+Every tool ran on GitHub, on the same texts. All figures, with one page per tool, are on the
+[results page](https://github.com/SylvainSouche/langid-32/tree/benchmark-results), and what they show is discussed in
+[existing identifiers](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/landscape.md). Percentages, 8-bit file.
+
+**Large identifiers**, all read with the same rule:
+
+| Test | A2 | GlotLID v4 | OpenLID v3 | fastText lid.176 | polyglot-multilabel |
+|---|---:|---:|---:|---:|---:|
+| Text in one language, exactly right† | **97.9** | 97.6 | 95.7 | 91.3 | 97.3 |
+| Mix of 2, exactly right† | 88.2 | 0 | 0 | 0 | **91.1** |
+| Mix of 5, exactly right† | 42.9 | 0 | 0 | 0 | **66.3** |
+| FLORES+, our languages, exactly right | 98.7 | 98.5 | 98.0 | 93.7 | **98.9** |
+| FLORES+, 189 other languages, none of ours named | 95.8 | **99.8** | 98.9 | 92.6 | 91.8 |
+| CommonLID, our languages, exactly right | 89.8 | 91.7 | 86.8 | 91.9 | **93.5** |
+| CommonLID, other languages, none of ours named | 90.6 | **96.1** | 94.2 | 87.6 | 85.2 |
+| Nordic DSL, exactly right | 91.2 | 93.2 | 91.4 | 81.3 | **94.4** |
+
+GlotLID, OpenLID and fastText are built to give one language, so they cannot name a mix. On its single best answer, GlotLID reaches
+98.4 on text in one language. polyglot-multilabel is a far larger Transformer, without Nynorsk: it is read on 33 languages. An added
+`other` is not counted as an error, for any tool, on our own languages.
+
+**Small JavaScript tools**, each read on its single best answer. A cell gives the tool, then A2 on the same texts, those in the
+languages the tool knows:
+
+| Text in one language | TinyLD | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|
+| FLORES+ | 96.4 / **99.0** | **99.9** / 98.1 | **99.7** / 98.1 | 98.2 / 98.2 |
+| CommonLID | 90.5 / **91.5** | **96.2** / 91.6 | **94.7** / 91.6 | 90.8 / **91.5** |
+| Nordic DSL | 82.0 / **92.5** | **93.3** / 92.5 | 92.2 / **92.5** | 89.6 / **92.5** |
+| Project's test† | 94.3 / **98.8** | **99.0** / 98.2 | **98.4** / 98.2 | 95.9 / **98.2** |
+
+| | A2 | TinyLD | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|
+| FLORES+, 189 other languages, none of ours named | **95.5** | 72.3 | 62.6 | 64.0 | 86.4 |
+| Languages known, of the 34 | **34** | 29 | 31 | 31 | 33 |
+| Size | 4.5 MB | 0.6 MB | 4.5 MB | 1.0 MB | 1.1 MB |
+| Texts per second in JavaScript, one core | 9,360 | 6,739 | 17,278 | **18,712** | 12,477 |
+
+† An earlier version of the project's test. It comes from the same sources as the training texts, which favours A2.
+
+**In short:** for text always in one language that ELD knows, ELD is better and faster. A2 is better than the small tools at refusing other
+languages, and it names the languages of a mix.
+
+| Goal against other tools | Result | Met |
+|---|---|---|
+| Text in one language within 0.5 points of the best tool | 98.2 against 99.0 for ELD large, on best answers | no |
+| Mixed text at least 20 points above the best tool | 2.9 points below polyglot-multilabel | no |
+| FLORES+: our languages detected, 99% on average | 99.5 | **yes** |
+| FLORES+: other languages refused, 90% on average | 95.8 | **yes** |
+| 10 MB in full precision, 3 MB compressed | 16.9 MB; 4.5 MB in 8 bits, 1.9 MB in 3 bits | in part |
+| No PyTorch, 1,000 texts per second on one core | NumPy only; 2,670 | **yes** |
+
+## How to use it
+
+| File | Size | When to use it |
+|---|---:|---|
+| `a2-int8.safetensors` | 4.5 MB | **Default.** Within 0.3 points of full precision on every target |
+| `a2-3bit.safetensors` | 1.9 MB | When size matters most |
+| `a2-fp32.safetensors` | 16.9 MB | Full precision, for reference |
+| `runtime.py` | – | Reads any of the three |
+
+Request access on this page, download `runtime.py` and one model file, then:
 
 ```python
 from runtime import load
@@ -60,21 +207,19 @@ model.detect(["Bonjour, je voudrais réserver une table pour deux personnes.",
 # [{'fr': 1.0}, {'en': 1.0, 'de': 1.0}]      (scores rounded)
 ```
 
-Scores are independent: they do not add up to 1. A language is named when its score is at least 0.5 and at least 0.2
-above every language left out. This rule is the same for every language and was not tuned.
+Each language has its own score, so scores do not add up to 1. A language is named when its score is at least 0.5, and at least 0.2
+above every language left out.
 
-| Answer of `detect` | Meaning |
+| Answer | Meaning |
 |---|---|
 | `fr` | French |
 | `en`, `de` | Both languages are in the text |
-| `other` | A language outside the 34, or a text with too little evidence, such as a list of names |
-| `hr`, `other` | Usually one sentence that is correct in Croatian and also in Bosnian or Serbian |
+| `other` | A language outside the 34, or too little evidence, such as a list of names |
+| `hr`, `other` | Usually one sentence, correct in Croatian and also in Bosnian or Serbian. Do not discard it as "not Croatian" |
 | `nb\|nn` or `hr\|bos_Latn\|srp_Latn` | One of these close languages, without saying which |
 
-### Croatian, Bosnian and Serbian
-
-Many sentences are correct in two or three of these languages. `detect_close` names each language a text fits,
-including eight close languages outside the 34:
+`detect_close` also names eight close languages outside the 34: Bosnian, Serbian in Latin script, Galician, Asturian, Aragonese,
+Occitan, Faroese and Cantonese. It names every score of 0.5 or more.
 
 ```python
 model.detect_close(["Sutra ćemo ići na more.",
@@ -83,228 +228,17 @@ model.detect_close(["Sutra ćemo ići na more.",
 # [{'hr': 1.0, 'bos_Latn': 1.0, 'srp_Latn': 1.0}, {'hr': 1.0}, {'srp_Latn': 1.0}]
 ```
 
-The eight are Bosnian, Serbian in Latin script, Galician, Asturian, Aragonese, Occitan, Faroese and Cantonese.
-`detect_close` reads each score at 0.5, without the 0.2 lead.
+**Before relying on it:**
 
-## Objectives
-
-**Better with less.** Large identifiers cover 100 to 2,000 languages. This model covers 34: the 24 official EU languages,
-plus Arabic, Catalan, Icelandic, Japanese, Korean, Russian, Turkish, Chinese, and Norwegian Bokmål and Nynorsk as two
-languages. On these it aims to be:
-
-1. as accurate as the best general tool on one-language text;
-2. able to name every language of a mixed text;
-3. able to tell close languages apart, or to say when a sentence fits several;
-4. able to answer `other` instead of forcing one of the 34;
-5. a few megabytes, without a deep learning framework.
-
-The targets were set in advance and are not changed to suit a result. For detection, false positives, one-language text
-and close pairs, a target is never stricter than the best of eight existing tools achieved on that language; these are
-marked \*. The definitions are in the
-[objectives](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/objectives.md).
-
-## Results
-
-### Targets on the project's test
-
-193,262 texts kept out of training: one-language sentences, joined sentences in 2 to 5 languages, other languages, and
-name-only text. Percentages. "Met" is judged on the 8-bit file; full precision gives the same verdicts.
-
-| Target | What it measures | Goal | FP32 | int8 | 3-bit | Met |
-|---|---|---:|---:|---:|---:|---|
-| Detection, 50 characters or more | Every language found in its own sentences | 99\* | all 34 | all 34 | 33 of 34 | **yes** |
-| Detection, under 50 characters | Same, on short text | 95\* | 30 of 34 | 30 of 34 | 30 of 34 | no |
-| One-language text | Exactly the right language, nothing wrong added | 98\* | 98.2 | 98.1 | 98.0 | **yes** |
-| False positives | Each language named where it is absent, at most | 0.1\* | 24 of 34 | 24 of 34 | 24 of 34 | no |
-| Mix of 2: languages found | Share of the languages present that are named | 95 | 93.4 | 93.3 | 93.1 | no |
-| Mix of 2: exact | All the languages present, nothing else | 85 | 84.4 | 84.4 | 83.7 | no |
-| Mix of 3: languages found | | 90 | 91.4 | 91.3 | 91.2 | **yes** |
-| Mix of 4: languages found | | 90 | 88.4 | 88.4 | 88.0 | no |
-| Mix of 5: languages found | | 90 | 85.3 | 85.3 | 84.9 | no |
-| Close pairs | 11 pairs, such as Czech and Slovak, told apart | 98\* | 10 of 11 | 10 of 11 | 9 of 11 | no |
-| Other languages, seen in training | Answered `other` | 95 | 96.9 | 96.9 | 96.9 | **yes** |
-| Other languages, never seen | Answered `other` | 80 | 90.2 | 90.3 | 89.9 | **yes** |
-| Names inserted in a sentence | Still exactly the right language | 95 | 96.7 | 96.7 | 96.4 | **yes** |
-| Name-only text | Nothing named | 95 | 4.3 | 4.1 | 5.1 | no |
-
-**Sentences with two right answers.** "Dobar dan" is Croatian, one of the 34 languages, and also Bosnian and Serbian, which
-are `other`. When a [word list](https://github.com/SylvainSouche/langid-32/tree/main/config/word-lists) finds that a sentence
-fits both sides, answering `hr` and `other` together is right. This concerns 6,497 of the 193,262 texts, among them 1,100 of
-the 2,304 Croatian sentences. The list decides from the text alone, and the language the sentence is filed under must still
-be named. This rule was added after a first reading of the results. Accepting only the filed language gives 97.1, 97.1 and
-97.0 on one-language text, below the target; no other verdict in the table depends on the rule. The model also learned from
-labels made with this list.
-
-The languages behind the missed targets, for the 8-bit file:
-- **Short text:** English 94.7, Finnish 93.9, Spanish 89.8, Chinese 94.6.
-- **False positives:** Croatian 0.49%, Chinese 0.49%, and between 0.12% and 0.21% for Bokmål, Nynorsk, English, Danish,
-  Spanish, Czech, Slovak and Slovenian. `other` is also over, at 1.13%; half of that is name-only text.
-- **Close pairs:** Chinese and Japanese, 97.0.
-
-### Croatian, Bosnian and Serbian
-
-16,906 sentences of known language, from the news, FLORES+ and sentences found in several countries. Percentages.
-
-| Target | Goal | FP32 | int8 | 3-bit | Met |
-|---|---:|---:|---:|---:|---|
-| Shared sentences: every language they fit is named | ≥ 80 | 80.7 | 80.7 | 76.8 | **yes** (not in 3-bit) |
-| Own language named, worst case | ≥ 95 | 92.7 | 92.8 | 91.0 | no |
-| Ruled-out language named, Serbian side, worst case | ≤ 5 | 32.3 | 32.3 | 31.9 | no |
-| Ruled-out language named, Croatian and Bosnian, worst case | ≤ 10 | 27.9 | 27.3 | 29.2 | no |
-
-A plain word list does better on this test: 97.2 on shared sentences, and a ruled-out language named in 6.6% of cases
-overall, against 20.3% for the 8-bit model. If you only need to separate these three languages, use the
-[list](https://github.com/SylvainSouche/langid-32/tree/main/config/word-lists).
-
-### Compared with other tools
-
-Every tool is read with the same rule, on the same texts. The tools ran on GitHub Actions. Percentages.
-
-| Test | This model, int8 | GlotLID v4 | OpenLID v3 | fastText lid.176 | polyglot-multilabel |
-|---|---:|---:|---:|---:|---:|
-| One-language text, exact | **97.9** | 97.6 | 95.7 | 91.3 | 97.3 |
-| Mix of 2, exact | 88.2 | 0 | 0 | 0 | **91.1** |
-| Mix of 5, exact | 42.9 | 0 | 0 | 0 | **66.3** |
-| FLORES+, our languages, exact | 98.7 | 98.5 | 98.0 | 93.7 | **98.9** |
-| FLORES+, 189 other languages, none of ours named | 95.8 | **99.8** | 98.9 | 92.6 | 91.8 |
-| CommonLID, our languages, exact | 89.8 | 91.7 | 86.8 | 91.9 | **93.5** |
-| CommonLID, other languages, none of ours named | 90.6 | **96.1** | 94.2 | 87.6 | 85.2 |
-| Nordic DSL, exact | 91.2 | 93.2 | 91.4 | 81.3 | **94.4** |
-
-- An added `other` is not counted as an error for any tool in the rows on our own languages.
-- The first three rows use an earlier version of the project's test, the one every tool was scored on. The scores differ
-  from the table of targets for that reason.
-- GlotLID, OpenLID and fastText are built to give one label, so they cannot name a mix. Taking their best label without
-  the rule helps them on one-language text: GlotLID then reaches 98.4, against 98.3 for this model in full precision.
-- polyglot-multilabel is an XLM-RoBERTa-base transformer, far larger than this model. It has no Nynorsk, so it is scored
-  on 33 languages, on slightly fewer texts.
-- The texts come from the same sources this model was trained on in the first three rows, which favours it. FLORES+,
-  CommonLID and Nordic DSL do not.
-
-#### Small JavaScript tools
-
-TinyLD 1.3.4, ELD 2.1.1 and CLD3 (WebAssembly build), scored on GitHub Actions. Here every tool is read on its single best
-answer, because the scores of TinyLD and ELD are not probabilities and the rule above would put them at a disadvantage.
-Each cell gives the tool, then this model (int8) on the same texts: those in the languages the tool knows. Percentages.
-
-| One-language text, right answer | TinyLD | ELD large | ELD extra small | CLD3 |
-|---|---:|---:|---:|---:|
-| FLORES+ | 96.4 / **99.0** | **99.9** / 98.1 | **99.7** / 98.1 | 98.2 / 98.2 |
-| CommonLID | 90.5 / **91.5** | **96.2** / 91.6 | **94.7** / 91.6 | 90.8 / **91.5** |
-| Nordic DSL | 82.0 / **92.5** | **93.3** / 92.5 | 92.2 / **92.5** | 89.6 / **92.5** |
-| Project's test, earlier version | 94.3 / **98.8** | **99.0** / 98.2 | **98.4** / 98.2 | 95.9 / **98.2** |
-
-| | This model, int8 | TinyLD | ELD large | ELD extra small | CLD3 |
-|---|---:|---:|---:|---:|---:|
-| FLORES+, 189 other languages, none of ours named | **95.5** | 72.3 | 62.6 | 64.0 | 86.4 |
-| CommonLID, other languages, none of ours named | **89.7** | 67.0 | 58.0 | 61.8 | 80.8 |
-| Languages known, of the 34 | **34** | 29 | 31 | 31 | 33 |
-| Size | 4.5 MB | 0.6 MB | 4.5 MB | 1.0 MB | 1.1 MB |
-| Texts per second in JavaScript, one core | 9,360 | 6,739 | 17,278 | **18,712** | 12,477 |
-
-- **ELD is better at naming one known language, and about twice as fast.** If your texts are always in one of its 60
-  languages, it is the better choice. This model is better at saying that a language is not one of its own, and it names
-  the languages of a mixed text.
-- More than half of the gap to ELD large on FLORES+ is Croatian: ELD has no Bosnian, so it never hesitates between the two.
-  On web pages (CommonLID) the gap is spread over many languages.
-- Reasons and limits are in the project's
-  [comparison](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/landscape.md#small-javascript-tools-2026-12-23).
-
-#### Goals
-
-| Goal against other tools | Result | Met |
-|---|---|---|
-| One-language text within 0.5 points of the best tool | With the common rule, 97.9 against 97.6 for GlotLID v4; on single best answers, 98.2 against 99.0 for ELD large | no |
-| Mixed text at least 20 points above the best tool | Far above the one-label tools, 2.9 points below polyglot-multilabel | no |
-| FLORES+: languages detected, 99% on average | 99.5 | **yes** |
-| FLORES+: other languages rejected, 90% on average | 95.8 | **yes** |
-| 10 MB or less in full precision, 3 MB or less quantised | 16.9 MB; 1.9 MB in 3-bit, 4.5 MB in 8-bit | in part |
-| No PyTorch, 1,000 texts per second on one core | NumPy only, about 3,000 | **yes** |
-
-## Why some targets are missed
-
-Each point says what was measured, then what we think it means.
-
-**Croatian false positives.**
-- *Measured.* 77% of the false Croatian answers are on Bosnian or Serbian sentences whose words rule Croatian out: the model
-  names Croatian in 12% of these. In the other direction, it adds `other` to 18% of the sentences that are Croatian only.
-  Croatian sentences are exactly right 87% of the time, against 98.5% for the other 33 languages together.
-- *Hypothesis.* Same cause as the next point: the telling word is seen, but does not weigh enough.
-
-**Telling Croatian, Bosnian and Serbian apart.**
-- *Measured.* The model names a ruled-out language about three times as often as the word list.
-- *Hypothesis.* Often a single word decides. The model averages all the character sequences of a text, so one telling word
-  is diluted by everything the three languages share. More than half of the Croatian, Bosnian and Serbian training
-  sentences carry several labels, which may also push the model to add a language when in doubt.
-
-**Mixed text.**
-- *Measured.* In mixes of 2, the 34 languages are found 95.8% of the time, but `other` only 11%. The less room a language
-  takes, the more it is missed: 89% found when it fills less than 30% of the text, 98% when it fills more than half.
-- *Hypothesis.* Both come from the design. `other` is mostly computed as "no language scores high", so a clear French
-  sentence hides an unknown language next to it. And averaging weakens the shorter part.
-
-**Name-only text.**
-- *Measured.* `detect` answers `other` for 68% of name-only texts.
-- *Hypothesis.* Same cause: with no high score, `other` is the default answer, so "nothing" is almost out of reach.
-  `detect_close` does not have this default and returns nothing for 71% of these texts.
-
-**Chinese false positives.**
-- *Measured.* 66% are Lao, a language kept out of training on purpose. Wu and Cantonese account for another 19%.
-- *Hypothesis.* The model has never seen the Lao script, and has nothing better to compare it with.
-
-**The other false positives, and short text.**
-- *Measured.* For Bokmål, Nynorsk and Danish, 70% of the false answers are on mixed texts.
-- *Hypothesis.* Joining short sentences from different languages creates character sequences that resemble a third
-  language. Short sentences simply hold less evidence, and close languages share much of it.
-
-**Size in full precision.** The 131,072 embeddings take nearly all of the 16.9 MB. They compress well: 3 bits each cost
-0.1 points on one-language text.
-
-## Limits
-
-- **Read `hr` with `other` as one answer.** Do not discard Croatian text because `other` is also present.
-- **Do not use the model to decide a person's nationality or origin.** Language does not show it, least of all between
-  Croatian, Bosnian and Serbian.
-- **Informal text is harder.** On tweets by 245 people, 57% of pieces by Croatian authors are named Croatian, and about
-  15 to 19% of pieces get no answer. Taking the most frequent answer per person is right for 210 of 233.
-- **Scripts never seen in training can be misread** as one of the 34 languages.
-- **Very short text is unreliable:** on the first 20 characters of a sentence, 83.2% are exactly right; on the first 50,
-  94.7%.
-- **Arabic is one language here.** Spoken varieties of Arabic are named `ar`.
-
-## The model
-
-| | |
-|---|---|
-| Input | Sequences of 2 to 5 characters, hashed (BLAKE2b) into 131,072 slots |
-| Network | Average of 32-number embeddings, one hidden layer of 512, 44 outputs |
-| Outputs | 34 languages, 8 close languages, and 2 groups (Bokmål and Nynorsk; Croatian, Bosnian and Serbian) |
-| Parameters | 4,233,772 |
-
-## Training data
-
-About 2 million texts, and joined sentences in 2 to 5 languages made afresh at each pass.
-
-- **The [langid-32 dataset](https://huggingface.co/datasets/SylvainSouche/langid-32)**, for the 34 languages and for
-  `other`. Its sources and their licences are listed there.
-- **[SLIDE](https://github.com/ltgoslo/slide)**, 127,680 sentences labelled with every one of Danish, Bokmål, Nynorsk and
-  Swedish they fit (Universal Dependencies, CC BY-SA 4.0; Tatoeba, CC BY 2.0 FR).
-- **12,000 sentences found in several of Croatia, Bosnia and Herzegovina, and Serbia**, labelled with each language they
-  fit. They are not published.
-- **A [word list](https://github.com/SylvainSouche/langid-32/tree/main/config/word-lists)** of 25,962 forms, used to give
-  Croatian, Bosnian and Serbian training sentences every language they fit. See
-  [shared labels](https://github.com/SylvainSouche/langid-32/blob/main/docs/shared-labels.md).
-
-The project's pipeline can train a model of this kind with the option `[training.shared_labels]`. It will not give exactly
-this one: SLIDE and the 12,000 sentences are added separately.
-
-FLORES+, CommonLID, Nordic DSL and the tweets were used for testing only.
+- **Never use it to decide a person's nationality or origin.** Language does not show it.
+- Very short text is unreliable: 83.2% exactly right on the first 20 characters of a sentence, 94.7% on the first 50.
+- Informal text is harder. On tweets, 57% of pieces by Croatian authors are named Croatian.
+- A script never seen in training can be taken for one of the 34 languages.
+- Spoken varieties of Arabic are all named `ar`.
 
 ## Licence and citation
 
 The model and the code are under the MIT licence. The training texts keep their own licences: see the
-[attributions](https://huggingface.co/datasets/SylvainSouche/langid-32/blob/main/ATTRIBUTION.md).
-
-To cite it, use the project's
-[CITATION.cff](https://huggingface.co/datasets/SylvainSouche/langid-32/blob/main/CITATION.cff). To have a text removed,
-see [notice and takedown](https://github.com/SylvainSouche/langid-32/blob/main/docs/notice-and-takedown.md).
+[attributions](https://huggingface.co/datasets/SylvainSouche/langid-32/blob/main/ATTRIBUTION.md). To cite the project, use its
+[CITATION.cff](https://huggingface.co/datasets/SylvainSouche/langid-32/blob/main/CITATION.cff). To have a text removed, see
+[notice and takedown](https://github.com/SylvainSouche/langid-32/blob/main/docs/notice-and-takedown.md).
