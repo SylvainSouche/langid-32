@@ -50,21 +50,25 @@ Every tool is read with the [same rule](../evaluation-policy.md#3-decision-rule)
 Percentages. All the figures, with one page per tool, are on the
 [results page](https://github.com/SylvainSouche/langid-32/tree/benchmark-results), made automatically.
 
-| Test | A2, 8-bit | GlotLID v4 | OpenLID v3 | fastText lid.176 | polyglot-multilabel |
+| Test | A2, all 34 languages | GlotLID v4 | OpenLID v3 | fastText lid.176 | polyglot-multilabel |
 |---|---:|---:|---:|---:|---:|
-| Text in one language, exactly right | **97.9** | 97.6 | 95.7 | 91.3 | 97.3 |
-| Mix of 2, exactly right | 88.2 | 0 | 0 | 0 | **91.1** |
-| Mix of 5, exactly right | 42.9 | 0 | 0 | 0 | **66.3** |
-| FLORES+, our languages, exactly right | 98.7 | 98.5 | 98.0 | 93.7 | **98.9** |
-| FLORES+, 189 other languages, none of ours named | 95.8 | **99.8** | 98.9 | 92.6 | 91.8 |
-| CommonLID, our languages, exactly right | 89.8 | 91.7 | 86.8 | 91.9 | **93.5** |
-| CommonLID, other languages, none of ours named | 90.6 | **96.1** | 94.2 | 87.6 | 85.2 |
-| Nordic DSL, exactly right | 91.2 | 93.2 | 91.4 | 81.3 | **94.4** |
+| Text in one language, exactly right† | 98.0 | 97.6 | 95.7 | 91.3 | 97.3 (98.1) |
+| Mix of 2, exactly right† | 88.2 | 0 | 0 | 0 | **91.1** (88.7) |
+| Mix of 5, exactly right† | 42.9 | 0 | 0 | 0 | **66.3** (43.6) |
+| FLORES+, our languages, exactly right | 98.7 | 98.5 | 98.0 | 93.7 | 98.8 (98.9) |
+| FLORES+, other languages, none of ours named | 95.3 | **99.8** | **98.9** | 92.6 | 91.8 (95.3) |
+| CommonLID, our languages, exactly right | 90.2 | **91.7** | 86.8 | **91.9** | **93.5** (90.3) |
+| CommonLID, other languages, none of ours named | 89.8 | **96.1** | **94.2** | 87.6 | 85.2 (89.9) |
+| Nordic DSL, exactly right | 91.6 | **93.2** | 91.4 | 81.2 | **94.4** (91.3) |
 
-- The first three rows use an earlier version of the project's test, the one every tool was scored on. It favours A2,
+**Figures in parentheses:** polyglot-multilabel does not support Nynorsk, so it is only scored on texts in the 33 other languages. The
+figure in parentheses is A2 restricted to those same 33 languages, on the same texts. The other tools support all 34, so they compare
+directly with the A2 column. **Bold**: the tool does better than A2 on the same texts.
+
+- † These rows use an earlier version of the project's test, the one every tool was scored on. It favours A2,
   trained on the same sources. The other rows do not.
 - An added `other` is not counted as an error, for any tool, in the rows on our own languages.
-- polyglot-multilabel is a much larger Transformer (XLM-RoBERTa-base). It has no Nynorsk, so it is read on 33 languages.
+- polyglot-multilabel is a much larger Transformer (XLM-RoBERTa-base).
 
 What it shows:
 
@@ -81,15 +85,20 @@ What it shows:
 TinyLD 1.3.4, ELD 2.1.1 and CLD3 (`cld3-asm` 4.0.0, a WebAssembly build) against our published A2,
 in 8 bits. All were scored on GitHub; every figure, with one page per tool, is on the [results page](https://github.com/SylvainSouche/langid-32/tree/benchmark-results).
 
-**Texts in one language: right answer (%).** Each cell gives the tool, then A2 on the same texts: those in the
-languages the tool knows. Both are read on their single best label.
+**Texts in one language: right answer (%).** Each tool is read on its single best label.
 
-| Test | TinyLD | TinyLD heavy | ELD large | ELD extra small | CLD3 |
-|---|---:|---:|---:|---:|---:|
-| FLORES+ | 96.4 / **99.0** | 93.9 / **99.0** | **99.9** / 98.1 | **99.7** / 98.1 | 98.2 / 98.2 |
-| CommonLID (web pages) | 90.5 / **91.5** | 90.8 / **91.5** | **96.2** / 91.6 | **94.7** / 91.6 | 90.8 / **91.5** |
-| Nordic DSL (lower-case sentences) | 82.0 / **92.5** | 73.8 / **92.5** | **93.3** / 92.5 | 92.2 / **92.5** | 89.6 / **92.5** |
-| The project's test, earlier version | 94.3 / **98.8** | 92.6 / **98.8** | **99.0** / 98.2 | **98.4** / 98.2 | 95.9 / **98.2** |
+| Text in one language, right answer | A2, all 34 languages | TinyLD | TinyLD heavy | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|---:|
+| FLORES+ | 98.2 | 96.4 (99.0) | 93.9 (99.0) | **99.9** (98.1) | **99.7** (98.1) | 98.2 (98.2) |
+| CommonLID, web pages | 91.5 | 90.5 (91.5) | 90.8 (91.5) | **96.2** (91.6) | **94.7** (91.6) | 90.8 (91.5) |
+| Nordic DSL | 93.1 | 82.0 (92.5) | 73.8 (92.5) | **93.3** (92.5) | 92.2 (92.5) | 89.6 (92.5) |
+| Project's test† | 98.3 | 94.3 (98.8) | 92.6 (98.8) | **99.0** (98.2) | **98.4** (98.2) | 95.9 (98.2) |
+
+**Figures in parentheses:** each tool is only scored on texts in the languages it supports. The figure in parentheses is A2
+restricted to those same languages, on the same texts, so it is the one to compare with the tool. It changes from one tool to the next
+because their languages differ: TinyLD supports 29 of the 34 (not Catalan, Croatian, Maltese, Nynorsk or Slovenian), ELD 31 (not
+Irish, Maltese or Nynorsk) and CLD3 33 (not Nynorsk). **Bold**: the tool does better than A2 on the same texts.
+† An earlier version of the project's test, which favours A2.
 
 **Other abilities (%, unless a unit is given).** Rejected means that the best label is none of our 34 languages.
 
@@ -102,23 +111,23 @@ languages the tool knows. Both are read on their single best label.
 | Size | 4.5 MB | 0.6 MB | 2.1 MB | 4.5 MB | 1.0 MB | 1.1 MB |
 | Texts per second, one core | 9,360 | 6,739 | 8,419 | 17,278 | **18,712** | 12,477 |
 
-TinyLD does not know Catalan, Croatian, Maltese, Nynorsk or Slovenian; ELD lacks Irish, Maltese and Nynorsk; CLD3
-lacks Nynorsk. The speeds come from one job that times every tool in Node on the same texts. A2 is
+The speeds come from one job that times every tool in Node on the same texts. A2 is
 the live demo's `huggingface/space/model.js`; its Python runtime reads 2,645 texts per second there. Another run gets
 another processor, so only speeds from the same run compare.
 
 What it shows:
 
 - **ELD is the best of the four at naming one known language**, and about twice as fast as A2.
-- **More than half of A2's gap to ELD large on FLORES+ is Croatian**: 1.0 of the 1.9 points A2 loses. ELD has no Bosnian,
+- **Croatian widens the gap.** With the 31 languages ELD knows, Croatian included, A2 is at 98.1 on FLORES+ and ELD large at
+  99.9: 1.0 of these 1.8 points is Croatian. ELD has no Bosnian,
   so it never hesitates; the best label of A2 is often "other" on a sentence that is also correct Bosnian. ELD's side of
   this choice shows on ParlaSent, where it gave one of our languages to every Bosnian and Serbian sentence. Read by its
   normal rule, which allows several answers, A2 is right on 98.9% of the same texts. Chinese and Bokmål make up most
   of the rest.
 - **On web pages the gap is real**: almost 5 points on CommonLID, spread over many languages (Chinese, English,
   Estonian, Spanish and German first), and Croatian is not among the main causes.
-- **A2 is ahead of all of them at refusing other languages and on mixes.** It beats TinyLD on every test here, and beats
-  or equals CLD3.
+- **A2 is ahead of all of them at refusing other languages and on mixes.** On text in one
+  language, on the same texts, it beats TinyLD on every test here, and beats or equals CLD3.
 - TinyLD's larger profile is not better: it is behind the normal one on three of the four tests.
 
 Limits:
@@ -126,24 +135,23 @@ Limits:
 - **Use the best label to compare TinyLD and ELD.** Their scores are not probabilities, so the fixed rule (50%, with a
   lead of 20 points) puts them at a disadvantage. The mix row therefore favours A2: it shows what one gets from these
   tools with that rule, not the best that could be drawn from them.
-- **The project's test favours A2**, which was trained on the same kind of data. Of its 187,785 texts, 107 (0.06%) are also in
-  its training data; none of the FLORES+ and ParlaSent texts are.
+- **The project's test favours A2**, trained on the same kind of data. None of the FLORES+ and ParlaSent texts are in its
+  training data.
 - We do not know what these tools were trained on, so an overlap with the public tests cannot be excluded.
 
 ## Transformer identifiers
 
-Six public models built on XLM-RoBERTa-base (278 million parameters, 1.1 GB each), read with the fixed rule. Each cell gives the tool,
-then A2 (8 bits, 4.5 MB) on the same texts: those in the languages the tool knows. The test is the earlier version of the
-project's test, which favours A2. Percentages.
+Six public models built on XLM-RoBERTa-base (278 million parameters, 1.1 GB each), read with the fixed rule.
+Percentages of texts exactly right, on the earlier version of the project's test, which favours A2 (8 bits, 4.5 MB).
 
-| Tool | Languages in common | Text in one language | Mix of 2, exact | Mix of 5, exact |
-|---|---:|---:|---:|---:|
-| polyglot-multilabel | 33 | 97.3 / **98.1** | **91.1** / 88.7 | **66.3** / 43.6 |
-| polyglot-tokens | 33 | **98.5** / 98.1 | 5.2 / **88.7** | 0 / **43.6** |
-| qanastek, 51 languages | 24 | **99.2** / 98.3 | 0 / **90.1** | 0 / **49.6** |
-| papluca | 15 | **98.8** / 98.4 | 0 / **90.3** | 0 / **62.5** |
-| dinalzein | 15 | **98.7** / 98.4 | 0 / **90.3** | 0 / **62.5** |
-| Joshi-Aryan | 5 | **99.7** / 98.9 | 0 / **93.4** | – |
+| Test | A2, all 34 languages | polyglot-multilabel | polyglot-tokens | qanastek | papluca | dinalzein | Joshi-Aryan |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Text in one language | 98.0 | 97.3 (98.1) | **98.5** (98.1) | **99.2** (98.3) | **98.8** (98.4) | **98.7** (98.4) | **99.7** (98.9) |
+| Mix of 2 | 88.2 | **91.1** (88.7) | 5.2 (88.7) | 0 (90.1) | 0 (90.3) | 0 (90.3) | 0 (93.4) |
+| Mix of 5 | 42.9 | **66.3** (43.6) | 0 (43.6) | 0 (49.6) | 0 (62.5) | 0 (62.5) | – |
+
+**Figures in parentheses:** A2 restricted to the languages that tool supports, on the same texts: 33 languages for the two polyglot
+models (no Nynorsk), 24 for qanastek, 15 for papluca and dinalzein, and 5 for Joshi-Aryan.
 
 - **On text in one language they are slightly ahead**, by 0.3 to 0.9 points, except polyglot-multilabel. They also choose
   between fewer languages.
