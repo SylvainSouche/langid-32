@@ -31,6 +31,8 @@ ROUTES = {
     "a2-close": {"ngram_buckets": 512, "embedding_dimension": 8, "hidden_dimension": 16, "oos_output": "neighbours",
                  "other_index": 4, "oos_groups": ["glg_Latn", "bos_Latn", "srp_Latn"]},
     "b2": {"max_bytes": 64, "dimension": 16, "layers": 2, "heads": 2, "feedforward_dimension": 24, "dropout": 0.1},
+    "b2-close": {"max_bytes": 64, "dimension": 16, "layers": 2, "heads": 2, "feedforward_dimension": 24, "dropout": 0.1,
+                 "oos_output": "neighbours", "other_index": 4, "oos_groups": ["glg_Latn", "bos_Latn", "srp_Latn", "other"]},
 }
 
 
@@ -53,7 +55,7 @@ def _checkpoint(path: Path, name: str, bits: int = 0) -> Path:
 
 
 @pytest.mark.parametrize("route,bits", [("a1", 0), ("a1", 8), ("a2", 0), ("a2", 8), ("a2", 3),
-                                        ("a2-close", 0), ("a2-close", 3), ("b2", 8)])
+                                        ("a2-close", 0), ("a2-close", 3), ("b2", 8), ("b2-close", 0), ("b2-close", 8)])
 def test_exported_model_matches_pytorch(tmp_path, route, bits):
     checkpoint = _checkpoint(tmp_path / "model.pt", route, bits)
     exported = tmp_path / "model.safetensors"
@@ -67,17 +69,19 @@ def test_exported_model_matches_pytorch(tmp_path, route, bits):
         assert all(abs(want[k] - got[k]) < 1e-5 for k in want)
 
 
-def test_close_languages_by_name(tmp_path):
-    checkpoint = _checkpoint(tmp_path / "model.pt", "a2-close")
+@pytest.mark.parametrize("name", ["a2-close", "b2-close"])
+def test_close_languages_by_name(tmp_path, name):
+    checkpoint = _checkpoint(tmp_path / "model.pt", name)
     exported = tmp_path / "model.safetensors"
     subprocess.run([sys.executable, str(ROOT / "training/export_model.py"), "--checkpoint", str(checkpoint),
                     "--output", str(exported)], check=True, capture_output=True)
     reference = LanguageIdentifier(checkpoint, device="cpu")
-    raw = predict_outputs(reference.model, TEXTS, "a2", reference.hyper, reference.device)
+    raw = predict_outputs(reference.model, TEXTS, reference.route, reference.hyper, reference.device)
     names = CLASSES[:-1] + reference.hyper["oos_groups"]
     want = [{n for n, s in zip(names, row) if s >= 0.5} for row in clusters.split(raw, reference.hyper)[0]]
+    want = [w - {"other"} if w & {"glg_Latn", "bos_Latn", "srp_Latn"} else w for w in want]
     got = runtime.load(exported).detect_close(TEXTS)
-    assert [set(g) for g in got] == want and any("bos_Latn" in g for g in got)
+    assert [set(g) for g in got] == want and any(set(g) & {"glg_Latn", "bos_Latn", "srp_Latn"} for g in got)
     with pytest.raises(ValueError):
         plain = tmp_path / "plain.safetensors"
         subprocess.run([sys.executable, str(ROOT / "training/export_model.py"), "--checkpoint",
@@ -114,3 +118,18 @@ def test_runtime_does_not_import_torch():
     code = ("import sys; sys.path.insert(0, %r); import langid32.runtime; "
             "assert 'torch' not in sys.modules" % str(ROOT / "src"))
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_onnx_and_pytorch_files_give_the_same_answers(tmp_path):
+    pytest.importorskip("onnx")
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("onnxscript")
+    checkpoint = _checkpoint(tmp_path / "model.pt", "b2-close")
+    subprocess.run([sys.executable, str(ROOT / "training/export_formats.py"), "--checkpoint", str(checkpoint),
+                    "--name", "b2", "--output", str(tmp_path)], check=True, capture_output=True)
+    reference = LanguageIdentifier(checkpoint, device="cpu")
+    plain = LanguageIdentifier(tmp_path / "b2-pytorch.pt", device="cpu")
+    model = runtime.load(tmp_path / "b2-fp32.onnx", threads=1)
+    assert np.array_equal(reference.scores(TEXTS), plain.scores(TEXTS))
+    assert np.abs(reference.scores(TEXTS) - model.scores(TEXTS)).max() < 1e-4
+    assert runtime.load(tmp_path / "b2-int8.onnx").scores(TEXTS).shape == (len(TEXTS), len(CLASSES))

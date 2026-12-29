@@ -65,7 +65,8 @@ def test_relabel_moves_neighbour_rows_out_of_other():
     assert out.tolist() == [[1, 0, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 0, 1], [1, 0, -1, -1, 1], [0, 0, 0, 0, 1]]
 
 
-def test_training_and_both_evaluations(tmp_path):
+@pytest.mark.parametrize("own_other", [False, True])
+def test_training_and_both_evaluations(tmp_path, own_other):
     pytest.importorskip("torch")
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -98,10 +99,10 @@ def test_training_and_both_evaluations(tmp_path):
                      learning_rate=0.01, schedule="plateau", warmup_steps=0, max_bytes=64, ngram_buckets=256,
                      embedding_dimension=8, hidden_dimension=16, patience=2, min_delta=0.0, fresh_mixing=True,
                      mix_share=0.0, output=str(tmp_path / "run"), out_of_scope_output="neighbours",
-                     neighbour_codes=["glg_Latn", "ast_Latn"])
+                     neighbour_codes=["glg_Latn", "ast_Latn"], own_other=own_other)
     train(args)
     model = LanguageIdentifier(tmp_path / "run" / "best.pt", device="cpu")
-    assert model.hyper["oos_groups"] == ["glg_Latn", "ast_Latn"]
+    assert model.hyper["oos_groups"] == ["glg_Latn", "ast_Latn"] + ["other"] * own_other
     scores = model.scores(["o can come a mazá 3", "el perro come 1"])
     assert scores.shape == (2, 3) and model.decide(scores).shape == (2, 3)
     with pytest.raises(ValueError):
@@ -136,3 +137,33 @@ def test_presence_knows_rows_valid_in_several_neighbours():
     group = clusters.resolve(["hr,bos_Latn,srp_Latn"], ["hr", "sl", "other"], "neighbours", 2)
     labels = np.array([[0, 0, 1], [1, 0, 1], [0, 0, 1]], dtype=np.int8)
     assert clusters.presence_labels(labels, ["oos:bos_Latn+srp_Latn", "oos:bos_Latn", "oos:glg_Latn"], group, 2)[:, 0].tolist() == [1, 1, 0]
+
+
+OWN = {**HYPER, "oos_groups": ["glg_Latn", "ast_Latn", "other"]}
+
+
+def test_other_keeps_its_own_output():
+    labels = np.array([[1, 0, 0], [0, 0, 1], [0, 0, 1], [1, 0, 1], [1, 0, -1], [0, 0, 0]], dtype=np.int8)
+    groups = np.array([-1, 0, FAR, -2, -1, -1])
+    assert internal_targets(labels, groups, "neighbours", 2, 3, own_other=True).tolist() == [
+        [1, 0, 0, 0, 0],       # Spanish
+        [0, 0, 1, 0, 1],       # Galician: itself and other
+        [0, 0, 0, 0, 1],       # a far language
+        [1, 0, -1, -1, 1],     # a mix with an unknown language: other is known, the neighbours are not
+        [1, 0, -1, -1, -1],    # other neither trained nor scored
+        [0, 0, 0, 0, 0]]       # names only: nothing
+    assert output_count(OWN, 3) == 5
+    raw = np.array([[0.90, 0.05, 0.10, 0.02, 0.05],     # Spanish
+                    [0.30, 0.05, 0.90, 0.02, 0.95],     # Galician: other
+                    [0.02, 0.03, 0.01, 0.02, 0.90],     # a far language: other
+                    [0.02, 0.03, 0.01, 0.02, 0.05],     # names only: nothing, no derived other
+                    [0.95, 0.03, 0.01, 0.02, 0.90]],    # Spanish mixed with a far language: both
+                   dtype=np.float32)
+    scores, named = named_from_raw(raw, OWN)
+    assert named.tolist() == [[True, False, False], [False, False, True], [False, False, True],
+                              [False, False, False], [True, False, True]]
+    assert np.allclose(scores[:, 2], [0.10, 0.95, 0.90, 0.05, 0.90])
+    ext, apart = neighbour_decision(raw, OWN, merge=False)
+    assert ext.shape == (5, 5)
+    assert apart[1].tolist() == [False, False, True, False, False]     # Galician by its name, not also "other"
+    assert apart[2].tolist() == [False, False, False, False, True]

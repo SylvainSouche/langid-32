@@ -64,17 +64,17 @@ Tatoeba, CC BY 2.0 FR), and 12,000 unpublished sentences found in several of Cro
 
 ### A1, A2 and B2
 
-The project makes three models from the same kind of data. A2 is the middle one, and the only one published.
+The project makes three models from the same kind of data. A2 is the middle one. [B2](https://huggingface.co/SylvainSouche/langid-32-b2) is published too.
 
 | | A1 | **A2** | B2 |
 |---|---:|---:|---:|
 | How it works | Counts groups of characters | Embeds groups of characters | Small Transformer, reads bytes in order |
 | Size, 8 bits | 2.4 MB | **4.5 MB** | 3.3 MB |
 | Texts per second, one thread | 3,089 | **2,670** | 166 |
-| Text in one language, exactly right | 94.4 | **98.1** | 98.6 |
-| Mix of 2 languages, exactly right | 80.0 | **84.4** | 94.8 |
-| First 20 characters, exactly right | 65.7 | **83.2** | 82.5 |
-| Targets met, of 124 | 72 | **103** | 115 |
+| Text in one language, exactly right | 94.4 | **98.1** | 98.9 |
+| Mix of 2 languages, exactly right | 80.0 | **84.4** | 95.3 |
+| First 20 characters, exactly right | 65.7 | **83.2** | 82.6 |
+| Targets met, of 124 | 72 | **103** | 116 |
 
 A2 comes close to B2 on text in one language and is about 16 times faster. B2 is much better on mixed text, because it sees the order
 of the text. More in the [comparison of the three](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/results.md).

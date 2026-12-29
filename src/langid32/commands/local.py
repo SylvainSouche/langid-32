@@ -122,8 +122,8 @@ def train(names: list[str], dataset: Path | None, settings: dict, name: str | No
     if name and len(names) != 1:
         raise SystemExit("--name is for one model at a time")
     shared = tomllib.loads((ROOT / config).read_text(encoding="utf-8"))["training"].get("shared_labels", {}).get("enabled")
-    if "a2-shared" in names and not shared:
-        raise SystemExit(f"a2-shared needs enabled = true under [training.shared_labels] in {config}")
+    if (needing := [n for n in names if n.endswith("-shared")]) and not shared:
+        raise SystemExit(f"{', '.join(needing)}: needs enabled = true under [training.shared_labels] in {config}")
     dataset = find_dataset(dataset).resolve()
     data = prepare(dataset, config, dry)
     where = ["--device", device] if device else []

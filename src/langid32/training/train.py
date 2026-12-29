@@ -257,8 +257,11 @@ def row_neighbour_sets(rows: "Rows", id_multi: dict[str, list[int]]) -> dict[int
 
 
 def internal_targets(labels: np.ndarray, groups: np.ndarray, mode: str, other_col: int,
-                     group_count: int, several: dict[int, list[int]] | None = None) -> np.ndarray:
-    """Training targets for the model's own outputs, from the 35-column public labels."""
+                     group_count: int, several: dict[int, list[int]] | None = None,
+                     own_other: bool = False) -> np.ndarray:
+    """Training targets for the model's own outputs, from the 35-column public labels.
+
+    own_other: the last group is "other" itself, trained on its public label (1, 0 or untrained)."""
     if mode == "single":
         return labels
     in_scope = np.delete(labels, other_col, axis=1)
@@ -273,6 +276,8 @@ def internal_targets(labels: np.ndarray, groups: np.ndarray, mode: str, other_co
     for i, outputs in (several or {}).items():     # valid in several neighbours: each of them present
         extra[i] = 0
         extra[i, outputs] = 1
+    if own_other:
+        extra[:, -1] = labels[:, other_col]
     return np.concatenate([in_scope, extra], axis=1)
 
 
@@ -398,6 +403,7 @@ def train(args):
     if mode != "single" and OTHER not in classes:
         raise ValueError("out_of_scope_output none/groups needs an 'other' column in the prepared data")
     other_col = classes.index(OTHER) if OTHER in classes else -1
+    own_other = bool(_option(args, "own_other", False))
     group_names: list[str] = []
     id_groups: dict[str, int] = {}
     id_multi: dict[str, list[int]] = {}
@@ -417,6 +423,8 @@ def train(args):
         group_names = list(_option(args, "neighbour_codes", None) or [])
         if not group_names:
             raise ValueError("out_of_scope_output neighbours needs --neighbour-codes")
+        if OTHER in group_names:
+            raise ValueError("--neighbour-codes lists languages; use --own-other for \"other\"")
         for row_id, source in zip(all_other_rows.ids + fixed_train_mixes.ids,
                                   all_other_rows.sources + fixed_train_mixes.sources):
             codes = source.split(":", 1)[1].split("+") if source.startswith("oos:") else []
@@ -432,6 +440,10 @@ def train(args):
         print(json.dumps({"neighbours": found, "rows_valid_in_several": len(id_multi)}), flush=True)
         if not all(found.values()):
             print(f"warning: neighbours without training rows: {[n for n, c in found.items() if not c]}", flush=True)
+        if own_other:
+            group_names.append(OTHER)
+    if own_other and mode != "neighbours":
+        raise ValueError("--own-other needs --out-of-scope-output neighbours")
     if mode != "single":
         hyper.update({"oos_output": mode, "other_index": other_col, "oos_groups": group_names})
     # Clusters of close languages (see clusters.py): one presence output each, members lean.
@@ -658,7 +670,7 @@ def train(args):
             inputs = encode([epoch_rows.texts[i] for i in batch], args.route, hyper, device)
             batch_several = {k: epoch_several[i] for k, i in enumerate(batch) if i in epoch_several}
             target = internal_targets(epoch_rows.labels[batch], epoch_groups[batch], mode, other_col,
-                                      len(group_names), batch_several)
+                                      len(group_names), batch_several, own_other)
             if clusters:
                 target = clustering.targets(target, epoch_rows.labels[batch],
                                             [epoch_codes[i] for i in batch], clusters, other_col,
@@ -859,6 +871,9 @@ def main():
     parser.add_argument("--init-from", help="checkpoint to start from (fine-tuning; same route, classes and size)")
     parser.add_argument("--clusters", nargs="*",
                         help="clusters of close languages, e.g. nb,nn hr,bos_Latn,srp_Latn (presence + lean)")
+    parser.add_argument("--own-other", action="store_true", default=None,
+                        help="with --out-of-scope-output neighbours: \"other\" keeps a trained output of its own, instead of "
+                             "being 1 - the highest score")
     parser.add_argument("--shared-leans", action="store_true", default=None,
                         help="a text with several members of a cluster (valid in each, or a mix) trains each "
                              "present member's lean to 1, instead of leaving the leans untrained")

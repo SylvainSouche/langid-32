@@ -6,7 +6,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = ["README.md", "docs/README.md", "docs/models/README.md", "corpus/README.md", "training/README.md",
-         "evaluation/README.md", "ci/README.md", "huggingface/README.template.md", "huggingface/model/README.md"]
+         "evaluation/README.md", "ci/README.md", "huggingface/README.template.md", "huggingface/model/README.md",
+         "huggingface/model-b2/README.md"]
 
 
 @pytest.mark.parametrize("page", PAGES)

@@ -59,7 +59,12 @@ It sees order, so it can find where one language stops and another starts. The p
 It is trained in two steps: first on all languages, then for a few passes at a low learning rate, keeping the version that
 best separates close languages.
 
+**With shared labels.** The published B2 is the variant `b2-shared`: the same [labels](../shared-labels.md) and the same eight close
+languages as `a2-shared`. Unlike A2, it keeps a trained score for `other`, so it can answer `other` beside a known language, and
+name nothing in a list of names.
+
 ## Running them
 
-`src/langid32/runtime.py` reads the three models with Python and NumPy only. A model is one `safetensors` file: the weights, the
-list of languages and the settings. Weights can be stored in 32 bits, 8 bits, or fewer for A2.
+`src/langid32/runtime.py` reads the three models with Python and NumPy only. B2 can also run on ONNX Runtime, which is faster
+(`training/export_formats.py`). A model is one `safetensors` file: the weights, the
+list of languages and the settings. Weights can be stored in 32 bits, 8 bits, or fewer: 3 for A2, 4 for B2.

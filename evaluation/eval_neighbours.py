@@ -70,7 +70,7 @@ def evaluate(checkpoint: Path, data: Path, config_path: str | None, split: str) 
     model = LanguageIdentifier(checkpoint)
     if model.hyper.get("oos_output") != "neighbours" or model.classes != classes:
         raise ValueError("needs a checkpoint of mode neighbours with the data's classes")
-    codes = list(model.hyper["oos_groups"])
+    codes = [c for c in model.hyper["oos_groups"] if c != OTHER]
     rows = splits[split]
     raw = predict_outputs(model.model, rows.texts, model.route, model.hyper, model.device)
     scores, named = neighbour_decision(raw, model.hyper, merge=False)

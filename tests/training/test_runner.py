@@ -207,3 +207,15 @@ def test_stop_request_ends_serving_between_tasks(root):
     (queue.dir / "runner.stop").write_text("now")
     thread.join(10)
     assert not thread.is_alive() and queue.dump()["runner"]["alive"] is False
+
+
+def test_tree_hash_does_not_depend_on_the_system_order(tmp_path, monkeypatch):
+    """Windows sorts paths without regard to case: README.md after a.py. The hash is the same on both."""
+    import pathlib
+    folder = tmp_path / "code"
+    folder.mkdir()
+    for name in ("README.md", "a.py", "b.py"):
+        (folder / name).write_text(name)
+    want = runner.tree_hash(folder)
+    monkeypatch.setattr(pathlib.PurePath, "__lt__", lambda a, b: str(a).lower() < str(b).lower())
+    assert runner.tree_hash(folder) == want

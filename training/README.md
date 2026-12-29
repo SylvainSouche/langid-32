@@ -22,6 +22,7 @@ From the published dataset to models. `langid32 train` does every step ([guide](
 | `average_checkpoints.py` | Average the weights of several epoch checkpoints of one run (stochastic weight averaging, after the fact) and score the result on validation, read by the fixed decision rule. |
 | `check_runtime_parity.py` | Check that an exported model (langid32.runtime) gives PyTorch's scores and decisions. |
 | `dashboard.py` | Local dashboard |
+| `export_formats.py` | Export a B2 checkpoint for PyTorch and for ONNX Runtime (the NumPy file is made by export_model.py). |
 | `export_model.py` | Export a trained checkpoint (.pt) to the PyTorch-free format read by langid32.runtime. |
 | `make_fl_partitions.py` | Split the training rows into N non-overlapping client partitions for federated training. |
 | `prepare_training_dataset.py` | CLI wrapper for langid32.training.training_data. |

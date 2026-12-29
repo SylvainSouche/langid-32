@@ -164,3 +164,13 @@ revision = "895dba3c2b744a0826e0d3abc962be79bae0809d"
 file = "a2-3bit.safetensors"
 gated = true
 about = "Our published A2: hashed character n-gram embeddings with one hidden layer, 34 languages, 1.9 MB."
+
+[[model]]
+name = "b2-r19-int8"
+title = "B2 round 19, int8"
+kind = "ours"
+repo = "SylvainSouche/langid-32-b2"
+revision = "9350d6a8dfcf5e8af7ce09e73ee41b968971da33"
+file = "b2-int8.safetensors"
+gated = true
+about = "Our published B2: a Transformer that reads bytes, 34 languages, 3.3 MB."

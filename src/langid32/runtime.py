@@ -17,6 +17,9 @@ Routes:
   A2  hashed character n-grams -> averaged embeddings -> ReLU hidden layer(s) -> linear head
   B   byte Transformer (B and B2 shapes), first max_bytes UTF-8 bytes
 
+A B model can also be an .onnx file, with its settings in the same metadata key: it then runs on ONNX Runtime,
+the only case that needs a package besides NumPy (onnxruntime).
+
 Scores are independent presence probabilities, one per language plus "other". One fixed rule names
 languages, the same for every model: a score of at least 0.5, and at least 0.2 above every language
 left out (see `decide`). Clusters (nb|nn, hr|bos_Latn|srp_Latn) have a presence output; a member's
@@ -34,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 FORMAT = "langid32-safetensors-1"
+ONNX_FORMAT = "langid32-onnx-1"
 _DTYPES = {"F32": np.float32, "F16": np.float16, "I8": np.int8, "U8": np.uint8, "I64": np.int64}
 _NAMES = {np.dtype(v): k for k, v in _DTYPES.items()}
 BYTE_CLS, BYTE_OFFSET = 1, 3
@@ -247,6 +251,28 @@ class _B:
         return _layer_norm(x[0], *self.final_norm) @ self.classifier[0] + self.classifier[1]
 
 
+class _Onnx:
+    """A byte Transformer run by ONNX Runtime instead of NumPy."""
+
+    def __init__(self, session, hyper: dict):
+        self.session, self.max_bytes = session, int(hyper["max_bytes"])
+
+    def logits(self, text: str) -> np.ndarray:
+        ids = np.asarray(byte_ids(text, self.max_bytes), dtype=np.int64)
+        return self.session.run(None, {"input_ids": np.pad(ids, (0, max(0, 2 - len(ids))))[None, :]})[0][0]
+
+
+def _open_onnx(path: str | Path, threads: int):
+    import onnxruntime
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = threads
+    session = onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+    meta = json.loads(session.get_modelmeta().custom_metadata_map.get("langid32", "{}"))
+    if meta.get("format") != ONNX_FORMAT:
+        raise ValueError(f"{path}: not a {ONNX_FORMAT} file")
+    return session, meta
+
+
 _ROUTES = {"a1": _A1, "a2": _A2, "b": _B, "b2": _B}
 
 
@@ -281,6 +307,11 @@ def split_clusters(raw: np.ndarray, hyper: dict) -> tuple[np.ndarray, np.ndarray
     return out, presence.astype(np.float32)
 
 
+def own_other(hyper: dict) -> bool:
+    """Mode neighbours with a trained output for "other" itself, the last group."""
+    return (hyper.get("oos_groups") or [None])[-1] == "other"
+
+
 def public_scores(out: np.ndarray, hyper: dict) -> np.ndarray:
     """35 reported scores. "none": other = 1 - the highest in-scope score. "groups": the highest
     out-of-scope group. "neighbours": see below."""
@@ -293,7 +324,8 @@ def public_scores(out: np.ndarray, hyper: dict) -> np.ndarray:
     if mode == "neighbours":
         # other = the highest close language, or 1 - the highest of every output when none is high.
         in_scope, close = out[:, :-groups], out[:, -groups:].max(1)
-        other = np.maximum(1.0 - np.maximum(in_scope.max(1), close), close)
+        # With an output of its own (the last group), nothing is derived.
+        other = close if own_other(hyper) else np.maximum(1.0 - np.maximum(in_scope.max(1), close), close)
         return np.insert(in_scope, int(hyper["other_index"]), other, axis=1).astype(np.float32)
     in_scope = out[:, :out.shape[1] - groups] if groups else out
     other = out[:, -groups:].max(1) if groups else 1.0 - in_scope.max(1)
@@ -311,7 +343,7 @@ def named_languages(out: np.ndarray, hyper: dict) -> np.ndarray:
         return decide(public_scores(out, hyper), derived_other(hyper))
     groups = len(hyper["oos_groups"])
     in_scope, close = out[:, :-groups], out[:, -groups:].max(1)
-    derived = 1.0 - np.maximum(in_scope.max(1), close)
+    derived = np.zeros(len(out)) if own_other(hyper) else 1.0 - np.maximum(in_scope.max(1), close)
     named = decide(np.column_stack([in_scope, close, derived]), in_scope.shape[1] + 1)
     return np.insert(named[:, :-2], int(hyper["other_index"]), named[:, -2] | named[:, -1], axis=1)
 
@@ -319,21 +351,27 @@ def named_languages(out: np.ndarray, hyper: dict) -> np.ndarray:
 class LanguageIdentifier:
     """A loaded model: scores(texts) and detect(texts). Cut-offs stored in older files are ignored."""
 
-    def __init__(self, path: str | Path):
-        tensors, metadata = read_safetensors(path)
-        meta = json.loads(metadata["langid32"])
-        if meta.get("format") != FORMAT:
-            raise ValueError(f"{path}: not a {FORMAT} file")
+    def __init__(self, path: str | Path, threads: int = 0):
+        """threads: for .onnx files, processor threads of ONNX Runtime (0 = all)."""
+        session = None
+        if str(path).endswith(".onnx"):
+            session, meta = _open_onnx(path, threads)
+        else:
+            tensors, metadata = read_safetensors(path)
+            meta = json.loads(metadata["langid32"])
+            if meta.get("format") != FORMAT:
+                raise ValueError(f"{path}: not a {FORMAT} file")
         self.route = meta["route"]
         if self.route not in _ROUTES:
             raise ValueError(f"route {self.route!r} has no PyTorch-free runtime")
         self.classes = list(meta["classes"])
         self.hyper = meta["hyper"]
         self.clusters = list(self.hyper.get("clusters") or [])
-        self.close_languages = list(self.hyper.get("oos_groups") or [])
+        self.close_languages = [c for c in self.hyper.get("oos_groups") or [] if c != "other"]
         self.info = {k: v for k, v in meta.items()
                      if k not in ("hyper", "classes", "thresholds", "cluster_thresholds", "lean_cutoffs")}
-        self.network = _ROUTES[self.route](expand(tensors, meta.get("quantized") or {}), self.hyper)
+        self.network = (_Onnx(session, self.hyper) if session is not None else
+                        _ROUTES[self.route](expand(tensors, meta.get("quantized") or {}), self.hyper))
 
     def outputs(self, texts: list[str]) -> np.ndarray:
         """The network's own outputs as probabilities (before clusters and "other")."""
@@ -367,14 +405,19 @@ class LanguageIdentifier:
         (`close_languages`, for example "bos_Latn"), per text.
 
         Each score is read on its own at 0.5, without the 0.2 lead: a sentence can be correct
-        Croatian, Bosnian and Serbian at once.
+        Croatian, Bosnian and Serbian at once. A model with a score of its own for "other" also gives it, when
+        no close language is named.
         """
         if self.hyper.get("oos_output", "single") != "neighbours":
             raise ValueError("this model has no outputs for close languages")
-        names = [c for i, c in enumerate(self.classes) if i != int(self.hyper["other_index"])] + self.close_languages
+        names = [c for i, c in enumerate(self.classes) if i != int(self.hyper["other_index"])] + list(self.hyper["oos_groups"])
         out, _ = split_clusters(self.outputs(texts), self.hyper)
-        return [{names[i]: float(row[i]) for i in np.flatnonzero(row >= CONFIDENCE)} for row in out]
+        result = [{names[i]: float(row[i]) for i in np.flatnonzero(row >= CONFIDENCE)} for row in out]
+        for found in result:
+            if any(code in found for code in self.close_languages):
+                found.pop("other", None)
+        return result
 
 
-def load(path: str | Path) -> LanguageIdentifier:
-    return LanguageIdentifier(path)
+def load(path: str | Path, threads: int = 0) -> LanguageIdentifier:
+    return LanguageIdentifier(path, threads)

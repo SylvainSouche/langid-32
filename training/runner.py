@@ -569,7 +569,8 @@ def tree_hash(path: Path) -> str | None:
         return None
     digest = hashlib.sha256()
     files = [path] if path.is_file() else sorted(
-        p for p in path.rglob("*") if p.is_file() and "__pycache__" not in p.parts and not p.name.startswith("._"))
+        (p for p in path.rglob("*") if p.is_file() and "__pycache__" not in p.parts and not p.name.startswith("._")),
+        key=lambda p: p.relative_to(path).parts)       # not the paths: Windows sorts those without regard to case
     for file in files:
         digest.update((file.relative_to(path).as_posix() if path.is_dir() else file.name).encode() + b"\0")
         with file.open("rb") as handle:

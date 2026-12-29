@@ -50,3 +50,21 @@ learning-rate = 0.0001
 warmup-steps = 200
 max-epochs = 8
 patience = 3
+
+[model.b2-shared]
+about = "b2 that can name Croatian, Bosnian and Serbian together; needs training.shared_labels enabled"
+route = "b2"
+[model.b2-shared.settings]        # close languages and clusters come from [training.shared_labels]
+dimension = 224
+heads = 7
+feedforward-dimension = 672
+layers = 6
+own-other = true                  # "other" keeps a score of its own, trained like a language
+[[model.b2-shared.step]]
+stop-metric = "macro_f1"
+[[model.b2-shared.step]]
+stop-metric = "cluster_f1"
+learning-rate = 0.0001
+warmup-steps = 200
+max-epochs = 8
+patience = 3
