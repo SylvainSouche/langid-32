@@ -34,6 +34,7 @@ Single sentences and mixes of 2 to 5 languages, rebuilt from the published datas
 | 34 | [fastText lid.176](models/fasttext-lid176.md) | best label | 74.6 | 95.4 | 0.0 | 0.0 |
 | 34 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 97.1 | 98.0 | 88.2 | 42.9 |
 | 34 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 96.9 | 97.8 | 87.6 | 41.5 |
+| 34 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.8 | 98.9 | 95.8 | 88.6 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | fixed rule | 97.6 | 97.3 | 91.1 | 66.3 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | best label | 80.9 | 98.4 | 0.0 | 0.0 |
 | 33 | [polyglot-tokens](models/polyglot-tokens.md) | fixed rule | 72.1 | 98.5 | 5.2 | 0.0 |
@@ -42,32 +43,38 @@ Single sentences and mixes of 2 to 5 languages, rebuilt from the published datas
 | 33 | [CLD3](models/cld3.md) | best label | 77.0 | 95.9 | 0.0 | 0.0 |
 | 33 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 97.3 | 98.1 | 88.7 | 43.6 |
 | 33 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 97.1 | 97.9 | 88.1 | 41.6 |
+| 33 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.9 | 98.9 | 95.9 | 89.2 |
 | 31 | [ELD large](models/eld-large.md) | fixed rule | 73.1 | 62.0 | 32.0 | 0.0 |
 | 31 | [ELD large](models/eld-large.md) | best label | 82.7 | 99.0 | 0.0 | 0.0 |
 | 31 | [ELD extra small](models/eld-xs.md) | fixed rule | 71.9 | 69.6 | 22.5 | 0.0 |
 | 31 | [ELD extra small](models/eld-xs.md) | best label | 82.3 | 98.4 | 0.0 | 0.0 |
 | 31 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 97.4 | 98.1 | 88.4 | 43.7 |
 | 31 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 97.2 | 97.9 | 87.6 | 40.8 |
+| 31 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.9 | 98.9 | 95.8 | 89.1 |
 | 29 | [TinyLD](models/tinyld.md) | fixed rule | 70.6 | 85.3 | 0.7 | 0.0 |
 | 29 | [TinyLD](models/tinyld.md) | best label | 80.8 | 94.3 | 0.0 | 0.0 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | fixed rule | 71.0 | 87.2 | 0.8 | 0.0 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | best label | 79.3 | 92.6 | 0.0 | 0.0 |
 | 29 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 97.7 | 98.1 | 89.6 | 47.4 |
 | 29 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 97.6 | 98.0 | 88.9 | 44.3 |
+| 29 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.0 | 99.0 | 96.0 | 90.1 |
 | 24 | [qanastek-51](models/qanastek-51.md) | fixed rule | 88.2 | 99.2 | 0.0 | 0.0 |
 | 24 | [qanastek-51](models/qanastek-51.md) | best label | 88.3 | 99.2 | 0.0 | 0.0 |
 | 24 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 98.2 | 98.3 | 90.1 | 49.6 |
 | 24 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 98.1 | 98.2 | 89.6 | 47.0 |
+| 24 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.2 | 99.0 | 96.1 | 89.2 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | fixed rule | 93.4 | 98.8 | 0.0 | 0.0 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | best label | 93.6 | 99.0 | 0.0 | 0.0 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | fixed rule | 93.5 | 98.7 | 0.0 | 0.0 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | best label | 93.5 | 98.8 | 0.0 | 0.0 |
 | 15 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 98.8 | 98.4 | 90.3 | 62.5 |
 | 15 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 98.7 | 98.2 | 89.6 | 43.8 |
+| 15 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.4 | 99.1 | 97.3 | 100.0 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | fixed rule | 98.4 | 99.7 | 0.0 | – |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | best label | 98.5 | 99.7 | 0.0 | – |
 | 5 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 99.4 | 98.9 | 93.4 | – |
 | 5 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 99.4 | 98.9 | 93.4 | – |
+| 5 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.5 | 99.1 | 98.3 | – |
 
 ### FLORES+, 189 languages outside ours
 
@@ -83,6 +90,7 @@ Texts in none of our languages: does the model still name one of its own?
 | 34 | [fastText lid.176](models/fasttext-lid176.md) | best label | 65.3 |
 | 34 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.3 |
 | 34 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.3 |
+| 34 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 97.6 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | fixed rule | 91.8 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | best label | 91.4 |
 | 33 | [polyglot-tokens](models/polyglot-tokens.md) | fixed rule | 92.1 |
@@ -91,32 +99,38 @@ Texts in none of our languages: does the model still name one of its own?
 | 33 | [CLD3](models/cld3.md) | best label | 86.4 |
 | 33 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.3 |
 | 33 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.3 |
+| 33 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 97.6 |
 | 31 | [ELD large](models/eld-large.md) | fixed rule | 77.1 |
 | 31 | [ELD large](models/eld-large.md) | best label | 62.6 |
 | 31 | [ELD extra small](models/eld-xs.md) | fixed rule | 78.2 |
 | 31 | [ELD extra small](models/eld-xs.md) | best label | 64.0 |
 | 31 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.3 |
 | 31 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.3 |
+| 31 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 97.6 |
 | 29 | [TinyLD](models/tinyld.md) | fixed rule | 81.8 |
 | 29 | [TinyLD](models/tinyld.md) | best label | 72.3 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | fixed rule | 79.3 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | best label | 71.0 |
 | 29 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.8 |
 | 29 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.8 |
+| 29 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.0 |
 | 24 | [qanastek-51](models/qanastek-51.md) | fixed rule | 78.6 |
 | 24 | [qanastek-51](models/qanastek-51.md) | best label | 77.8 |
 | 24 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.8 |
 | 24 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.8 |
+| 24 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.1 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | fixed rule | 75.3 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | best label | 64.4 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | fixed rule | 65.4 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | best label | 63.7 |
 | 15 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.9 |
 | 15 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.9 |
+| 15 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.2 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | fixed rule | 7.7 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | best label | 0.0 |
 | 5 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 98.5 |
 | 5 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 98.6 |
+| 5 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.5 |
 
 ### FLORES+, our 34 languages
 
@@ -132,6 +146,7 @@ The same 1,012 sentences translated into every language (both scripts for Chines
 | 34 | [fastText lid.176](models/fasttext-lid176.md) | best label | 97.3 | 96.9 |
 | 34 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 99.4 | 98.7 |
 | 34 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 99.3 | 98.5 |
+| 34 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.5 | 99.1 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | fixed rule | 99.2 | 98.8 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | best label | 99.4 | 99.1 |
 | 33 | [polyglot-tokens](models/polyglot-tokens.md) | fixed rule | 99.5 | 99.2 |
@@ -140,32 +155,38 @@ The same 1,012 sentences translated into every language (both scripts for Chines
 | 33 | [CLD3](models/cld3.md) | best label | 98.7 | 98.2 |
 | 33 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 99.6 | 98.9 |
 | 33 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 99.5 | 98.7 |
+| 33 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.7 | 99.2 |
 | 31 | [ELD large](models/eld-large.md) | fixed rule | 83.9 | 60.5 |
 | 31 | [ELD large](models/eld-large.md) | best label | 99.9 | 99.9 |
 | 31 | [ELD extra small](models/eld-xs.md) | fixed rule | 87.0 | 70.8 |
 | 31 | [ELD extra small](models/eld-xs.md) | best label | 99.8 | 99.7 |
 | 31 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 99.5 | 98.9 |
 | 31 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 99.4 | 98.7 |
+| 31 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.6 | 99.2 |
 | 29 | [TinyLD](models/tinyld.md) | fixed rule | 93.3 | 88.4 |
 | 29 | [TinyLD](models/tinyld.md) | best label | 96.9 | 96.4 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | fixed rule | 93.1 | 89.6 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | best label | 94.7 | 93.9 |
 | 29 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 99.6 | 98.9 |
 | 29 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 99.5 | 98.8 |
+| 29 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.7 | 99.2 |
 | 24 | [qanastek-51](models/qanastek-51.md) | fixed rule | 99.9 | 99.9 |
 | 24 | [qanastek-51](models/qanastek-51.md) | best label | 99.9 | 99.9 |
 | 24 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 99.5 | 98.8 |
 | 24 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 99.5 | 98.6 |
+| 24 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.6 | 99.1 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | fixed rule | 99.3 | 98.6 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | best label | 99.3 | 99.1 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | fixed rule | 99.4 | 99.3 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | best label | 99.4 | 99.4 |
 | 15 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 99.6 | 98.9 |
 | 15 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 99.6 | 98.8 |
+| 15 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.8 | 99.4 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | fixed rule | 100.0 | 100.0 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | best label | 100.0 | 100.0 |
 | 5 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 100.0 | 99.9 |
 | 5 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 100.0 | 99.9 |
+| 5 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 99.9 | 99.7 |
 
 ### ParlaSent: Croatian, Bosnian, Serbian
 
@@ -181,6 +202,7 @@ Parliament sentences, labelled by the speaker's country (CC BY-SA 4.0)
 | 34 | [fastText lid.176](models/fasttext-lid176.md) | best label | 82.1 | 69.6 | 68.3 |
 | 34 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 98.0 | 95.9 | 51.7 |
 | 34 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 97.3 | 94.3 | 54.6 |
+| 34 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.8 | 97.5 | 44.5 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | fixed rule | 82.7 | 70.5 | 82.1 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | best label | 87.2 | 77.4 | 77.0 |
 | 33 | [polyglot-tokens](models/polyglot-tokens.md) | fixed rule | 89.9 | 81.7 | 76.3 |
@@ -189,32 +211,38 @@ Parliament sentences, labelled by the speaker's country (CC BY-SA 4.0)
 | 33 | [CLD3](models/cld3.md) | best label | 71.7 | 55.9 | 60.7 |
 | 33 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 98.0 | 95.9 | 51.7 |
 | 33 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 97.3 | 94.3 | 54.6 |
+| 33 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.8 | 97.5 | 44.5 |
 | 31 | [ELD large](models/eld-large.md) | fixed rule | 100.0 | 22.9 | 0.2 |
 | 31 | [ELD large](models/eld-large.md) | best label | 100.0 | 100.0 | 0.0 |
 | 31 | [ELD extra small](models/eld-xs.md) | fixed rule | 99.8 | 49.5 | 1.5 |
 | 31 | [ELD extra small](models/eld-xs.md) | best label | 99.9 | 99.7 | 0.0 |
 | 31 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 98.0 | 95.9 | 51.7 |
 | 31 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 97.3 | 94.3 | 54.6 |
+| 31 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 98.8 | 97.5 | 44.5 |
 | 29 | [TinyLD](models/tinyld.md) | fixed rule | – | – | 97.7 |
 | 29 | [TinyLD](models/tinyld.md) | best label | – | – | 96.0 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | fixed rule | – | – | 96.3 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | best label | – | – | 94.9 |
 | 29 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | – | – | 100.0 |
 | 29 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | – | – | 100.0 |
+| 29 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | – | – | 100.0 |
 | 24 | [qanastek-51](models/qanastek-51.md) | fixed rule | – | – | 0.0 |
 | 24 | [qanastek-51](models/qanastek-51.md) | best label | – | – | 0.0 |
 | 24 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | – | – | 100.0 |
 | 24 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | – | – | 100.0 |
+| 24 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | – | – | 100.0 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | fixed rule | – | – | 98.9 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | best label | – | – | 45.1 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | fixed rule | – | – | 39.1 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | best label | – | – | 1.6 |
 | 15 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | – | – | 100.0 |
 | 15 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | – | – | 100.0 |
+| 15 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | – | – | 100.0 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | fixed rule | – | – | 7.5 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | best label | – | – | 0.0 |
 | 5 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | – | – | 100.0 |
 | 5 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | – | – | 100.0 |
+| 5 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | – | – | 100.0 |
 
 ### Nordic DSL
 
@@ -230,6 +258,7 @@ Lower-case Wikipedia sentences in Danish, Swedish, Bokmål, Nynorsk, Icelandic a
 | 34 | [fastText lid.176](models/fasttext-lid176.md) | best label | 88.3 | 87.0 | 0.6 |
 | 34 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.2 | 91.6 | 96.1 |
 | 34 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.2 | 91.3 | 96.2 |
+| 34 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 94.9 | 92.1 | 97.2 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | fixed rule | 96.7 | 94.4 | 13.9 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | best label | 96.7 | 95.4 | 0.2 |
 | 33 | [polyglot-tokens](models/polyglot-tokens.md) | fixed rule | 96.5 | 95.1 | 1.5 |
@@ -238,32 +267,38 @@ Lower-case Wikipedia sentences in Danish, Swedish, Bokmål, Nynorsk, Icelandic a
 | 33 | [CLD3](models/cld3.md) | best label | 91.9 | 89.6 | 13.1 |
 | 33 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.5 | 91.3 | 96.7 |
 | 33 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.5 | 91.1 | 96.8 |
+| 33 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 95.1 | 91.6 | 97.5 |
 | 31 | [ELD large](models/eld-large.md) | fixed rule | 71.7 | 35.6 | 13.1 |
 | 31 | [ELD large](models/eld-large.md) | best label | 94.7 | 93.3 | 0.0 |
 | 31 | [ELD extra small](models/eld-xs.md) | fixed rule | 72.8 | 40.1 | 31.1 |
 | 31 | [ELD extra small](models/eld-xs.md) | best label | 93.8 | 92.2 | 0.5 |
 | 31 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.5 | 91.4 | 96.7 |
 | 31 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.5 | 91.1 | 96.9 |
+| 31 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 95.1 | 91.6 | 97.7 |
 | 29 | [TinyLD](models/tinyld.md) | fixed rule | 80.7 | 71.9 | 21.1 |
 | 29 | [TinyLD](models/tinyld.md) | best label | 86.7 | 82.0 | 15.6 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | fixed rule | 76.3 | 69.1 | 6.0 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | best label | 79.2 | 73.8 | 3.4 |
 | 29 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.5 | 91.4 | 96.7 |
 | 29 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.5 | 91.2 | 96.8 |
+| 29 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 95.1 | 91.6 | 97.5 |
 | 24 | [qanastek-51](models/qanastek-51.md) | fixed rule | 95.6 | 93.9 | 2.4 |
 | 24 | [qanastek-51](models/qanastek-51.md) | best label | 95.7 | 94.2 | 0.9 |
 | 24 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 95.5 | 91.4 | 96.9 |
 | 24 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 95.5 | 91.2 | 97.0 |
+| 24 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 95.1 | 91.6 | 98.0 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | fixed rule | – | – | 98.0 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | best label | – | – | 95.7 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | fixed rule | – | – | 83.6 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | best label | – | – | 80.1 |
 | 15 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | – | – | 99.4 |
 | 15 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | – | – | 99.5 |
+| 15 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | – | – | 99.5 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | fixed rule | – | – | 10.3 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | best label | – | – | 0.0 |
 | 5 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | – | – | 99.4 |
 | 5 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | – | – | 99.5 |
+| 5 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | – | – | 99.6 |
 
 ### CommonLID
 
@@ -279,6 +314,7 @@ Lines of web pages, at most 500 per language; lines in several languages are lef
 | 34 | [fastText lid.176](models/fasttext-lid176.md) | best label | 84.9 | 94.6 | 62.7 |
 | 34 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 82.4 | 90.2 | 89.8 |
 | 34 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 81.4 | 89.9 | 89.6 |
+| 34 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 83.6 | 90.1 | 92.7 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | fixed rule | 87.5 | 93.5 | 85.2 |
 | 33 | [polyglot-multilabel](models/polyglot-multilabel.md) | best label | 87.5 | 95.5 | 80.7 |
 | 33 | [polyglot-tokens](models/polyglot-tokens.md) | fixed rule | 87.0 | 94.7 | 82.5 |
@@ -287,32 +323,38 @@ Lines of web pages, at most 500 per language; lines in several languages are lef
 | 33 | [CLD3](models/cld3.md) | best label | 82.7 | 90.8 | 80.8 |
 | 33 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 82.4 | 90.3 | 89.9 |
 | 33 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 81.4 | 90.0 | 89.7 |
+| 33 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 83.6 | 90.1 | 92.8 |
 | 31 | [ELD large](models/eld-large.md) | fixed rule | 76.8 | 65.8 | 74.1 |
 | 31 | [ELD large](models/eld-large.md) | best label | 92.1 | 96.2 | 58.0 |
 | 31 | [ELD extra small](models/eld-xs.md) | fixed rule | 77.2 | 74.9 | 75.4 |
 | 31 | [ELD extra small](models/eld-xs.md) | best label | 88.6 | 94.7 | 61.8 |
 | 31 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 86.4 | 90.3 | 90.2 |
 | 31 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 85.2 | 90.0 | 90.0 |
+| 31 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 87.6 | 90.2 | 92.9 |
 | 29 | [TinyLD](models/tinyld.md) | fixed rule | 80.4 | 80.7 | 84.6 |
 | 29 | [TinyLD](models/tinyld.md) | best label | 81.8 | 90.5 | 67.0 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | fixed rule | 80.4 | 84.3 | 81.0 |
 | 29 | [TinyLD heavy](models/tinyld-heavy.md) | best label | 82.1 | 90.8 | 66.8 |
 | 29 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 82.0 | 90.4 | 90.1 |
 | 29 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 80.9 | 90.1 | 90.0 |
+| 29 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 83.2 | 90.2 | 93.5 |
 | 24 | [qanastek-51](models/qanastek-51.md) | fixed rule | 94.2 | 97.2 | 77.1 |
 | 24 | [qanastek-51](models/qanastek-51.md) | best label | 93.7 | 97.3 | 76.0 |
 | 24 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 85.4 | 91.0 | 90.7 |
 | 24 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 84.2 | 90.7 | 90.5 |
+| 24 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 88.2 | 90.8 | 93.6 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | fixed rule | 92.6 | 94.9 | 70.1 |
 | 15 | [papluca-xlmr](models/papluca-xlmr.md) | best label | 90.8 | 95.6 | 57.4 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | fixed rule | 87.4 | 95.2 | 57.8 |
 | 15 | [dinalzein-xlmr](models/dinalzein-xlmr.md) | best label | 87.2 | 95.3 | 55.3 |
 | 15 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 87.9 | 90.6 | 92.0 |
 | 15 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 86.4 | 90.4 | 91.9 |
+| 15 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 88.5 | 90.7 | 95.0 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | fixed rule | 98.0 | 98.6 | 7.6 |
 | 5 | [joshi-xlmr](models/joshi-xlmr.md) | best label | 98.0 | 98.6 | 0.0 |
 | 5 | **[A2 round 18, int8](models/a2-r18-int8.md)** | fixed rule | 93.9 | 92.4 | 97.6 |
 | 5 | **[A2 round 18, 3-bit](models/a2-r18-3bit.md)** | fixed rule | 93.7 | 92.2 | 97.8 |
+| 5 | **[B2 round 19, int8](models/b2-r19-int8.md)** | fixed rule | 92.9 | 90.9 | 98.2 |
 
 ## How to read the figures
 
