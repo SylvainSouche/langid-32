@@ -17,6 +17,8 @@ The most accurate langid-32 model. It identifies 34 languages, names every langu
 language outside the 34. 3.3 MB in 8 bits; it needs only Python and NumPy, and runs faster with ONNX Runtime.
 
 - **Dataset:** [langid-32](https://huggingface.co/datasets/SylvainSouche/langid-32), where the texts, their sources and their labels are described.
+- **Demo:** [try it in your browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live), and choose B2 in the list. Your text stays on your
+  computer.
 - **Faster model:** [langid-32 A2](https://huggingface.co/SylvainSouche/langid-32-a2), for texts in one language.
 - **Code:** [GitHub project](https://github.com/SylvainSouche/langid-32).
 
@@ -133,6 +135,68 @@ What was measured, then what we think explains it.
 | `other` answered on our languages | 86% of the cases are Croatian sentences | The same confusion, seen from the other side |
 | Text made of names only | 4.5% are answered `other`, 3.3% Hungarian | A name looks like a word of the language it comes from |
 | Short text | English, Finnish and Spanish are under their target; most of the misses are answered nothing or `other` | Too little evidence |
+
+## Benchmark
+
+Every tool ran on GitHub, on the same texts. All figures, with one page per tool, are on the
+[results page](https://github.com/SylvainSouche/langid-32/tree/benchmark-results), and what they show is discussed in
+[existing identifiers](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/landscape.md). Percentages, 8-bit file.
+
+**Large identifiers**, all read with the same rule:
+
+| Test | B2, all 34 languages | GlotLID v4 | OpenLID v3 | fastText lid.176 | polyglot-multilabel |
+|---|---:|---:|---:|---:|---:|
+| Text in one language, exactly right† | 98.9 | 97.6 | 95.7 | 91.3 | 97.3 (98.9) |
+| Mix of 2, exactly right† | 95.8 | 0 | 0 | 0 | 91.1 (95.9) |
+| Mix of 5, exactly right† | 88.6 | 0 | 0 | 0 | 66.3 (89.2) |
+| FLORES+, our languages, exactly right | 99.1 | 98.5 | 98.0 | 93.7 | 98.8 (99.2) |
+| FLORES+, other languages, none of ours named | 97.6 | **99.8** | **98.9** | 92.6 | 91.8 (97.6) |
+| CommonLID, our languages, exactly right | 90.1 | **91.7** | 86.8 | **91.9** | **93.5** (90.1) |
+| CommonLID, other languages, none of ours named | 92.7 | **96.1** | **94.2** | 87.6 | 85.2 (92.8) |
+| Nordic DSL, exactly right | 92.1 | **93.2** | 91.4 | 81.2 | **94.4** (91.6) |
+
+**Figures in parentheses:** polyglot-multilabel does not support Nynorsk, so it is only scored on texts in the 33 other languages. The
+figure in parentheses is B2 restricted to those same 33 languages, on the same texts. The other tools support all 34, so they compare
+directly with the B2 column. **Bold**: the tool does better than B2 on the same texts.
+
+GlotLID, OpenLID and fastText are built to give one language, so they cannot name a mix. An added
+`other` is not counted as an error, for any tool, on our own languages.
+
+**Small JavaScript tools**, each read on its single best answer:
+
+| Text in one language, right answer | B2, all 34 languages | TinyLD | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|
+| FLORES+ | 98.4 | 96.4 (99.3) | **99.9** (98.3) | **99.7** (98.3) | 98.2 (98.4) |
+| CommonLID, web pages | 90.8 | 90.5 (90.8) | **96.2** (90.8) | **94.7** (90.8) | 90.8 (90.8) |
+| Nordic DSL | 93.0 | 82.0 (92.4) | **93.3** (92.4) | 92.2 (92.4) | 89.6 (92.4) |
+| Project's test† | 98.6 | 94.3 (99.2) | **99.0** (98.5) | 98.4 (98.5) | 95.9 (98.6) |
+
+**Figures in parentheses:** each tool is only scored on texts in the languages it supports. The figure in parentheses is B2
+restricted to those same languages, on the same texts, so it is the one to compare with the tool. It changes from one tool to the next
+because their languages differ: TinyLD supports 29 of the 34 (not Catalan, Croatian, Maltese, Nynorsk or Slovenian), ELD 31 (not
+Irish, Maltese or Nynorsk) and CLD3 33 (not Nynorsk). **Bold**: the tool does better than B2 on the same texts.
+
+| | B2 | TinyLD | ELD large | ELD extra small | CLD3 |
+|---|---:|---:|---:|---:|---:|
+| FLORES+, 189 other languages, none of ours named | **98.1** | 72.3 | 62.6 | 64.0 | 86.4 |
+| Languages known, of the 34 | **34** | 29 | 31 | 31 | 33 |
+| Size | 3.3 MB | 0.6 MB | 4.5 MB | 1.0 MB | 1.1 MB |
+
+These tools read thousands of texts per second. B2 is far slower: 166 with ONNX Runtime, on one thread.
+
+† An earlier version of the project's test. It comes from the same sources as the training texts, which favours B2.
+
+**In short:** B2 is the best of these tools at naming the languages of a mix. For text always in one language that ELD knows, ELD is
+better and much faster. On web pages, several tools do better than B2.
+
+| Goal against other tools | Result | Met |
+|---|---|---|
+| Text in one language within 0.5 points of the best tool | 0.52 points below ELD large† (98.5 against 99.0), on best answers, in the 31 languages it supports | no |
+| Mixed text at least 20 points above the best tool | 4.8 points above polyglot-multilabel†, in the 33 languages it supports | no |
+| FLORES+: our languages detected, 99% on average | 99.5 | **yes** |
+| FLORES+: other languages refused, 90% on average | 97.6 | **yes** |
+| 10 MB in full precision, 3 MB compressed | 12.8 MB; 3.3 MB in 8 bits, 1.7 MB in 4 bits | in part |
+| No PyTorch, 1,000 texts per second on one core | No PyTorch; 166 with ONNX Runtime, less with NumPy | no |
 
 ## How to use it
 

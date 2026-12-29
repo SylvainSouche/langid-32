@@ -13,6 +13,8 @@ label {font-weight: 600}
 .actions, .examples, .chips {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
 textarea {display: block; width: 100%; margin: 6px 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
   background: transparent; color: inherit; font: inherit; font-size: 16px; resize: vertical}
+select {border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--page); color: inherit; font: inherit;
+  font-size: 16px; max-width: 100%}
 button, .button {border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; background: transparent; color: inherit;
   font: inherit; text-decoration: none; cursor: pointer}
 button:hover, .button:hover {border-color: var(--bar)}

@@ -58,8 +58,8 @@ Two rules keep the stages apart, checked by `tests/test_boundaries.py`:
 | A2 | hashed character n-gram embeddings, one hidden layer |
 | B2 | byte-level Transformer |
 
-A2 and B2 are published ([A2](https://huggingface.co/SylvainSouche/langid-32-a2), [B2](https://huggingface.co/SylvainSouche/langid-32-b2)). A2 has a
-[demo in the browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live). Results and comparisons with other
+A2 and B2 are published ([A2](https://huggingface.co/SylvainSouche/langid-32-a2), [B2](https://huggingface.co/SylvainSouche/langid-32-b2)). Both run in the
+[browser demo](https://huggingface.co/spaces/SylvainSouche/langid-32-live). Results and comparisons with other
 identifiers are in the [model documentation](docs/models/README.md).
 
 ## Install and test
