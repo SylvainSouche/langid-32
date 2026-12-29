@@ -35,6 +35,14 @@ def test_real_registry_fits_in_one_run(tmp_path):
     assert set(found["units"]) == {(m, t) for m in models for t in tests}
 
 
+def test_a_fast_model_takes_one_job_per_test_and_keeps_its_results(tmp_path):
+    models, tests = b.load_registry()
+    slow = {k: v for k, v in models["a2-r18-int8"].items() if k != "shards"}
+    for t in tests.values():
+        assert b.shards_of(models["a2-r18-int8"], t) == 1
+        assert b.fingerprint(slow, t) == b.fingerprint(models["a2-r18-int8"], t)
+
+
 def test_first_run_scores_each_pair_once(tmp_path):
     found = b.plan(tmp_path, copy())
     assert len(found["units"]) == 4
