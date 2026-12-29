@@ -33,11 +33,32 @@ What was measured: the published [A2](https://huggingface.co/SylvainSouche/langi
 
 ## Reading them
 
-- **B2 is the most accurate**, and the only one that handles mixed text well: it sees the order of the text.
+- **B2 is the most accurate**, and the only one that handles mixes of short sentences well: it sees the order of the text.
+- **On mixes of long sentences, A2 is better.** The mixes of the table have sentences of 80 bytes at most, in training as in the test. In
+  mixes of 2 with 200 to 300 characters in all, B2 is exactly right 76.5% of the time and A2 88.0%.
 - **A2 is nearly as good on text in one language**, and about 30 times faster on a laptop.
 - **A1 is the smallest and the fastest**, and clearly behind on short text and close languages.
 - **Names only:** A2 nearly always gives an answer, mostly `other`, because of the way it computes it
   ([design](design.md#a2-embeddings-of-character-groups)).
+
+## The 8 close languages
+
+A2 and B2 also have a score for 8 languages outside the 34. `detect` answers `other` for them; `detect_close` names them. How often each is
+named, measured with `evaluation/eval_all_languages.py`, B2 / A2:
+
+| Language | Alone, 50 characters or more | Alone, under 50 | In a mix of 2 |
+|---|---:|---:|---:|
+| Aragonese | 99.5 / 97.7 | 96.2 / 92.3 | 67.0 / 31.7 |
+| Asturian | 99.3 / 98.2 | 87.6 / 88.7 | 61.7 / 23.3 |
+| Bosnian | 89.6 / 93.2 | 94.7 / 95.8 | 21.7 / 21.0 |
+| Cantonese | 99.5 / 92.7 | 99.6 / 90.2 | 55.7 / 17.0 |
+| Faroese | 99.1 / 98.9 | 95.5 / 93.2 | 54.0 / 30.7 |
+| Galician | 99.3 / 99.3 | 91.3 / 89.1 | 53.4 / 26.0 |
+| Occitan | 99.2 / 99.5 | 90.8 / 90.8 | 58.7 / 34.3 |
+| Serbian, Latin script | 98.8 / 98.9 | 98.8 / 98.8 | 32.0 / 17.7 |
+
+Alone, most are recognised about as well as the 34. In a mix they are not: their scores are not trained on mixes. Bosnian is the hardest,
+because it shares most of its sentences with Croatian and Serbian. The model pages have the detail.
 
 ## Known weaknesses
 
