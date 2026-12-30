@@ -47,7 +47,7 @@ def classes() -> list[str]:
 
 
 # --- registry -----------------------------------------------------------------------------
-MODEL_KEYS = {"name", "kind", "repo", "revision", "output", "file", "labels", "about", "title", "scheme", "url", "sha256", "gated",
+MODEL_KEYS = {"name", "shards", "kind", "repo", "revision", "output", "file", "labels", "about", "title", "scheme", "url", "sha256", "gated",
               "package", "version", "integrity", "module"}
 TEST_KEYS = {"name", "title", "kind", "repo", "revision", "shards", "sha256", "gated", "about", "files", "text", "label",
              "scheme", "labels", "per_label", "scope", "report_apart", "pattern", "one_language", "code"}
@@ -101,8 +101,9 @@ def fingerprint(model: dict, test: dict) -> str:
 
 
 def shards_of(model: dict, test: dict) -> int:
-    """Parallel jobs for one pair. A fastText model or a JavaScript tool reads a whole test in minutes."""
-    return 1 if model["kind"] in ("fasttext", "npm") else int(test.get("shards", 1))
+    """Parallel jobs for one pair. A fastText model or a JavaScript tool reads a whole test in minutes; another
+    fast model says so with shards = 1."""
+    return 1 if model["kind"] in ("fasttext", "npm") else int(model.get("shards", test.get("shards", 1)))
 
 
 def saved_fingerprint(path: Path) -> str | None:

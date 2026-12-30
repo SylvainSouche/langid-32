@@ -15,7 +15,7 @@ enabled = true
 
 | Where | What to run |
 |---|---|
-| On your computer | `langid32 train a2-shared` |
+| On your computer | `langid32 train a2-shared` or `langid32 train b2-shared` |
 | On GitHub | commit the setting on a branch, then run the workflow *Prepare dataset and train three language-ID routes* on that branch |
 
 | Setting | Meaning |

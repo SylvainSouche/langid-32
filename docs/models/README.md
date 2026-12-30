@@ -20,10 +20,11 @@ for a language outside the 34.
 |---|---|---:|---|
 | **A1** | Counts groups of characters; one layer | 2.4 MB | Speed and size |
 | **A2** | Groups of characters, with one hidden layer | 4.5 MB | Texts in one language; a balance of speed and accuracy |
-| **B2** | Reads bytes in order; a small Transformer | 3.3 MB | Accuracy, above all on mixed text; slower |
+| **B2** | Reads bytes in order; a small Transformer | 3.3 MB | Accuracy, above all on mixes of short sentences; slower |
 
-**A2 is published**: [SylvainSouche/langid-32-a2](https://huggingface.co/SylvainSouche/langid-32-a2), with a
-[demo in the browser](https://huggingface.co/spaces/SylvainSouche/langid-32-live). You can train all three yourself:
+**A2 and B2 are published**: [langid-32-a2](https://huggingface.co/SylvainSouche/langid-32-a2) and
+[langid-32-b2](https://huggingface.co/SylvainSouche/langid-32-b2). You can try both in the
+[browser demo](https://huggingface.co/spaces/SylvainSouche/langid-32-live). You can train all three yourself:
 see [the guide](../routes.md#choosing-and-changing-a-model).
 
 | Page | What it covers |

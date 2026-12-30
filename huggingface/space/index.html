@@ -12,8 +12,14 @@
 <main>
 <h1>langid-32: which languages are in this text?</h1>
 <p>Type or paste a text: the scores follow as you type. They are independent and do not add up to 100, so a text in two
-languages can score high on both. The model covers 34 languages and answers <em>other or unclear</em> for the rest.
-<a href="https://huggingface.co/SylvainSouche/langid-32-a2" target="_blank" rel="noopener">Model and its limits</a>.</p>
+languages can score high on both. The models cover 34 languages and answer <em>other or unclear</em> for the rest.</p>
+
+<p class="actions"><label for="model">Model</label>
+<select id="model" autocomplete="off">
+<option value="a2">A2: the fastest (4.5 MB)</option>
+<option value="b2">B2: the most accurate (3.3 MB)</option>
+</select>
+<a id="page" href="https://huggingface.co/SylvainSouche/langid-32-a2" target="_blank" rel="noopener">A2: model page and its limits</a></p>
 
 <section id="gate" class="box">
 <p id="message" role="status">Loading</p>

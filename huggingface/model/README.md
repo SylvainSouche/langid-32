@@ -64,20 +64,21 @@ Tatoeba, CC BY 2.0 FR), and 12,000 unpublished sentences found in several of Cro
 
 ### A1, A2 and B2
 
-The project makes three models from the same kind of data. A2 is the middle one, and the only one published.
+The project makes three models from the same kind of data. A2 is the middle one. [B2](https://huggingface.co/SylvainSouche/langid-32-b2) is published too.
 
 | | A1 | **A2** | B2 |
 |---|---:|---:|---:|
 | How it works | Counts groups of characters | Embeds groups of characters | Small Transformer, reads bytes in order |
 | Size, 8 bits | 2.4 MB | **4.5 MB** | 3.3 MB |
 | Texts per second, one thread | 3,089 | **2,670** | 166 |
-| Text in one language, exactly right | 94.4 | **98.1** | 98.6 |
-| Mix of 2 languages, exactly right | 80.0 | **84.4** | 94.8 |
-| First 20 characters, exactly right | 65.7 | **83.2** | 82.5 |
-| Targets met, of 124 | 72 | **103** | 115 |
+| Text in one language, exactly right | 94.4 | **98.1** | 98.9 |
+| Mix of 2 languages, exactly right | 80.0 | **84.4** | 95.3 |
+| First 20 characters, exactly right | 65.7 | **83.2** | 82.6 |
+| Targets met, of 124 | 72 | **103** | 116 |
 
-A2 comes close to B2 on text in one language and is about 16 times faster. B2 is much better on mixed text, because it sees the order
-of the text. More in the [comparison of the three](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/results.md).
+A2 comes close to B2 on text in one language and is about 16 times faster. B2 is much better on mixes of
+short sentences, because it sees the order of the text; A2 is better on [mixes of long ones](#mixes-of-long-sentences).
+More in the [comparison of the three](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/results.md).
 
 ## Results against the objectives
 
@@ -118,6 +119,47 @@ This rule was added after a first reading of the results. Without it, text in on
 | Ruled-out language named, Croatian and Bosnian, worst case | ≤ 10 | 27.3 | no |
 
 A plain [word list](https://github.com/SylvainSouche/langid-32/tree/main/config/word-lists) does better on this test. Use it if you only need to separate these three languages.
+
+### Mixes of long sentences
+
+The mixes of the test above are made of short sentences, up to 80 bytes each: about 75 letters in Latin script,
+40 in Cyrillic or Greek, 26 characters in Chinese.
+Mixes of 2 of our languages, built from test sentences of 20 to 200 characters:
+
+| Total length of the mix | Exactly right |
+|---|---:|
+| Under 100 characters | 82.7 |
+| 100 to 150 | 86.2 |
+| 150 to 200 | 86.0 |
+| 200 to 300 | 88.0 |
+| 300 or more | 97.5 |
+
+**A2 keeps its level on longer sentences.** B2 does better under 150 characters, then falls to 76.5 between 200 and 300.
+
+### The 8 close languages
+
+The model also scores 8 languages outside the 34. `detect` answers `other` for them; `detect_close` names them. The targets above do not
+cover them, so they are measured here with the same rule: a score of at least 0.5, and at least 0.2 above every language left out. The
+table gives how often each is named, in percent; "exactly right" means that it is named and nothing wrong is added.
+
+| Language | 50 characters or more | Under 50 | Exactly right | FLORES+ | In a mix of 2 |
+|---|---:|---:|---:|---:|---:|
+| Aragonese | 97.7 | 92.3 | 96.6 | 96.0 | 31.7 |
+| Asturian | 98.2 | 88.7 | 96.5 | 99.0 | 23.3 |
+| Bosnian | 93.2 | 95.8 | 74.8 | 95.5 | 21.0 |
+| Cantonese | 92.7 | 90.2 | 90.5 | 78.5 | 17.0 |
+| Faroese | 98.9 | 93.2 | 94.7 | 99.5 | 30.7 |
+| Galician | 99.3 | 89.1 | 96.4 | 97.0 | 26.0 |
+| Occitan | 99.5 | 90.8 | 97.5 | 99.5 | 34.3 |
+| Serbian, Latin script | 98.9 | 98.8 | 90.2 | 91.0 | 17.7 |
+
+- **Alone in a text**, two of the 8 reach the goal of the 34 languages, 99%, on 50 characters or more, and all are above 92%. Bosnian is often
+  named together with, or taken for, Croatian or Serbian that a word rules out.
+- **In a mix, they are often missed.** Each mix is one sentence in this language and one in another of ours. The 34 languages are found
+  94% of the time in the same test. The scores of these 8 were not trained on mixes.
+- **Web pages are harder.** On CommonLID: Occitan 89.0, Aragonese 82.4, Cantonese 43.0. Cantonese is often read as Chinese there.
+
+FLORES+ has 200 sentences per language, written independently of our sources. Its Serbian is in Cyrillic, converted here to Latin script.
 
 ### Why some targets are missed
 

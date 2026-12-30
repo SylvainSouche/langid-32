@@ -106,6 +106,11 @@ def output_count(hyper: dict, classes: int) -> int:
     return classes - 1 + len(hyper.get("oos_groups", [])) + extra
 
 
+def own_other(hyper: dict) -> bool:
+    """Mode neighbours with a trained output for "other" itself, the last group (--own-other)."""
+    return (hyper.get("oos_groups") or [None])[-1] == "other"
+
+
 def public_scores(raw: np.ndarray, hyper: dict) -> np.ndarray:
     """Reported scores (34 languages plus "other") from the model's own outputs.
 
@@ -121,9 +126,11 @@ def public_scores(raw: np.ndarray, hyper: dict) -> np.ndarray:
     groups = len(hyper.get("oos_groups", []))
     if mode == "neighbours":
         # other = the highest neighbour, or 1 - the highest of every output when none is high.
+        # With an output of its own (the last group), nothing is derived.
         in_scope, neighbours = raw[:, :-groups], raw[:, -groups:]
-        derived = 1.0 - np.maximum(in_scope.max(1), neighbours.max(1))
-        other = np.maximum(derived, neighbours.max(1))
+        other = neighbours.max(1)
+        if not own_other(hyper):
+            other = np.maximum(1.0 - np.maximum(in_scope.max(1), other), other)
         return np.insert(in_scope, other_index, other, axis=1).astype(np.float32)
     in_scope = raw[:, :raw.shape[1] - groups] if groups else raw
     other = raw[:, -groups:].max(1) if groups else 1.0 - in_scope.max(1)
@@ -137,13 +144,21 @@ def neighbour_decision(raw: np.ndarray, hyper: dict, merge: bool) -> tuple[np.nd
     merge=True: the neighbours count as one language, the highest of them (a sentence that is
     either Galician or Asturian is out of scope either way). Columns: in-scope, neighbours (or
     their highest), derived other. Returns (scores, named).
+
+    With an "other" output of its own, nothing is derived. merge=True: it is one of the neighbours, and the
+    last column is 0. merge=False: it is the last column, named when no neighbour is (it rises with them).
     """
     raw, _ = _clusters.split(raw, hyper)
     groups = len(hyper["oos_groups"])
     in_scope, neighbours = raw[:, :-groups], raw[:, -groups:]
+    if own_other(hyper) and not merge:
+        scores = np.asarray(raw, dtype=np.float32)
+        named = decide(scores)
+        named[:, -1] &= ~named[:, -groups:-1].any(1)
+        return scores, named
     if merge:
         neighbours = neighbours.max(1, keepdims=True)
-    derived = 1.0 - np.maximum(in_scope.max(1), neighbours.max(1))
+    derived = np.zeros(len(raw)) if own_other(hyper) else 1.0 - np.maximum(in_scope.max(1), neighbours.max(1))
     scores = np.column_stack([in_scope, neighbours, derived]).astype(np.float32)
     return scores, decide(scores, scores.shape[1] - 1)
 

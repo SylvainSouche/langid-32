@@ -14,6 +14,8 @@
 #   package    "npm" only: the package, with its exact version, integrity (npm's sha512) and module to import
 #   gated      true: the model needs HF_TOKEN; changing it does not rerun anything
 #   labels     optional: the model's label -> our language code, when labels are not codes
+#   shards     optional: parallel jobs per test, instead of the number given by the test (1 for a fast model);
+#              changing it does not rerun anything
 #   about      free text; changing it does not rerun anything
 
 [[model]]
@@ -152,6 +154,7 @@ kind = "ours"
 repo = "SylvainSouche/langid-32-a2"
 revision = "895dba3c2b744a0826e0d3abc962be79bae0809d"
 file = "a2-int8.safetensors"
+shards = 1
 gated = true
 about = "Our published A2: hashed character n-gram embeddings with one hidden layer, 34 languages, 4.5 MB."
 
@@ -162,5 +165,16 @@ kind = "ours"
 repo = "SylvainSouche/langid-32-a2"
 revision = "895dba3c2b744a0826e0d3abc962be79bae0809d"
 file = "a2-3bit.safetensors"
+shards = 1
 gated = true
 about = "Our published A2: hashed character n-gram embeddings with one hidden layer, 34 languages, 1.9 MB."
+
+[[model]]
+name = "b2-r19-int8"
+title = "B2 round 19, int8"
+kind = "ours"
+repo = "SylvainSouche/langid-32-b2"
+revision = "9350d6a8dfcf5e8af7ce09e73ee41b968971da33"
+file = "b2-int8.safetensors"
+gated = true
+about = "Our published B2: a Transformer that reads bytes, 34 languages, 3.3 MB."
