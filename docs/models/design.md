@@ -20,7 +20,7 @@ The settings are in [`config/models.toml`](../../config/models.toml); [training]
 
 | | A1 | A2 | B2 |
 |---|---|---|---|
-| Reads | Groups of 2 to 5 characters | Groups of 2 to 5 characters | The first 512 bytes |
+| Reads | Groups of 2 to 5 characters | Groups of 2 to 5 characters | Up to 512 bytes per call; split longer text into sentences first |
 | Network | One linear layer | Average of 32-number embeddings, one hidden layer of 512 | Transformer: 6 layers, width 224, 7 heads |
 | Slots for character groups | 65,536 | 131,072 | – |
 | Parameters | about 2.4 million | 4.2 million | 3.2 million |
@@ -67,4 +67,5 @@ name nothing in a list of names.
 
 `src/langid32/runtime.py` reads the three models with Python and NumPy only. B2 can also run on ONNX Runtime, which is faster
 (`training/export_formats.py`). A model is one `safetensors` file: the weights, the
-list of languages and the settings. Weights can be stored in 32 bits, 8 bits, or fewer: 3 for A2, 4 for B2.
+list of languages and the settings. To find where each language is in a text, see
+[`split_languages`](../split-languages.md). Weights can be stored in 32 bits, 8 bits, or fewer: 3 for A2, 4 for B2.

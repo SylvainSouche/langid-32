@@ -278,9 +278,44 @@ model.detect_close(["Sutra ćemo ići na more.",
 # [{'hr': 1.0, 'bos_Latn': 1.0, 'srp_Latn': 1.0}, {'hr': 1.0}, {'srp_Latn': 1.0}]
 ```
 
+### Longer texts
+
+A2 reads a text of any length in one call. That is best for a text in one language. But the longer the text, the less a short passage in
+another language counts, and `detect` does not say where it is. [`split_languages`](https://github.com/SylvainSouche/langid-32/blob/main/docs/split-languages.md) finds where each language is. It uses A2 to find the changes and, if you have it,
+[B2](https://huggingface.co/SylvainSouche/langid-32-b2) to name the pieces:
+
+```sh
+pip install numpy onnxruntime "git+https://github.com/SylvainSouche/langid-32"
+```
+
+```python
+from langid32.runtime import load
+from langid32.segment import split_languages
+
+a2, b2 = load("a2-int8.safetensors"), load("b2-int8.onnx")
+split_languages("Il m'a dit: see you tomorrow at the office, puis il est parti sans attendre ma réponse.", a2, b2)
+# [("Il m'a dit: ", 'fr', 0.93), ('see you tomorrow at the office, ', 'en', 0.93),
+#  ('puis il est parti sans attendre ma réponse.', 'fr', 1.0)]
+```
+
+`split_languages(text, a2)` works with A2 alone, about ten times faster. Exactly right, in percent, on texts joined from test sentences in 33
+languages (without Croatian), with the 8-bit files:
+
+| Text | A2, one call | `split_languages`, A2 | `split_languages`, A2 + B2 |
+|---|---:|---:|---:|
+| 2 languages, 200 characters or more, within 512 bytes | 89.4 | 90.0 | **94.8** |
+| A second language that starts after 512 bytes | 17.7 | 76.7 | **84.7** |
+| One language, 8 sentences | **100.0** | 78.5 | 88.2 |
+| 2 to 4 languages, without punctuation between the sentences | – | 77.3 | **84.0** |
+| 5 to 8 foreign words inside a sentence | – | 78.7 | **80.7** |
+
+In the last two rows, the languages must also be in the right order. Each sentence is one more chance of a mistake, as the third row shows. Two or three foreign words inside a sentence are
+mostly missed.
+
 **Before relying on it:**
 
 - **Never use it to decide a person's nationality or origin.** Language does not show it.
+- In a long text, a short passage in another language is often missed: use [`split_languages`](#longer-texts).
 - Very short text is unreliable: 83.2% exactly right on the first 20 characters of a sentence, 94.7% on the first 50.
 - Informal text is harder. On tweets, 57% of pieces by Croatian authors are named Croatian.
 - A script never seen in training can be taken for one of the 34 languages.

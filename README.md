@@ -40,7 +40,8 @@ only, or with a fork.
 
 These folders hold the commands. The code they share is the Python package in `src/langid32/`,
 split the same way (`common`, `corpus`, `training`, `evaluation`), plus `runtime.py`: the
-pure-Python inference module, which needs only NumPy.
+pure-Python inference module, which needs only NumPy, and `segment.py`, which
+[finds where each language is](docs/split-languages.md) in a text.
 
 `tests/` follows the same split. `config/` holds the settings of all stages, and `docs/` starts with an
 [index](docs/README.md).
@@ -61,6 +62,9 @@ Two rules keep the stages apart, checked by `tests/test_boundaries.py`:
 A2 and B2 are published ([A2](https://huggingface.co/SylvainSouche/langid-32-a2), [B2](https://huggingface.co/SylvainSouche/langid-32-b2)). Both run in the
 [browser demo](https://huggingface.co/spaces/SylvainSouche/langid-32-live). Results and comparisons with other
 identifiers are in the [model documentation](docs/models/README.md).
+
+For long texts and texts that change language, `split_languages` returns the text in pieces of one language each:
+[how to use it](docs/split-languages.md).
 
 ## Install and test
 

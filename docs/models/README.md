@@ -35,5 +35,8 @@ see [the guide](../routes.md#choosing-and-changing-a-model).
 | [Existing identifiers](landscape.md) | The other tools, what they need, and how A2 compares |
 | [References](references.md) | Works cited |
 
+For long texts and texts that change language, [`split_languages`](../split-languages.md) uses A2 and B2 together to find where each
+language is.
+
 How the models are judged is in the [evaluation policy](../evaluation-policy.md), and how they are trained in
 [training](../training-pipeline.md).
