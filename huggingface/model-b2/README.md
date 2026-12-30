@@ -50,43 +50,74 @@ and Nynorsk as two languages. On these it should:
 
 The [targets](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/objectives.md) were set in advance and are not changed to suit a result.
 
-## The model
+## Process
+
+The same steps produce the dataset and the models:
+
+1. **Collect** text in each language from open sources, with their licences.
+2. **Curate:** remove duplicates and sentences in the wrong language, filter personal data, and balance the sources.
+3. **Split by document**, 80% for training, 10% for validation and 10% for the test, so that no document is on two sides.
+4. **Train** on the first part, and choose the version to keep on the second.
+5. **Compress and export** the weights.
+6. **Evaluate** on the test, with fixed criteria and one fixed decision rule: a language is named when its score is at least 0.5, and at
+   least 0.2 above every language left out.
+7. **Compare** with other tools on the same texts and with the same rule.
+
+## Method
 
 | | |
 |---|---|
-| Reads | The first 512 bytes of the text (UTF-8), in order |
+| Reads | The bytes of the text (UTF-8), in order, without a vocabulary: up to 512 per call. [Longer text](#longer-texts) is read sentence by sentence |
 | Network | Transformer encoder: 6 layers, width 224, 7 heads |
 | Scores | 45: the 34 languages, 8 close languages outside them, `other`, and 2 groups (Bokmål and Nynorsk; Croatian, Bosnian and Serbian) |
-| Parameters | 3,210,189 |
-| Trained on | About 2 million texts, and mixes of 2 to 5 languages made from them |
+| Parameters | 3,210,189, trained from nothing for this task |
+| Loss | Binary cross-entropy, separately for each score |
 
-The training texts are the [langid-32 dataset](https://huggingface.co/datasets/SylvainSouche/langid-32), plus two sets that are not part of it:
-[SLIDE](https://github.com/ltgoslo/slide) (127,680 Danish, Norwegian and Swedish sentences; Universal Dependencies, CC BY-SA 4.0, and
-Tatoeba, CC BY 2.0 FR), and 12,000 unpublished sentences found in several of Croatia, Bosnia and Herzegovina, and Serbia.
+- **Independent scores:** a text in French and English can score high on both.
+- **Mixes:** 30% of the texts of each pass join sentences in 2 to 5 languages. They are made afresh each time, from sentences of 80 bytes at most.
+- **Sentences valid in several languages:** Croatian, Bosnian and Serbian sentences are labelled with
+  [every language they fit](https://github.com/SylvainSouche/langid-32/blob/main/docs/shared-labels.md), according to a word list.
+- **Two stages:** the first keeps the pass with the best macro-F1 on validation. The second, at a low learning rate, keeps the pass that best
+  separates close languages.
 
-Training stopped after 14 passes over the data, when the graphics driver was replaced, and continued from the saved weights at the same
-learning rate. The same recipe run without a break will give slightly different weights.
+The [design page](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/design.md) gives the reasons and the references. Training
+again with the same data and settings gives slightly different weights.
 
-### A1, A2 and B2
+## Data
 
-The project makes three models from the same kind of data. A2 and B2 are published.
+| Set | Content | Published |
+|---|---|---|
+| [langid-32](https://huggingface.co/datasets/SylvainSouche/langid-32) | The 34 languages, and sentences in other languages for `other` | yes |
+| [SLIDE](https://github.com/ltgoslo/slide) | 127,680 Danish, Norwegian and Swedish sentences, from Universal Dependencies (CC BY-SA 4.0) and Tatoeba (CC BY 2.0 FR) | by its authors |
+| Shared sentences | 12,000 sentences found in several of Croatia, Bosnia and Herzegovina, and Serbia | no |
 
-| | A1 | A2 | **B2** |
-|---|---:|---:|---:|
-| How it works | Counts groups of characters | Embeds groups of characters | Small Transformer, reads bytes in order |
-| Size, 8 bits | 2.4 MB | 4.5 MB | **3.3 MB** |
-| Texts per second, one thread | 3,089 | 2,670 | **166** (ONNX) |
-| Text in one language, exactly right | 94.4 | 98.1 | **98.9** |
-| Mix of 2 languages, exactly right | 80.0 | 84.4 | **95.3** |
-| First 20 characters, exactly right | 65.7 | 83.2 | **82.6** |
-| Targets met, of 124 | 72 | 103 | **116** |
+Each pass reads about 2.3 million texts, mixes included. The sources, the filters and the labels are described on the dataset page.
+`langid32 train` uses the published dataset only; the other two sets have to be added to it to train on the same data.
 
-Choose B2 for the best accuracy, and for text that mixes short sentences. Choose A2 for speed, about 16 times faster and close to B2 on
-text in one language, and [for mixes of long sentences](#mixes-of-long-sentences).
-A1 was trained without the shared Croatian, Bosnian and Serbian labels. More in the
-[comparison of the three](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/results.md).
+## Tools
 
-## Results against the objectives
+All are in the [GitHub project](https://github.com/SylvainSouche/langid-32), under the MIT licence.
+
+| To | Use |
+|---|---|
+| Build the dataset | `langid32 dataset build` ([guide](https://github.com/SylvainSouche/langid-32/blob/main/docs/routes.md)) |
+| Train | `langid32 train b2-shared` ([settings](https://github.com/SylvainSouche/langid-32/blob/main/config/models.toml), [steps](https://github.com/SylvainSouche/langid-32/blob/main/docs/training-pipeline.md)) |
+| Compress and export | `training/quantize_checkpoint.py`, `training/export_model.py`, `training/export_formats.py` |
+| Check the targets | `evaluation/evaluate_model.py` ([criteria](https://github.com/SylvainSouche/langid-32/blob/main/docs/evaluation-policy.md)) |
+| Compare with other tools | `evaluation/benchmark.py`, on GitHub Actions ([guide](https://github.com/SylvainSouche/langid-32/blob/main/evaluation/README.md)) |
+
+## Results
+
+**Every B2 figure on this page was measured on the weights published here**, with `b2-int8.safetensors` or the same 8-bit weights in the project's
+code, unless another file is named. The project ran all the tests itself:
+
+| Test | Made by | Texts |
+|---|---|---|
+| Project's test and mixes | this project | From the same sources as the training texts, but from other documents |
+| Croatian, Bosnian and Serbian test | this project | Translations of the same news (SETimes) and of FLORES+ |
+| [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus), [CommonLID](https://huggingface.co/datasets/commoncrawl/CommonLID), [Nordic DSL](https://huggingface.co/datasets/strombergnlp/nordic_langid) | others | Public, and independent of this project |
+
+### Against the objectives
 
 **The model does not meet every target.** Measured on 193,262 texts kept out of training, with the 8-bit file. Percentages.
 
@@ -95,6 +126,7 @@ A1 was trained without the shared Croatian, Bosnian and Serbian labels. More in 
 | Each language detected, 50 characters or more | 99\* | 34 of 34 languages | **yes** |
 | Each language detected, under 50 characters | 95\* | 31 of 34 languages | no |
 | Text in one language, exactly right | 98\* | 98.9 | **yes** |
+| Macro-F1 | – | 98.3 | no target |
 | False positives, each language and `other` | 0.1\* | 31 of 35 | no |
 | Mix of 2: languages found | 95 | 98.1 | **yes** |
 | Mix of 2: exactly right | 85 | 95.3 | **yes** |
@@ -111,10 +143,10 @@ A1 was trained without the shared Croatian, Bosnian and Serbian labels. More in 
 
 **The mixes of this test are made of short sentences**, up to 80 bytes each: about 75 letters in Latin script,
 40 in Cyrillic or Greek, 26 characters in Chinese.
-On longer sentences B2 does [much less well](#mixes-of-long-sentences).
+On mixes of longer sentences read in one call, B2 does [much less well](#mixes-of-long-sentences).
 
-The 8-bit ONNX file meets 115 targets and full precision 115: both also miss false positives for Slovenian, at the limit. The 4-bit file
-meets 112: it loses a little on short text and on Bokmål.
+Macro-F1 is also 98.3 in full precision, in 4 bits and with the 8-bit ONNX file. The 8-bit ONNX file and full precision each meet 115 targets:
+both also miss false positives for Slovenian, at the limit. The 4-bit file meets 112: it loses a little on short text and on Bokmål.
 
 **A sentence can have two right answers.** Many Croatian sentences are also correct Bosnian or Serbian, which are `other`.
 Naming both then counts as right ([how these sentences are recognised](https://huggingface.co/datasets/SylvainSouche/langid-32#sentences-valid-in-several-languages)).
@@ -143,8 +175,12 @@ Mixes of 2 of our languages, built from test sentences of 20 to 200 characters:
 | 200 to 300 | 76.5 |
 | 300 or more | 70.3 |
 
-**B2 often misses one of the languages when the sentences are long.** English suffers most: found in 40% of mixes of 200 to 300 characters.
-A2 stays at 86 to 88% from 100 to 300 characters. For long mixed text, cut it into sentences first, or use A2.
+**This limit concerns mixes, not long texts in one language:** alone in a text of 50 characters or more, each of the 34 languages reaches its
+detection target.
+
+**B2 often misses one of the languages when the sentences of a mix are long.** English suffers most: found in 40% of mixes of 200 to 300 characters.
+A2 stays at 86 to 88% from 100 to 300 characters. Read [sentence by sentence](#longer-texts), the
+same kind of text rises from 78.0 to 96.8.
 
 ### The 8 close languages
 
@@ -183,7 +219,26 @@ What was measured, then what we think explains it.
 | Mixes of long sentences | See above | The mixes made for training only had short sentences |
 | Short text | English, Finnish and Spanish are under their target; most of the misses are answered nothing or `other` | Too little evidence |
 
-## Benchmark
+### A1, A2 and B2
+
+The project makes three models from the same kind of data. A2 and B2 are published.
+
+| | A1 | A2 | **B2** |
+|---|---:|---:|---:|
+| How it works | Counts groups of characters | Embeds groups of characters | Small Transformer, reads bytes in order |
+| Size, 8 bits | 2.4 MB | 4.5 MB | **3.3 MB** |
+| Texts per second, one thread | 3,089 | 2,670 | **166** (ONNX) |
+| Text in one language, exactly right | 94.4 | 98.1 | **98.9** |
+| Mix of 2 languages, exactly right | 80.0 | 84.4 | **95.3** |
+| First 20 characters, exactly right | 65.7 | 83.2 | **82.6** |
+| Targets met, of 124 | 72 | 103 | **116** |
+
+Choose B2 for the best accuracy, and for text that mixes short sentences. Choose A2 for speed, about 16 times faster and close to B2 on
+text in one language, and for mixes of long sentences that you cannot [split](#longer-texts).
+A1 was trained without the shared Croatian, Bosnian and Serbian labels. More in the
+[comparison of the three](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/results.md).
+
+### Benchmark against large Transformers
 
 B2 is compared with six large Transformers that identify languages. All six are fine-tuned from XLM-RoBERTa-base, with 278 million parameters:
 87 times more than B2. Every model ran on GitHub, on the same texts, and is read with the same rule. Percentages; B2 is the 8-bit file.
@@ -206,7 +261,7 @@ B2 is compared with six large Transformers that identify languages. All six are 
 those same languages, on the same texts, so it is the one to compare with the model. It changes from one model to the next because their
 languages differ. A dash means that no text of the test fits. **Bold** in a score: the model does better than B2 on the same texts.
 
-† An earlier version of the project's test. It comes from the same sources as the training texts, which favours B2, and its mixes are made
+† The project's test, in another version than in the tables above, so the figures of B2 differ slightly. It comes from the same sources as the training texts, which favours B2, and its mixes are made
 of short sentences. Few of its mixes of 5 stay within the 15 languages of papluca and dinalzein.
 
 **What it shows**
@@ -283,6 +338,34 @@ model.detect_close(["Sutra ćemo ići na more.",
 # [{'hr': 0.99, 'bos_Latn': 1.0, 'srp_Latn': 1.0}, {'hr': 1.0}, {'srp_Latn': 1.0}]
 ```
 
+### Longer texts
+
+B2 works best on sentences. A longer text is not a problem: split it into sentences, and read them one by one. This also tells you which
+sentence is in which language.
+
+```python
+import re
+from collections import Counter
+
+def detect_long(text):
+    sentences = [s for s in re.split(r"(?<=[.!?…])\s+|(?<=[。！？])|\n+", text) if s.strip()]
+    return Counter(language for answer in model.detect(sentences) for language in answer)
+
+detect_long("Der Zug hat heute leider Verspätung. Wir warten seit einer Stunde. The next train leaves at noon.")
+# Counter({'de': 2, 'en': 1})      number of sentences in each language
+```
+
+Measured with the 8-bit ONNX file, on texts joined from test sentences in 33 languages (without Croatian), exactly right:
+
+| Text | Read in one call | Sentence by sentence |
+|---|---:|---:|
+| 2 languages, 200 characters or more, within 512 bytes | 78.0 | **96.8** |
+| A second language that starts after 512 bytes | 0 | **87.7** |
+| One language, 8 sentences | **100.0** | 89.8 |
+
+Each sentence is one more chance of a mistake: in the last row, 10% of the texts get a language too many. In a long text, treat a
+language named in a single sentence with caution.
+
 In PyTorch, with the [project](https://github.com/SylvainSouche/langid-32) installed:
 
 ```python
@@ -294,8 +377,9 @@ model = LanguageIdentifier("b2-pytorch.pt")
 
 - **Never use it to decide a person's nationality or origin.** Language does not show it.
 - Very short text is unreliable: 82.6% exactly right on the first 20 characters of a sentence, 95.1% on the first 50.
-- It only reads the first 512 bytes: about 500 letters in Latin script, 170 characters in Chinese. A language that starts later is not seen.
-- In a mix of long sentences, it often misses one language, above all English: cut the text into sentences first.
+- One call reads up to 512 bytes: about 500 letters in Latin script, 170 characters in Chinese. `detect` does not split the text for you:
+  give it [longer text](#longer-texts) sentence by sentence.
+- When several long sentences are read in one call, it often misses one of their languages, above all English.
 - Close languages outside the 34 are often taken for one of ours in very short text: 13% of the time at 10 to 40 characters.
 - Spoken varieties of Arabic are all named `ar`.
 

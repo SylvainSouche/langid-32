@@ -20,7 +20,7 @@ The settings are in [`config/models.toml`](../../config/models.toml); [training]
 
 | | A1 | A2 | B2 |
 |---|---|---|---|
-| Reads | Groups of 2 to 5 characters | Groups of 2 to 5 characters | The first 512 bytes |
+| Reads | Groups of 2 to 5 characters | Groups of 2 to 5 characters | Up to 512 bytes per call; split longer text into sentences first |
 | Network | One linear layer | Average of 32-number embeddings, one hidden layer of 512 | Transformer: 6 layers, width 224, 7 heads |
 | Slots for character groups | 65,536 | 131,072 | – |
 | Parameters | about 2.4 million | 4.2 million | 3.2 million |
