@@ -67,7 +67,7 @@ The same steps produce the dataset and the models:
 
 | | |
 |---|---|
-| Reads | The first 512 bytes of the text (UTF-8), in order, without a vocabulary |
+| Reads | The bytes of the text (UTF-8), in order, without a vocabulary: up to 512 per call. [Longer text](#longer-texts) is read sentence by sentence |
 | Network | Transformer encoder: 6 layers, width 224, 7 heads |
 | Scores | 45: the 34 languages, 8 close languages outside them, `other`, and 2 groups (Bokmål and Nynorsk; Croatian, Bosnian and Serbian) |
 | Parameters | 3,210,189, trained from nothing for this task |
@@ -143,7 +143,7 @@ code, unless another file is named. The project ran all the tests itself:
 
 **The mixes of this test are made of short sentences**, up to 80 bytes each: about 75 letters in Latin script,
 40 in Cyrillic or Greek, 26 characters in Chinese.
-On longer sentences B2 does [much less well](#mixes-of-long-sentences).
+On mixes of longer sentences read in one call, B2 does [much less well](#mixes-of-long-sentences).
 
 Macro-F1 is also 98.3 in full precision, in 4 bits and with the 8-bit ONNX file. The 8-bit ONNX file and full precision each meet 115 targets:
 both also miss false positives for Slovenian, at the limit. The 4-bit file meets 112: it loses a little on short text and on Bokmål.
@@ -179,7 +179,8 @@ Mixes of 2 of our languages, built from test sentences of 20 to 200 characters:
 detection target.
 
 **B2 often misses one of the languages when the sentences of a mix are long.** English suffers most: found in 40% of mixes of 200 to 300 characters.
-A2 stays at 86 to 88% from 100 to 300 characters. For long mixed text, cut it into sentences first, or use A2.
+A2 stays at 86 to 88% from 100 to 300 characters. Read [sentence by sentence](#longer-texts), the
+same kind of text rises from 78.0 to 96.8.
 
 ### The 8 close languages
 
@@ -233,7 +234,7 @@ The project makes three models from the same kind of data. A2 and B2 are publish
 | Targets met, of 124 | 72 | 103 | **116** |
 
 Choose B2 for the best accuracy, and for text that mixes short sentences. Choose A2 for speed, about 16 times faster and close to B2 on
-text in one language, and [for mixes of long sentences](#mixes-of-long-sentences).
+text in one language, and for mixes of long sentences that you cannot [split](#longer-texts).
 A1 was trained without the shared Croatian, Bosnian and Serbian labels. More in the
 [comparison of the three](https://github.com/SylvainSouche/langid-32/blob/main/docs/models/results.md).
 
@@ -337,6 +338,34 @@ model.detect_close(["Sutra ćemo ići na more.",
 # [{'hr': 0.99, 'bos_Latn': 1.0, 'srp_Latn': 1.0}, {'hr': 1.0}, {'srp_Latn': 1.0}]
 ```
 
+### Longer texts
+
+B2 works best on sentences. A longer text is not a problem: split it into sentences, and read them one by one. This also tells you which
+sentence is in which language.
+
+```python
+import re
+from collections import Counter
+
+def detect_long(text):
+    sentences = [s for s in re.split(r"(?<=[.!?…])\s+|(?<=[。！？])|\n+", text) if s.strip()]
+    return Counter(language for answer in model.detect(sentences) for language in answer)
+
+detect_long("Der Zug hat heute leider Verspätung. Wir warten seit einer Stunde. The next train leaves at noon.")
+# Counter({'de': 2, 'en': 1})      number of sentences in each language
+```
+
+Measured with the 8-bit ONNX file, on texts joined from test sentences in 33 languages (without Croatian), exactly right:
+
+| Text | Read in one call | Sentence by sentence |
+|---|---:|---:|
+| 2 languages, 200 characters or more, within 512 bytes | 78.0 | **96.8** |
+| A second language that starts after 512 bytes | 0 | **87.7** |
+| One language, 8 sentences | **100.0** | 89.8 |
+
+Each sentence is one more chance of a mistake: in the last row, 10% of the texts get a language too many. In a long text, treat a
+language named in a single sentence with caution.
+
 In PyTorch, with the [project](https://github.com/SylvainSouche/langid-32) installed:
 
 ```python
@@ -348,8 +377,9 @@ model = LanguageIdentifier("b2-pytorch.pt")
 
 - **Never use it to decide a person's nationality or origin.** Language does not show it.
 - Very short text is unreliable: 82.6% exactly right on the first 20 characters of a sentence, 95.1% on the first 50.
-- It only reads the first 512 bytes: about 500 letters in Latin script, 170 characters in Chinese. A language that starts later is not seen.
-- In a mix of long sentences (not in a long text in one language), it often misses one language, above all English: cut the text into sentences first.
+- One call reads up to 512 bytes: about 500 letters in Latin script, 170 characters in Chinese. `detect` does not split the text for you:
+  give it [longer text](#longer-texts) sentence by sentence.
+- When several long sentences are read in one call, it often misses one of their languages, above all English.
 - Close languages outside the 34 are often taken for one of ours in very short text: 13% of the time at 10 to 40 characters.
 - Spoken varieties of Arabic are all named `ar`.
 

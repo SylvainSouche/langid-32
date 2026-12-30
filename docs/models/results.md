@@ -35,7 +35,8 @@ What was measured: the published [A2](https://huggingface.co/SylvainSouche/langi
 
 - **B2 is the most accurate**, and the only one that handles mixes of short sentences well: it sees the order of the text.
 - **On mixes of long sentences, A2 is better.** The mixes of the table have sentences of 80 bytes at most, in training as in the test. In
-  mixes of 2 with 200 to 300 characters in all, B2 is exactly right 76.5% of the time and A2 88.0%.
+  mixes of 2 with 200 to 300 characters in all, B2 is exactly right 76.5% of the time and A2 88.0%. Read sentence
+  by sentence, B2 goes from 78.0 to 96.8 on 500 such mixes of 200 characters or more ([how](https://huggingface.co/SylvainSouche/langid-32-b2#longer-texts)).
 - **A2 is nearly as good on text in one language**, and about 30 times faster on a laptop.
 - **A1 is the smallest and the fastest**, and clearly behind on short text and close languages.
 - **Names only:** A2 nearly always gives an answer, mostly `other`, because of the way it computes it
