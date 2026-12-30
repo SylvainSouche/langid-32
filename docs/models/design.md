@@ -67,4 +67,5 @@ name nothing in a list of names.
 
 `src/langid32/runtime.py` reads the three models with Python and NumPy only. B2 can also run on ONNX Runtime, which is faster
 (`training/export_formats.py`). A model is one `safetensors` file: the weights, the
-list of languages and the settings. Weights can be stored in 32 bits, 8 bits, or fewer: 3 for A2, 4 for B2.
+list of languages and the settings. To find where each language is in a text, see
+[`split_languages`](../split-languages.md). Weights can be stored in 32 bits, 8 bits, or fewer: 3 for A2, 4 for B2.

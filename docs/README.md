@@ -27,6 +27,7 @@ You can use it in three ways:
 - [Existing identifiers](models/landscape.md) and how they compare; [references](models/references.md)
 - [Training](training-pipeline.md), and the option for [sentences valid in several languages](shared-labels.md)
 - [Evaluation policy](evaluation-policy.md): how the models are judged
+- [Finding where each language is](split-languages.md) in a long or mixed text
 
 ## Running the project
 - [Configuration](configuration.md): every setting

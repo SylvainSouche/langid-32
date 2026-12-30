@@ -340,8 +340,9 @@ model.detect_close(["Sutra ćemo ići na more.",
 
 ### Longer texts
 
-B2 works best on sentences. A longer text is not a problem: split it into sentences, and read them one by one. This also tells you which
-sentence is in which language.
+B2 works best on sentences. A longer text is not a problem: read it in parts. There are two ways.
+
+**1. Sentence by sentence**, when the text is well punctuated and you need the names of its languages:
 
 ```python
 import re
@@ -355,16 +356,35 @@ detect_long("Der Zug hat heute leider Verspätung. Wir warten seit einer Stunde.
 # Counter({'de': 2, 'en': 1})      number of sentences in each language
 ```
 
-Measured with the 8-bit ONNX file, on texts joined from test sentences in 33 languages (without Croatian), exactly right:
+**2. With [`split_languages`](https://github.com/SylvainSouche/langid-32/blob/main/docs/split-languages.md)**, when you need to know where each language is, or when the language changes inside a sentence or
+without punctuation. It uses [A2](https://huggingface.co/SylvainSouche/langid-32-a2), which is fast, to find the changes, and B2 to name the pieces:
 
-| Text | Read in one call | Sentence by sentence |
-|---|---:|---:|
-| 2 languages, 200 characters or more, within 512 bytes | 78.0 | **96.8** |
-| A second language that starts after 512 bytes | 0 | **87.7** |
-| One language, 8 sentences | **100.0** | 89.8 |
+```sh
+pip install numpy onnxruntime "git+https://github.com/SylvainSouche/langid-32"
+```
 
-Each sentence is one more chance of a mistake: in the last row, 10% of the texts get a language too many. In a long text, treat a
-language named in a single sentence with caution.
+```python
+from langid32.runtime import load
+from langid32.segment import split_languages
+
+a2, b2 = load("a2-int8.safetensors"), load("b2-int8.onnx")
+split_languages("Il m'a dit: see you tomorrow at the office, puis il est parti sans attendre ma réponse.", a2, b2)
+# [("Il m'a dit: ", 'fr', 0.93), ('see you tomorrow at the office, ', 'en', 0.93),
+#  ('puis il est parti sans attendre ma réponse.', 'fr', 1.0)]
+```
+
+Measured with the 8-bit files, on texts joined from test sentences in 33 languages (without Croatian), exactly right:
+
+| Text | B2, one call | B2, sentence by sentence | `split_languages`, A2 + B2 |
+|---|---:|---:|---:|
+| 2 languages, 200 characters or more, within 512 bytes | 78.0 | **96.8** | 94.8 |
+| A second language that starts after 512 bytes | 0 | **87.7** | 84.7 |
+| One language, 8 sentences | **100.0** | 89.8 | 88.2 |
+| 2 to 4 languages, without punctuation between the sentences | – | 2.0 | **84.0** |
+| 5 to 8 foreign words inside a sentence | – | 0 | **80.7** |
+
+In the last two rows, the languages must also be in the right order. Each sentence is one more chance of a mistake: in the third row, 10 to 12% of the texts get a wrong language. In a long text,
+treat a language found in a single sentence with caution. Two or three foreign words inside a sentence are mostly missed.
 
 In PyTorch, with the [project](https://github.com/SylvainSouche/langid-32) installed:
 
@@ -378,8 +398,9 @@ model = LanguageIdentifier("b2-pytorch.pt")
 - **Never use it to decide a person's nationality or origin.** Language does not show it.
 - Very short text is unreliable: 82.6% exactly right on the first 20 characters of a sentence, 95.1% on the first 50.
 - One call reads up to 512 bytes: about 500 letters in Latin script, 170 characters in Chinese. `detect` does not split the text for you:
-  give it [longer text](#longer-texts) sentence by sentence.
-- When several long sentences are read in one call, it often misses one of their languages, above all English.
+  give it [longer text](#longer-texts) sentence by sentence, or use `split_languages`.
+- When several long sentences are read in one call, it often misses one of their languages, above all English: read them
+  [in parts](#longer-texts).
 - Close languages outside the 34 are often taken for one of ours in very short text: 13% of the time at 10 to 40 characters.
 - Spoken varieties of Arabic are all named `ar`.
 
